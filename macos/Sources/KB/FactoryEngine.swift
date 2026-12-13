@@ -100,6 +100,29 @@ extension AppModel {
         }
     }
 
+    /// Makes the tasks in the tracker, queues them in `factory` when given, and says what happened in the notice bar.
+    func createTasks(project: String?, titles: [String], bug: Bool, description: String?, factory: String?, start: Bool) {
+        guard let scope = project ?? projectID, !titles.isEmpty else { return }
+        engine.report("Creating \(titles.count == 1 ? "“\(titles[0])”" : "\(titles.count) tasks")…")
+        Task {
+            let r = await engine.createQuickWork(scope: scope, titles: titles, kind: bug ? "bug" : "pbi", description: description,
+                                                 sprint: factory == nil ? "none" : "current", factory: factory, start: start)
+            engine.report(r.text, error: r.created.isEmpty)
+        }
+    }
+
+    func queueFactoryItems(_ id: String, _ items: [Int], remove: Bool = false) {
+        guard let name = engine.factories.factory(id)?.name else { return }
+        let list = ActionText.list(items.map { "#\($0)" })
+        if remove {
+            engine.factories.unqueue(id, items)
+            engine.report("Took \(list) out of \(name)'s queue.")
+        } else {
+            engine.factories.queue(id, items)
+            engine.report("Queued \(list) first in \(name).")
+        }
+    }
+
     func occupiesSlot(_ t: FactoryTask, in f: Factory) -> Bool { engine.factories.occupiesSlot(t, in: f) }
 
     func nextItems(_ f: Factory, backlog: TrackerBacklog) -> [TrackerBacklog.Item] { engine.factories.nextItems(f, backlog: backlog) }

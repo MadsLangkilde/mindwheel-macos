@@ -68,8 +68,10 @@ extension SessionHub {
         engine.scans.tick()
         for hook in onTick { hook() }
         followBackground()
+        noteGoneFolders()
         watchReviews()
         noteDoneSessions()
+        settleStaleQuestions()
         refreshLandings()
         if buildStatusKnown, Date().timeIntervalSince(archiveCleaned) > 3_600 {
             archiveCleaned = Date()
@@ -87,7 +89,7 @@ extension SessionHub {
         let listed = buildSessions.filter { !$0.isIncognito && ($0.role != .solo || $0.chat.isRunning || $0.updated > cutoff) }
         return CrewState(updated: iso.string(from: Date()), sessions: listed.map { s in
             CrewState.Session(id: s.id, title: s.title, role: s.role, lead: s.parentID, project: s.project, state: s.crewState,
-                              activity: s.chat.activity ?? "", strategy: s.strategy, model: s.model,
+                              activity: s.liveActivity ?? "", strategy: s.strategy, model: s.model,
                               updated: iso.string(from: s.updated), last: String(s.lastReply.prefix(300)), about: s.about)
         })
     }

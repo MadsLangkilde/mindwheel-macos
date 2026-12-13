@@ -594,7 +594,7 @@ public enum NetworkAccess {
         case "factories.status": .see
         case "factory.board", "factory.get": .view
         case "factory.answer", "factory.question.skip": .answer
-        case "factory.start", "factory.pause", "factory.resume", "factory.stop", "factory.item.requeue", "factory.item.skip": .control
+        case "factory.start", "factory.pause", "factory.resume", "factory.stop", "factory.item.requeue", "factory.item.skip", "factory.queue": .control
         case "factory.update", "factory.settings": .edit
         default: nil
         }

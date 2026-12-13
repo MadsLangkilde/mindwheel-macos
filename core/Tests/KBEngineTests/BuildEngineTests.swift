@@ -71,6 +71,26 @@ import Testing
         #expect(!s.ask && s.space == .build && !s.isAssistant)
     }
 
+    @Test func sessionsWhoseFolderWasDeletedAreArchivedOrAskToBe() throws {
+        let engine = try makeEngine()
+        let hub = engine.sessions
+        let lead = hub.newSession(title: "Lead", role: .lead, show: false, space: .build)
+        let member = hub.newSession(title: "Twin", role: .member, parentID: lead.id, show: false, space: .build,
+                                    workingDirectory: root.appendingPathComponent("repo/.worktrees/one"))
+        let solo = hub.newSession(title: "Solo", role: .solo, show: false, space: .build,
+                                  workingDirectory: root.appendingPathComponent("repo/.worktrees/two"))
+        let unmounted = hub.newSession(title: "Away", role: .solo, show: false, space: .build,
+                                       workingDirectory: URL(fileURLWithPath: "/Volumes/NotThere/work"))
+        let parent = root.appendingPathComponent("repo/.worktrees").path
+        hub.noteGoneFolders(now: Date()) { $0 == parent || $0 == lead.workingDirectory.standardizedFileURL.path }
+        #expect(member.archived == true && member.folderGone)
+        #expect(lead.archived == nil && !lead.folderGone)
+        #expect(solo.folderGone && solo.archived == nil && hub.isWorkDone(solo))
+        #expect(hub.doneReason(solo) == "Its folder “two” was deleted outside Mindmill.")
+        #expect(!unmounted.folderGone)
+        #expect(FolderGone.leadNote(["Twin"]).hasPrefix("“Twin” was cleaned up outside Mindmill"))
+    }
+
     @Test func eachProjectHasItsOwnOverview() throws {
         let engine = try makeEngine()
         let hub = engine.sessions
@@ -113,8 +133,38 @@ import Testing
         let m = try #require(members.first)
         #expect(m.crewState == .working)
         #expect(m.chat.items.map(\.role) == [.user, .assistant, .tool])
-        hub.send("Hello", in: m)
-        #expect(m.chat.items.last?.role == .status)
+        hub.send("Hello\nthere", in: m)
+        #expect(m.chat.items.last?.role == .user && m.chat.items.last?.text == "Hello\nthere")
+        // Its transcript brings the message back once Claude Code has it: shown once, not twice.
+        let file = root.appendingPathComponent("claude-projects/-x/bg-ios.jsonl")
+        let h = try FileHandle(forWritingTo: file)
+        h.seekToEndOfFile()
+        h.write(Data((#"{"type":"user","message":{"role":"user","content":"Hello\nthere"},"timestamp":"2026-12-11T16:01:00.000Z"}"# + "\n"
+                      + #"{"type":"assistant","message":{"content":[{"type":"text","text":"Hi."}]}}"# + "\n").utf8))
+        try h.close()
+        hub.readTranscript(m)
+        #expect(m.chat.items.filter { $0.role == .user }.map(\.text) == ["Review the plan", "Hello\nthere"])
+        #expect(m.chat.items.last?.text == "Hi.")
+        // Claude Code says blocked when its turn has ended too: with nothing waiting in it, it doesn't need the user.
+        let ios = BackgroundSession(id: "a1", sessionID: "bg-ios", cwd: "/tmp", name: "twin-ios-400123", state: "blocked", startedAt: now)
+        hub.update(with: [ios])
+        #expect(m.crewState == .idle && m.backgroundPrompt == nil)
+        // A helper it waits on runs a build: that call has no result yet, but nothing asks; it is working.
+        try write("claude-projects/-x/bg-ios/subagents/agent-1.jsonl",
+                  #"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"h1","name":"Bash","input":{"command":"./gradlew test","description":"Run the tests"}}]}}"# + "\n")
+        try write("claude-projects/-x/bg-ios/subagents/agent-1.meta.json", #"{"description":"Step 4","toolUseId":"x"}"#)
+        hub.update(with: [ios])
+        #expect(m.crewState == .working && m.backgroundPrompt == nil)
+        #expect(m.backgroundActivity == "Helper “Step 4”: Run the tests")
+        try FileManager.default.removeItem(at: root.appendingPathComponent("claude-projects/-x/bg-ios"))
+        // A tool call waiting in its transcript is a permission it asks for.
+        let h2 = try FileHandle(forWritingTo: file)
+        h2.seekToEndOfFile()
+        h2.write(Data((#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t9","name":"Bash","input":{"command":"rm -rf build"}}]}}"# + "\n").utf8))
+        try h2.close()
+        hub.update(with: [ios])
+        #expect(m.crewState == .blocked && m.backgroundPrompt?.isPermission == true)
+        #expect(m.backgroundPrompt?.detail == "rm -rf build")
         hub.update(with: [])
         #expect(m.crewState == .stopped)
         #expect(m.record.background == BackgroundRun(id: "a1", name: "twin-ios-400123"))
@@ -756,4 +806,79 @@ import Testing
         #expect(s.queued.isEmpty && !s.chat.items.contains { $0.id == item.id })
         #expect(try await engine.call("session.cancelMessage", ["id": .string(s.id)], from: c)["taken"]?.bool == false)
     }
+
+    @Test func questionsOnFinishedWorkStopWaitingOnTheirOwn() throws {
+        let (engine, id) = try factoryEngine(items: [TrackerBacklog.Item(id: 7, title: "Do it", scope: "alpha", assignee: "Me", mine: true)])
+        tick(engine)
+        let task = try #require(engine.factories.factory(id)?.run?.tasks.first)
+        let s = try #require(engine.sessions.session(task.sessionID))
+        engine.factories.asked(from: s.id, text: "A or B?", options: ["A", "B"], checkpoint: nil)
+        s.chat.items.append(.init(role: .assistant, text: "Which?\n\n```choices\nA\nB\n```", at: Date().addingTimeInterval(-30)))
+        #expect(s.crewState == .waiting)
+        tick(engine)
+        #expect(engine.factories.factory(id)?.run?.openQuestions.count == 1)
+
+        let i = try #require(engine.factories.list.firstIndex { $0.id == id })
+        engine.factories.list[i].run?.tasks[0].finished = Date()
+        tick(engine)
+        let f = try #require(engine.factories.factory(id))
+        #expect(f.run?.openQuestions.isEmpty == true)
+        #expect(f.run?.questions.first?.coveredBy == "the work finished")
+        #expect(f.run?.answeredForYou.isEmpty == true)
+        let card = engine.factories.boardJSON(f)["lanes"]?.array?.flatMap { $0["cards"]?.array ?? [] }.first { $0["workItem"]?.int == 7 }
+        #expect(card != nil && card?["waits"] == nil)
+
+        engine.sessions.staleTicked = .distantPast
+        engine.sessions.settleStaleQuestions()
+        #expect(s.crewState != .waiting)
+        #expect(s.chat.items.last?.text == "This question no longer needs you: #7 is done.")
+    }
+
+    @Test func aFactoryQuestionTheSessionWentOnFromCloses() throws {
+        let (engine, id) = try factoryEngine(items: [TrackerBacklog.Item(id: 7, title: "Do it", scope: "alpha", assignee: "Me", mine: true)])
+        tick(engine)
+        let task = try #require(engine.factories.factory(id)?.run?.tasks.first)
+        let lead = try #require(engine.sessions.session(task.sessionID))
+        let member = engine.sessions.newSession(title: "Part", project: "alpha", role: .member, parentID: lead.id, show: false, space: .build)
+        engine.factories.asked(from: lead.id, text: "Lead asks?", options: [], checkpoint: nil)
+        engine.factories.asked(from: member.id, text: "Member asks?", options: [], checkpoint: nil)
+        let later = Date().addingTimeInterval(5)
+        lead.chat.items.append(.init(role: .user, text: "[From Part]\nHalfway.", at: later))
+        lead.chat.items.append(.init(role: .assistant, text: "Noted.", at: later.addingTimeInterval(1)))
+        member.chat.items.append(.init(role: .user, text: "[From Do it (lead)]\nUse B.", at: later))
+        member.chat.items.append(.init(role: .assistant, text: "Going with B.", at: later.addingTimeInterval(1)))
+        tick(engine)
+        let open = engine.factories.factory(id)?.run?.openQuestions.map(\.text)
+        #expect(open == ["Lead asks?"])
+    }
+
+
+    @Test func quickTasksSplitIntoTitlesAndQueueFirstInAFactory() async throws {
+        #expect(MindmillEngine.quickTitles("- Fix login\n\n2. Add logout\n* [ ] x\n• Dark mode  ") == ["Fix login", "Add logout", "[ ] x", "Dark mode"])
+        #expect(MindmillEngine.createdNumber("created 1234 https://dev.azure.com/x/1234") == 1234)
+        #expect(MindmillEngine.createdNumber("Created work item #77.") == 77)
+        #expect(MindmillEngine.createdNumber("nothing") == nil)
+
+        let (engine, id) = try factoryEngine(items: [
+            TrackerBacklog.Item(id: 7, title: "By the rules", scope: "alpha", assignee: "Me", mine: true),
+            TrackerBacklog.Item(id: 9, title: "Someone else's", scope: "alpha", assignee: "Ann"),
+        ])
+        let i = try #require(engine.factories.list.firstIndex { $0.id == id })
+        engine.factories.list[i].run = nil
+        let c = RemoteClient(FakeConnection())
+        let r = try await engine.call("action.run", ["name": "factory.queue", "params": ["factory": .string(id), "work_items": ["9"]]], from: c)
+        #expect(r["status"]?.string == "done", "\(r)")
+        #expect(engine.factories.factory(id)?.queued == [9])
+        let f = try #require(engine.factories.factory(id))
+        let next = engine.factories.boardJSON(f)["lanes"]?.array?.first { $0["id"]?.string == "upNext" }?["cards"]?.array ?? []
+        #expect(next.map { $0["workItem"]?.int } == [9, 7])
+        #expect(next.first?["queued"]?.bool == true)
+
+        engine.factories.list[i].run = FactoryRun(endsAt: nil)
+        tick(engine)
+        #expect(engine.factories.factory(id)?.run?.tasks.map(\.workItem) == [9])
+        #expect(engine.factories.factory(id)?.queued.isEmpty == true)
+        await #expect(throws: RemoteError.self) { _ = try await engine.call("work.create", ["scope": "alpha"], from: c) }
+    }
+
 }

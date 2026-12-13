@@ -48,7 +48,7 @@ extension AppModel {
 
     /// Claude works in the session now, or in one under it.
     func isWorking(_ s: WorkSession) -> Bool {
-        s.chat.isBusy || (s.role == .lead && members(of: s).contains { $0.chat.isBusy })
+        s.isWorkingNow || (s.role == .lead && members(of: s).contains { $0.isWorkingNow })
     }
 
     func status(_ s: WorkSession) -> SessionStatus { engine.sessions.status(s) }
@@ -146,14 +146,16 @@ struct SessionBadgePills: View {
         if session.limitStopped, let limit = model.engine.usage.limit {
             Chip(text: "Limit · carries on \(ClaudeLimit.when(limit.resetsAt ?? limit.resumeAt))", color: .orange, systemImage: "hourglass")
                 .help(limit.text(brain: Brain.name))
-        } else if let activity = badges.activity, activity != .running {
-            // Working shows as the row's green glow and its corner word, not as a pill.
+        } else if let activity = badges.activity, activity != .running,
+                  activity.needsUser || !model.isWorking(session) {
+            // Working shows as the row's green glow and its corner word, not as a pill; and a lead whose own chat is
+            // quiet while the sessions under it work isn't "not running".
             StatusPill(status: activity, compact: compact)
         }
         if session.chat.isBusy, let ask = session.overviewAsk {
             StatusPill(status: .needsInput, compact: compact).help("Asks you: \(ask.question)")
         }
-        if !session.chat.isBusy, !badges.needsUser, model.asksToArchive(session) {
+        if !session.isWorkingNow, !badges.needsUser, model.asksToArchive(session) {
             StatusPill(status: .needsInput, compact: compact, label: "Needs you")
                 .help("Its work is done: open it to archive it or keep it")
         }
@@ -219,7 +221,7 @@ struct SessionTitleBlock: View {
         var parts: [String] = []
         if let ref { parts.append(ref) }
         if showScope, session.role != .member, let p = session.project.flatMap({ model.index.project($0)?.title }) { parts.append(p) }
-        parts.append(RelativeTime.short(session.stateSince > session.updated ? session.stateSince : session.updated))
+        parts.append(RelativeTime.ago(session.stateSince > session.updated ? session.stateSince : session.updated))
         return parts.joined(separator: " · ")
     }
 }

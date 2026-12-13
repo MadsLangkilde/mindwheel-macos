@@ -2339,9 +2339,10 @@ def crew_line(s: dict, me: str, extra: tuple[str, ...]) -> str:
 BG_KEYS = {"up": b"\x1b[A", "down": b"\x1b[B", "enter": b"\r", "esc": b"\x1b"}
 
 
-def press_in_background(claude: str, session: str, keys: list[str]) -> str:
+def press_in_background(claude: str, session: str, keys: list[str], text: str | None = None) -> str:
     """Answers what a Claude Code background session waits for: opens it with `claude attach` in a pseudo-terminal,
-    presses `keys` once it has drawn, and leaves it running. Returns what the terminal showed last."""
+    presses `keys` once it has drawn, and leaves it running. With `text`, pastes that first (as a paste, so its line
+    breaks stay in the message) and keys usually end with Enter to send it. Returns what the terminal showed last."""
     import fcntl, pty, select, signal, struct, termios
     pid, fd = pty.fork()
     if pid == 0:
@@ -2366,6 +2367,10 @@ def press_in_background(claude: str, session: str, keys: list[str]) -> str:
 
     try:
         read_for(10, 1.5)
+        if text:
+            body = text.replace("\x1b", "").encode("utf-8")
+            os.write(fd, b"\x1b[200~" + body + b"\x1b[201~" if b"\x1b[?2004h" in seen else body.replace(b"\n", b" "))
+            read_for(1.5, 0.6)
         for k in keys:
             os.write(fd, BG_KEYS[k])
             read_for(0.6, 0.6)
@@ -2393,6 +2398,16 @@ def cmd_crew(a) -> int:
         if bad:
             sys.exit(f"kb: unknown key {bad[0]!r}; use {', '.join(BG_KEYS)}")
         out = press_in_background(a.claude or shutil.which("claude") or "claude", a.session, a.keys)
+        if a.show:
+            print(out)
+        return 0
+    if a.action == "type":
+        text = Path(a.text_file).read_text(encoding="utf-8") if a.text_file else " ".join(a.text)
+        if a.text == ["-"] and not a.text_file:
+            text = sys.stdin.read()
+        if not text.strip():
+            sys.exit("kb: nothing to send")
+        out = press_in_background(a.claude or shutil.which("claude") or "claude", a.session, ["enter"], text=text.strip())
         if a.show:
             print(out)
         return 0
@@ -8512,6 +8527,13 @@ def main(argv: list[str]) -> int:
     crp.add_argument("keys", nargs="*")
     crp.add_argument("--claude", help="the claude executable")
     crp.add_argument("--show", action="store_true", help="print what the terminal showed")
+    cry = crs.add_parser("type", help="write a message to a running Claude Code background session, as if typed in it "
+                         "(through claude attach); the Mindmill app does this for its message box")
+    cry.add_argument("session", help="the short id claude --bg printed, or its name")
+    cry.add_argument("text", nargs="*", help="the message; - reads stdin")
+    cry.add_argument("--text-file", help="read the message from this file")
+    cry.add_argument("--claude", help="the claude executable")
+    cry.add_argument("--show", action="store_true", help="print what the terminal showed")
     crt = crs.add_parser("trust", help="ask the user, with a button in the app, to trust folders in Claude Code "
                          "(claude --bg refuses untrusted folders); the answer comes as a message")
     crt.add_argument("folders", nargs="+")

@@ -27,8 +27,12 @@ public struct BackgroundSession: Equatable, Sendable {
         return list.compactMap { o in
             guard (o["kind"] as? String) == "background", let id = o["id"] as? String, let sid = o["sessionId"] as? String else { return nil }
             let started = (o["startedAt"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) } ?? .distantPast
+            var state = (o["state"] as? String) ?? (o["status"] as? String) ?? ""
+                    // Without a process Claude Code has parked it, whatever its last state was (`blocked`, `done`): nothing
+            // runs and nothing can wait in it until it is woken with `claude --bg --resume`.
+            if !(o["pid"] is NSNumber) { state = "stopped" } else if state.lowercased() == "done" { state = "idle" }
             return BackgroundSession(id: id, sessionID: sid, cwd: o["cwd"] as? String ?? "", name: o["name"] as? String ?? "",
-                                     state: (o["state"] as? String) ?? (o["status"] as? String) ?? "", startedAt: started)
+                                     state: state, startedAt: started)
         }
     }
 
@@ -220,13 +224,20 @@ public struct BackgroundPrompt: Codable, Equatable, Sendable {
     public var options: [String]
     /// The choice the selector is on.
     public var selected: Int
+    /// The keys for each option when they aren't arrows from `selected` and Enter (a permission: Enter allows, Esc
+    /// refuses).
+    public var optionKeys: [[String]]?
 
-    public init(title: String, detail: String, options: [String], selected: Int) {
+    public init(title: String, detail: String, options: [String], selected: Int, optionKeys: [[String]]? = nil) {
         self.title = title
         self.detail = detail
         self.options = options
         self.selected = selected
+        self.optionKeys = optionKeys
     }
+
+    /// A permission, as opposed to a question with its own choices.
+    public var isPermission: Bool { optionKeys != nil }
 
     /// The prompt at the end of `claude logs` output, if it ends in one.
     public static func parse(logs: String) -> BackgroundPrompt? {
@@ -252,6 +263,7 @@ public struct BackgroundPrompt: Codable, Equatable, Sendable {
 
     /// The keys that pick `option`: arrows from the selected one, then Enter.
     public func keys(for option: Int) -> [String] {
+        if let k = optionKeys, k.indices.contains(option) { return k[option] }
         let d = option - selected
         return Array(repeating: d > 0 ? "down" : "up", count: abs(d)) + ["enter"]
     }
@@ -283,5 +295,225 @@ public struct BackgroundPrompt: Codable, Equatable, Sendable {
             let indent = text.prefix { $0 == " " }.count
             return (indent, text.trimmingCharacters(in: .whitespaces))
         }
+    }
+}
+
+/// What a blocked background session waits for, from its transcripts (its own and its subagents'): the newest tool
+/// call that has no result yet. Claude Code only calls a session blocked while it waits for the user, so a pending call
+/// then is a permission to grant, or a question (AskUserQuestion) with its choices. Nothing pending: it finished its
+/// turn and waits for a reply.
+public enum BackgroundPending {
+    public static func prompt(transcripts: [[String]]) -> BackgroundPrompt? {
+        var pending: (at: String, order: Int, name: String, input: [String: Any])?
+        var order = 0
+        for lines in transcripts {
+            var uses: [(id: String, at: String, order: Int, name: String, input: [String: Any])] = []
+            var done = Set<String>()
+            for line in lines {
+                guard let data = line.data(using: .utf8),
+                      let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let content = (o["message"] as? [String: Any])?["content"] as? [[String: Any]] else { continue }
+                let at = o["timestamp"] as? String ?? ""
+                for b in content {
+                    if b["type"] as? String == "tool_use", let id = b["id"] as? String, let name = b["name"] as? String {
+                        order += 1
+                        uses.append((id, at, order, name, b["input"] as? [String: Any] ?? [:]))
+                    } else if b["type"] as? String == "tool_result", let id = b["tool_use_id"] as? String {
+                        done.insert(id)
+                    }
+                }
+            }
+            if let u = uses.last(where: { !done.contains($0.id) }),
+               pending.map({ ($0.at, $0.order) < (u.at, u.order) }) ?? true {
+                pending = (u.at, u.order, u.name, u.input)
+            }
+        }
+        guard let p = pending else { return nil }
+        return p.name == "AskUserQuestion" ? question(p.input) : permission(p.name, p.input)
+    }
+
+    static func question(_ input: [String: Any]) -> BackgroundPrompt? {
+        let qs = input["questions"] as? [[String: Any]] ?? []
+        guard let q = qs.first, let text = q["question"] as? String else { return nil }
+        let labels = (q["options"] as? [[String: Any]] ?? []).compactMap { $0["label"] as? String }
+        guard qs.count == 1, q["multiSelect"] as? Bool != true, labels.count > 1 else {
+            return BackgroundPrompt(title: text, detail: qs.count > 1 ? "It asks \(qs.count) questions. Answer them in Terminal."
+                                    : "Answer it in Terminal.", options: [], selected: 0)
+        }
+        return BackgroundPrompt(title: text, detail: q["header"] as? String ?? "", options: labels, selected: 0)
+    }
+
+    static func permission(_ name: String, _ input: [String: Any]) -> BackgroundPrompt {
+        let s = { (k: String) in (input[k] as? String).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } ?? "" }
+        let title: String, detail: String
+        switch name {
+        case "Bash":
+            title = "Allow it to run a command?"
+            detail = [s("command"), s("description")].filter { !$0.isEmpty }.joined(separator: "\n")
+        case "Edit", "MultiEdit", "Write", "NotebookEdit":
+            title = "Allow it to change a file?"
+            detail = s("file_path").isEmpty ? s("notebook_path") : s("file_path")
+        case "Read":
+            title = "Allow it to read a file?"
+            detail = s("file_path")
+        case "WebFetch":
+            title = "Allow it to open a web page?"
+            detail = s("url")
+        case "WebSearch":
+            title = "Allow it to search the web?"
+            detail = s("query")
+        default:
+            let parts = name.components(separatedBy: "__")
+            title = parts.count >= 3 && parts[0] == "mcp"
+                ? "Allow it to use \(parts[2...].joined(separator: "__")) from \(parts[1])?" : "Allow it to use \(name)?"
+            let json = (try? JSONSerialization.data(withJSONObject: input, options: [.sortedKeys]))
+                .map { String(decoding: $0, as: UTF8.self) } ?? ""
+            detail = json == "{}" ? "" : String(json.prefix(600))
+        }
+        return BackgroundPrompt(title: title, detail: detail, options: ["Allow", "Don’t allow"], selected: 0,
+                                optionKeys: [["enter"], ["esc"]])
+    }
+}
+
+/// What a background session is doing right now, from its transcript and its helpers' (subagents, which Claude Code
+/// keeps beside it): the call it waits on, or what a helper it set going does. A helper started in the background
+/// keeps working after the session's own turn has ended, and Claude Code then lists the session as idle; such a
+/// session still counts as working while one of its helpers is active.
+public enum BackgroundActivity {
+    public struct Helper: Sendable {
+        public var description: String
+        /// The session's call that started it.
+        public var toolUseID: String
+        public var lines: [String]
+        public var modified: Date
+
+        public init(description: String, toolUseID: String, lines: [String], modified: Date) {
+            self.description = description
+            self.toolUseID = toolUseID
+            self.lines = lines
+            self.modified = modified
+        }
+    }
+
+    /// A helper counts as active this long after it last wrote, or while a call of its own runs (a build, tests).
+    public static let quiet: TimeInterval = 90
+    public static let longCall: TimeInterval = 1800
+
+    public static func now(main: [String], helpers: [Helper], at now: Date = Date()) -> (working: Bool, line: String?) {
+        let calls = Calls(main)
+        let active = helpers.filter { h in
+            let age = now.timeIntervalSince(h.modified)
+            return age < quiet || (age < longCall && Calls(h.lines).pending != nil)
+        }.sorted { $0.modified > $1.modified }
+        func helperLine(_ h: Helper) -> String {
+            let c = Calls(h.lines)
+            let step = (c.pending ?? c.last).map { describe($0.name, $0.input) }
+            return "Helper “\(h.description)”" + (step.map { ": \($0)" } ?? "")
+        }
+        if let p = calls.pending {
+            if ["Agent", "Task"].contains(p.name) {
+                if let h = helpers.first(where: { $0.toolUseID == p.id }) { return (true, helperLine(h)) }
+                return (true, describe(p.name, p.input))
+            }
+            return (true, describe(p.name, p.input))
+        }
+        if let h = active.first { return (true, helperLine(h)) }
+        return (false, nil)
+    }
+
+    /// One tool call, in a few words.
+    public static func describe(_ name: String, _ input: [String: Any]) -> String {
+        func s(_ k: String) -> String { (input[k] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
+        func file(_ k: String) -> String { (s(k) as NSString).lastPathComponent }
+        func short(_ t: String, _ n: Int = 70) -> String {
+            let line = t.components(separatedBy: .newlines).first ?? t
+            return line.count > n ? String(line.prefix(n - 1)) + "…" : line
+        }
+        switch name {
+        case "Bash": return s("description").isEmpty ? "Running \(short(s("command")))" : short(s("description"))
+        case "Read": return "Reading \(file("file_path"))"
+        case "Edit", "MultiEdit": return "Editing \(file("file_path"))"
+        case "Write": return "Writing \(file("file_path"))"
+        case "NotebookEdit": return "Editing \(file("notebook_path"))"
+        case "Grep": return "Searching for “\(short(s("pattern"), 40))”"
+        case "Glob": return "Looking for \(short(s("pattern"), 40))"
+        case "WebFetch": return "Reading \(URL(string: s("url"))?.host ?? "a web page")"
+        case "WebSearch": return "Searching the web for “\(short(s("query"), 40))”"
+        case "TodoWrite": return "Updating its to-do list"
+        case "Agent", "Task": return s("description").isEmpty ? "Starting a helper" : "Helper “\(s("description"))”"
+        case "SendMessage": return s("to").isEmpty ? "Sending a message" : "Messaging \(s("to"))"
+        case "AskUserQuestion": return "Asking you"
+        default:
+            let parts = name.components(separatedBy: "__")
+            return parts.count >= 3 && parts[0] == "mcp" ? "\(parts[2...].joined(separator: "__")) (\(parts[1]))" : name
+        }
+    }
+
+    /// A transcript's tool calls: the newest one, and the newest without a result yet.
+    struct Calls {
+        typealias Call = (id: String, name: String, input: [String: Any])
+        var last: Call?
+        var pending: Call?
+
+        init(_ lines: [String]) {
+            var uses: [Call] = []
+            var done = Set<String>()
+            for line in lines {
+                guard let data = line.data(using: .utf8),
+                      let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let content = (o["message"] as? [String: Any])?["content"] as? [[String: Any]] else { continue }
+                for b in content {
+                    if b["type"] as? String == "tool_use", let id = b["id"] as? String, let name = b["name"] as? String {
+                        uses.append((id, name, b["input"] as? [String: Any] ?? [:]))
+                    } else if b["type"] as? String == "tool_result", let id = b["tool_use_id"] as? String {
+                        done.insert(id)
+                    }
+                }
+            }
+            last = uses.last
+            pending = uses.last { !done.contains($0.id) }
+        }
+    }
+}
+
+/// A message a background session sent with SendMessage that Claude Code couldn't deliver because nobody by that
+/// name was running: its lead had stopped (Mindmill quit, or the lead's process ended). Only its latest message
+/// counts, so one it sent again successfully afterwards is not brought twice.
+public struct UndeliveredMessage: Equatable, Sendable {
+    public var toolUseID: String
+    public var to: String
+    public var summary: String
+    public var message: String
+    public var at: Date?
+
+    public static func last(in lines: [String]) -> UndeliveredMessage? {
+        var sends: [String: UndeliveredMessage] = [:]
+        var lastID: String?
+        var failed: Set<String> = []
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        for line in lines {
+            guard let data = line.data(using: .utf8),
+                  let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let content = (o["message"] as? [String: Any])?["content"] as? [[String: Any]] else { continue }
+            let at = (o["timestamp"] as? String).flatMap { iso.date(from: $0) }
+            for b in content {
+                if b["type"] as? String == "tool_use", b["name"] as? String == "SendMessage", let id = b["id"] as? String {
+                    let input = b["input"] as? [String: Any] ?? [:]
+                    sends[id] = UndeliveredMessage(toolUseID: id, to: input["to"] as? String ?? "",
+                                                   summary: input["summary"] as? String ?? "",
+                                                   message: input["message"] as? String ?? "", at: at)
+                    lastID = id
+                } else if b["type"] as? String == "tool_result", let id = b["tool_use_id"] as? String, sends[id] != nil {
+                    let text: String
+                    if let s = b["content"] as? String { text = s } else {
+                        text = (b["content"] as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined() ?? ""
+                    }
+                    if text.contains("\"success\":false") && text.contains("is reachable") { failed.insert(id) }
+                }
+            }
+        }
+        guard let id = lastID, failed.contains(id), let m = sends[id], !m.message.isEmpty else { return nil }
+        return m
     }
 }

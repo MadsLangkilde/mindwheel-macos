@@ -34,6 +34,11 @@ public struct ClaudeLaunch: Equatable, Sendable {
     public var mcpConfig: String?
     /// Stream the reply in pieces as it is written (`textDelta` events), for speaking it while it arrives.
     public var partialMessages = false
+    /// `-n`: the name other Claude sessions reach it by (SendMessage, `claude agents`). Without one, Claude Code makes
+    /// one up per process, so a restart would change it.
+    public var name: String?
+    /// `--permission-mode`: nil leaves it to the user's Claude Code settings.
+    public var permissionMode: String?
 
     public init(executable: URL, pluginRoot: String, systemPrompt: String, sessionID: String, resume: Bool = false,
                 model: String = "", workingDirectory: URL, allowedTools: [String] = ClaudeLaunch.bridgeTools,
@@ -63,6 +68,8 @@ public struct ClaudeLaunch: Equatable, Sendable {
         if !additionalDirectories.isEmpty { args += ["--add-dir"] + additionalDirectories.map(\.path) }
         if let mcpConfig { args += ["--mcp-config", mcpConfig] }
         if partialMessages { args.append("--include-partial-messages") }
+        if let permissionMode { args += ["--permission-mode", permissionMode] }
+        if let name, !name.isEmpty { args += ["-n", name] }
         return args
     }
 

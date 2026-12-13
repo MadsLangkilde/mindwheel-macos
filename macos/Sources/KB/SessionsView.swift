@@ -101,21 +101,52 @@ struct SessionView: View {
     @State private var viewSize: CGSize = .zero
     @AppStorage(PanelDock.key("waitingPanel.overseer")) private var overseerDock = PanelDock.standard.rawValue
     @AppStorage(PanelDock.key("waitingPanel.lead")) private var leadDock = PanelDock.standard.rawValue
+    @AppStorage(PanelDock.key("waitingPanel.overseer.height")) private var overseerPanelHeight = 280.0
+    @AppStorage(PanelDock.key("waitingPanel.lead.height")) private var leadPanelHeight = 280.0
+    @AppStorage(PanelDock.key("waitingPanel.overseer.width")) private var overseerPanelWidth = 400.0
+    @AppStorage(PanelDock.key("waitingPanel.lead.width")) private var leadPanelWidth = 400.0
+    @State private var waitingShownHeight: CGFloat = 0
 
     private var hasWaitingPanel: Bool { session.space == .build && (session.role == .overseer || session.role == .lead) }
 
+    /// Where the panel is: where the user put it, except that the right side falls back to the bottom while the view
+    /// is too narrow to give both the panel and the conversation their room.
     private var waitingDock: PanelDock {
-        PanelDock(rawValue: session.role == .lead ? leadDock : overseerDock) ?? .standard
+        let dock = PanelDock(rawValue: session.role == .lead ? leadDock : overseerDock) ?? .standard
+        return dock == .trailing && Double(viewSize.width) < 260 + Self.keepWidthForConversation ? .bottom : dock
     }
 
     private func setWaitingDock(_ dock: PanelDock) {
         if session.role == .lead { leadDock = dock.rawValue } else { overseerDock = dock.rawValue }
     }
 
+    /// Room the conversation and the input keep beside the panel.
+    private static let keepForConversation = 240.0
+    private static let keepWidthForConversation = 340.0
+
+    private var panelHeight: Double {
+        get { session.role == .lead ? leadPanelHeight : overseerPanelHeight }
+        nonmutating set { if session.role == .lead { leadPanelHeight = newValue } else { overseerPanelHeight = newValue } }
+    }
+
+    private var panelWidth: Double {
+        get { session.role == .lead ? leadPanelWidth : overseerPanelWidth }
+        nonmutating set { if session.role == .lead { leadPanelWidth = newValue } else { overseerPanelWidth = newValue } }
+    }
+
     private var waitingPanel: some View {
-        WaitingOnYouPanel(session: session, dock: waitingDock) { point in
+        let height = SplitSize.clamp(panelHeight, total: Double(viewSize.height), least: 100, keep: Self.keepForConversation)
+        return WaitingOnYouPanel(session: session, dock: waitingDock, maxListHeight: CGFloat(height) - 38,
+                                 shownHeight: { waitingShownHeight = $0 }) { point in
             setWaitingDock(PanelDock.drop(at: point, in: viewSize))
         } move: { setWaitingDock($0) }
+    }
+
+    /// The line between the panel and the conversation: dragging it sets the panel's height.
+    private var waitingHeightHandle: some View {
+        SplitHandle(grows: waitingDock == .top ? 1 : -1, start: { Double(waitingShownHeight) },
+                    range: { (100, Double(viewSize.height), Self.keepForConversation) },
+                    changed: { panelHeight = $0 })
     }
     /// The way of working picked in an empty session; it starts with the first message.
     @State private var startStrategy: String?
@@ -158,18 +189,22 @@ struct SessionView: View {
             }
             if session.space == .plan { CreatedItemsBar(session: session) }
             if let brief = session.brief { SessionBriefHeader(title: session.title, brief: brief) }
-            if hasWaitingPanel, waitingDock == .top { waitingPanel }
+            HStack(spacing: 0) {
+            VStack(spacing: 0) {
+            if hasWaitingPanel, waitingDock == .top {
+                waitingPanel
+                waitingHeightHandle
+            }
             transcript
                 .environment(\.captureTarget, .session(session.id))
             if newBelow, !atEnd { newBelowBar }
+            if hasWaitingPanel, waitingDock == .bottom {
+                waitingHeightHandle
+                waitingPanel
+            }
             Divider()
             if !session.chat.denials.isEmpty, !session.chat.isBusy { denialCard }
             if session.chat.needsAzureSignIn, !session.chat.isBusy { AzureSignInCard(session: session) }
-            if hasWaitingPanel, waitingDock != .top {
-                waitingPanel
-                    .frame(maxWidth: 560)
-                    .frame(maxWidth: .infinity, alignment: waitingDock == .bottomLeading ? .leading : .trailing)
-            }
             if session.space == .build, session.role != .overseer { completeAsks }
             if session.space == .build, model.asksToArchive(session) { ArchiveAsk(session: session) }
             if session.space == .build, session.researchAskShown { ResearchAsk(session: session) }
@@ -185,11 +220,20 @@ struct SessionView: View {
                 }
             }
             SessionLiveBar(session: session)
-            if session.background != nil {
-                BackgroundSessionBar(session: session)
-            } else {
-                if !suggestions.isEmpty { suggestionList }
-                inputBar
+            if session.background != nil { BackgroundSessionBar(session: session) }
+            if !suggestions.isEmpty { suggestionList }
+            inputBar
+            }
+            if hasWaitingPanel, waitingDock == .trailing {
+                SplitHandle(vertical: true, grows: -1,
+                            start: { SplitSize.clamp(panelWidth, total: Double(viewSize.width), least: 260,
+                                                     keep: Self.keepWidthForConversation) },
+                            range: { (260, Double(viewSize.width), Self.keepWidthForConversation) },
+                            changed: { panelWidth = $0 })
+                waitingPanel
+                    .frame(width: CGFloat(SplitSize.clamp(panelWidth, total: Double(viewSize.width), least: 260,
+                                                          keep: Self.keepWidthForConversation)))
+            }
             }
         }
         .background(Color(hex: theme.contentBackground) ?? Color(nsColor: .textBackgroundColor))
@@ -445,8 +489,8 @@ struct SessionView: View {
                             }
                         }
                     }
-                    if session.chat.isBusy {
-                        WorkingIndicator(activity: session.chat.activity).id("busy")
+                    if session.isWorkingNow {
+                        WorkingIndicator(activity: session.liveActivity).id("busy")
                     }
                     if !session.queued.isEmpty {
                         Label(session.queued.count == 1 ? "1 message waiting: it goes when \(Brain.name) is done with this turn."
@@ -820,21 +864,11 @@ struct SessionView: View {
                 .textInputArea { inputFocused = true }
                 .onSubmit(submit)
                 .onKeyPress(.escape) { takeBackOnEscape() }
-                .onKeyPress(.tab) {
-                    guard let pick = currentSuggestion else { return .ignored }
-                    session.input = pick.command + " "
-                    return .handled
-                }
-                .onKeyPress(.downArrow) {
-                    guard !suggestions.isEmpty else { return .ignored }
-                    suggestionIndex = min(suggestionIndex + 1, suggestions.count - 1)
-                    return .handled
-                }
-                .onKeyPress(.upArrow) {
-                    guard !suggestions.isEmpty else { return .ignored }
-                    suggestionIndex = max(suggestionIndex - 1, 0)
-                    return .handled
-                }
+                .suggestionKeys(active: inputFocused && !suggestions.isEmpty, move: { step in
+                    let n = suggestions.count
+                    guard n > 0 else { return }
+                    suggestionIndex = max(0, min(min(suggestionIndex, n - 1) + step, n - 1))
+                }, pick: pickSuggestion)
                 .onChange(of: session.input) { old, new in
                     suggestionIndex = 0
                     if new.hasPrefix("/"), !old.hasPrefix("/") { loadSkills() }
@@ -869,16 +903,25 @@ struct SessionView: View {
         .padding(12)
     }
 
+    /// Puts the highlighted skill in the box, ready for what goes after it; false when the box already holds it.
+    private func pickSuggestion() -> Bool {
+        guard let pick = currentSuggestion, session.input.hasPrefix("/"), !session.input.contains(" "),
+              pick.command != session.input else { return false }
+        let value = pick.command + " "
+        session.input = value
+        DispatchQueue.main.async {
+            FieldEditor.current?.setSelectedRange(NSRange(location: (value as NSString).length, length: 0))
+        }
+        return true
+    }
+
     private var currentSuggestion: SkillInfo? {
         suggestions.isEmpty ? nil : suggestions[min(suggestionIndex, suggestions.count - 1)]
     }
 
     private func submit() {
         guard model.engine.usage.limit == nil else { return }
-        if let pick = currentSuggestion, session.input.hasPrefix("/"), !session.input.contains(" "), pick.command != session.input {
-            session.input = pick.command + " "
-            return
-        }
+        if pickSuggestion() { return }
         let files = session.pendingAttachments
         let pastes = session.pastedTexts
         let typed = session.input
@@ -1424,74 +1467,124 @@ struct OverviewAskCard: View {
     }
 }
 
-/// In place of the message box for a session Claude Code runs in the background (started by a project's skill): its
-/// lead talks to it; the user can open it in Terminal, where it can be answered, or stop it.
+/// Above the message box of a session Claude Code runs in the background (started by a project's skill): what it
+/// waits for, with buttons that answer it there, and Open in Terminal and Stop. Its lead talks to it; what the user
+/// writes in the message box goes to it too.
 private struct BackgroundSessionBar: View {
     @Environment(AppModel.self) private var model
     let session: WorkSession
 
-    @State private var answering = false
-
     private var lead: String { session.parentID.flatMap { model.session($0)?.title } ?? "the session that started it" }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let p = session.backgroundPrompt, session.crewState == .blocked {
+        if let p = session.backgroundPrompt, session.crewState == .blocked {
+            VStack(alignment: .leading, spacing: 8) {
                 prompt(p)
-            } else {
-                note
+                actions
             }
-            ChipRow(spacing: 8, alignment: .top) {
-                Button { model.openSessionInTerminal(session) } label: { Label("Open in Terminal", systemImage: "terminal") }
-                if session.crewState != .stopped {
-                    Button { model.engine.sessions.stop(session) } label: { Label("Stop", systemImage: "stop.circle") }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .controlBackgroundColor)))
+            .padding([.horizontal, .top], 12)
+        } else {
+            // Nothing to answer: one quiet line, so the conversation keeps the room.
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                if session.crewState == .blocked {
+                    Label("It finished and waits for a reply.", systemImage: "arrowshape.turn.up.left.fill")
+                        .foregroundStyle(.orange)
+                } else {
+                    Text("Started by “\(lead)”, which talks to it. What you write goes to it too.")
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                 }
+                Spacer(minLength: 8)
+                actions
             }
+            .font(.caption)
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .controlBackgroundColor)))
-        .padding(12)
+    }
+
+    private var actions: some View {
+        HStack(spacing: 12) {
+            if session.crewState != .stopped {
+                Button { model.engine.sessions.stop(session) } label: { Label("Stop", systemImage: "stop.circle") }
+            }
+            Button { model.openSessionInTerminal(session) } label: { Label("Terminal", systemImage: "terminal") }
+                .help("Open it in Terminal with claude attach")
+        }
+        .buttonStyle(.borderless)
+        .font(.caption)
     }
 
     /// What it waits for in Claude Code, with its choices as buttons; a click answers it there.
     private func prompt(_ p: BackgroundPrompt) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label("It waits for your answer in Claude Code", systemImage: "hand.raised.fill")
+        BackgroundPromptView(session: session, prompt: p)
+    }
+}
+
+/// What a background session waits for in Claude Code, with a button per choice that answers it there. `compact`
+/// (the "wait on you" cards) keeps a long command to a few lines.
+struct BackgroundPromptView: View {
+    @Environment(AppModel.self) private var model
+    let session: WorkSession
+    let prompt: BackgroundPrompt
+    var compact = false
+    @State private var answering = false
+    @State private var whole = false
+
+    var body: some View {
+        let p = prompt
+        VStack(alignment: .leading, spacing: compact ? 6 : 8) {
+            Label(p.isPermission ? "It asks for your permission" : "It asks you", systemImage: "hand.raised.fill")
                 .font(.caption.weight(.semibold)).foregroundStyle(.orange)
             Text(p.title).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
             if !p.detail.isEmpty {
-                Text(p.detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(Array(p.options.enumerated()), id: \.offset) { i, option in
-                    Button {
-                        answering = true
-                        Task {
-                            do { try await model.engine.sessions.answerBackground(session, option: i) } catch {
-                                model.notice = "Couldn't answer it: \(error.localizedDescription)"
-                            }
-                            answering = false
-                        }
-                    } label: {
-                        Text(option).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(answering)
+                let long = compact && p.detail.split(separator: "\n", omittingEmptySubsequences: false).count > 4
+                Text(p.detail)
+                    .font(p.isPermission ? .callout.monospaced() : .caption)
+                    .foregroundStyle(p.isPermission ? .primary : .secondary)
+                    .textSelection(.enabled)
+                    .lineLimit(long && !whole ? 4 : nil)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(p.isPermission ? 8 : 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(p.isPermission ? Color.secondary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                if long {
+                    Button(whole ? "Show less" : "Show all of it") { whole.toggle() }.buttonStyle(.link).font(.caption)
                 }
             }
-            .frame(maxWidth: 520, alignment: .leading)
+            if p.options.isEmpty {
+                Text("Mindmill can't answer this one for it. Open it in Terminal to answer.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if compact {
+                ChipRow(spacing: 8, alignment: .top) { buttons(p) }
+            } else {
+                VStack(alignment: .leading, spacing: 6) { buttons(p) }
+                    .frame(maxWidth: 520, alignment: .leading)
+            }
         }
     }
 
-    private var note: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(session.crewState == .blocked
-                 ? "It waits for you in Claude Code, for a permission or an answer. Open it in Terminal to answer."
-                 : "Claude Code runs this session in the background, and “\(lead)” talks to it. Open it in Terminal to write to it yourself.")
-                .font(.callout)
-                .foregroundStyle(session.crewState == .blocked ? Color.orange : Color.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+    @ViewBuilder private func buttons(_ p: BackgroundPrompt) -> some View {
+        ForEach(Array(p.options.enumerated()), id: \.offset) { i, option in
+            Button {
+                answering = true
+                Task {
+                    do { try await model.engine.sessions.answerBackground(session, option: i) } catch {
+                        model.notice = "Couldn't answer it: \(error.localizedDescription)"
+                    }
+                    answering = false
+                }
+            } label: {
+                Text(option).frame(maxWidth: compact ? nil : .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .buttonStyle(.bordered)
+            .tint(i == 0 && p.isPermission ? .accentColor : nil)
+            .disabled(answering)
         }
     }
 }

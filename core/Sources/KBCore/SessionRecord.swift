@@ -202,6 +202,17 @@ public enum SessionKeeping: String, Codable, Sendable, CaseIterable {
     public static let savedNote = "This conversation isn't incognito any more: you may keep things from it as usual."
 }
 
+/// Whether Build and Plan sessions run on their own: Claude Code's auto mode, where a safety check lets ordinary work
+/// through without asking and refuses clearly risky actions. On unless the user turns it off in Settings.
+public enum SessionAutonomy {
+    public static let key = "sessionsRunOnTheirOwn"
+
+    public static func isOn(_ defaults: UserDefaults) -> Bool { defaults.object(forKey: key) as? Bool ?? true }
+
+    /// The permission mode a session starts in.
+    public static func permissionMode(_ defaults: UserDefaults) -> String? { isOn(defaults) ? "auto" : nil }
+}
+
 /// How long archived sessions stay before they are deleted, as the user set it.
 public enum ArchiveCleanup {
     public static let key = "archivedSessionDays"

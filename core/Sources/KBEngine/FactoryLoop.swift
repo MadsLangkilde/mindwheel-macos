@@ -436,6 +436,15 @@ public final class FactoryLoop {
         guard Date().timeIntervalSince(lastTick) > 15 else { return }
         lastTick = Date()
         for f in list where f.isRunning { tick(f.id) }
+        for f in list where f.run?.openQuestions.isEmpty == false { closeStaleQuestions(f.id) }
+    }
+
+    private func closeStaleQuestions(_ id: String) {
+        guard var run = factory(id)?.run else { return }
+        let closed = closeStaleQuestions(&run)
+        guard !closed.isEmpty else { return }
+        closed.forEach(endAside)
+        change(id) { $0.run = run }
     }
 
     private func tick(_ id: String) {
@@ -522,7 +531,7 @@ public final class FactoryLoop {
         let live = Set(backlog.items.filter { item in sessions.sessions(forKey: item.sessionKey).contains { !sessions.isArchived($0) } }.map(\.id))
         let exclude = FactoryDecisions.excluded(run: f.run, assigning: assigning, withLiveSession: live,
                                                 otherFactories: list.filter { $0.id != f.id })
-        let picked = FactoryPicker.candidates(backlog, rules: f.rules, exclude: exclude, me: engine.myNames())
+        let picked = FactoryPicker.candidates(backlog, rules: f.rules, exclude: exclude, me: engine.myNames(), queued: f.queued)
         guard !f.couplings.isEmpty || !f.partnerClaims.isEmpty else { return picked }
         let partner = partnerItems(f)
         return picked.filter { item in
@@ -548,6 +557,7 @@ public final class FactoryLoop {
                                     strategy: strategy, about: item.sessionKey, show: false, space: .build)
         change(id) { f in
             _ = f.run?.takeRestart(item.id)
+            f.queued.removeAll { $0 == item.id }
             f.run?.tasks.append(FactoryTask(workItem: item.id, title: item.title, scope: item.scope, sessionID: s.id,
                                             strategy: strategy?.title ?? ""))
             f.run?.log("Started #\(item.id) \(item.title)" + (strategy.map { " with \($0.title)" } ?? ""), kind: .started, workItem: item.id)

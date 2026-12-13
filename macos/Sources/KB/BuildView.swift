@@ -451,6 +451,12 @@ struct BuildSidebar: View {
                 } label: {
                     Label("New Session…", systemImage: "plus.circle")
                 }
+                Button {
+                    model.newTasksRequest = NewTasksRequest(project: model.projectID)
+                } label: {
+                    Label("New Tasks…", systemImage: "checklist")
+                }
+                .help("Tasks straight into the tracker, one per line, without a session; queue them in a factory if you like")
                 Spacer()
                 Menu {
                     Button("Strategies…") { model.strategiesSheet = StrategiesSheetRequest() }
@@ -611,6 +617,12 @@ enum RelativeTime {
         if s < 3600 { return "\(s / 60)m" }
         if s < 86_400 { return "\(s / 3600)h" }
         return "\(s / 86_400)d"
+    }
+
+    /// When something last happened in it, for a session's caption: "just now", "5m ago".
+    static func ago(_ date: Date) -> String {
+        let s = short(date)
+        return s == "now" ? "just now" : s + " ago"
     }
 }
 

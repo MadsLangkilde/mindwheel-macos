@@ -2,26 +2,37 @@ import Foundation
 
 /// Where a movable panel sits in a session: docked into the layout, never over the content.
 public enum PanelDock: String, CaseIterable, Sendable {
-    case top, bottomLeading, bottomTrailing
+    case top, bottom, trailing
 
-    public static let standard = PanelDock.bottomTrailing
+    public static let standard = PanelDock.bottom
 
     public var title: String {
         switch self {
         case .top: return "Top"
-        case .bottomLeading: return "Above the Input, Left"
-        case .bottomTrailing: return "Above the Input, Right"
+        case .bottom: return "Bottom, Above the Input"
+        case .trailing: return "Right Side"
         }
     }
 
-    /// Where a panel dropped at `point` in a view of `size` goes: the upper half is the top, the lower half the
-    /// side above the input it is nearer.
+    /// Top and bottom run the whole width, so a row has room for its buttons side by side.
+    public var isWide: Bool { self != .trailing }
+
+    /// Where a panel dropped at `point` in a view of `size` goes: the right quarter is the right side, otherwise the
+    /// upper half is the top and the lower half the bottom.
     public static func drop(at point: CGPoint, in size: CGSize) -> PanelDock {
-        if point.y < size.height / 2 { return .top }
-        return point.x < size.width / 2 ? .bottomLeading : .bottomTrailing
+        if point.x > size.width * 0.75 { return .trailing }
+        return point.y < size.height / 2 ? .top : .bottom
     }
 
     public static func key(_ panel: String) -> String { "layout.\(panel)" }
+}
+
+/// The size of one side of a split the user drags: never smaller than `least`, and always leaving `keep` of `total`
+/// to the other side (so a panel never takes more room than the area has).
+public enum SplitSize {
+    public static func clamp(_ value: Double, total: Double, least: Double, keep: Double) -> Double {
+        max(least, min(value, total - keep))
+    }
 }
 
 /// The layout the app remembers per screen (column widths, orders, folded sections, panel places), and putting it

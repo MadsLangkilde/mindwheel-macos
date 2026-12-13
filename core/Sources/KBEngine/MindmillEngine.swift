@@ -264,6 +264,7 @@ public final class MindmillEngine {
         registerBacklogActions()
         registerPlanActions()
         registerTaskActions()
+        registerQuickWork()
         onTrackerChanged = { [weak self] in self?.tracker.refreshBacklog(force: true) }
         ClaudeChat.onUsage = { [weak self] u in self?.usage.record(u) }
         ClaudeChat.onLimit = { [weak self] _, l in self?.usage.reached(l) }

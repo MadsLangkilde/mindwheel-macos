@@ -139,6 +139,7 @@ struct ChoicesView: View {
     let options: [String]
     let handler: ChoiceHandler?
     var answered: Set<String>?
+    @Environment(\.choicesInRow) private var inRow
 
     var body: some View {
         if let answered, handler == nil {
@@ -181,6 +182,26 @@ struct ChoicesView: View {
 
     private func answerable(_ handler: ChoiceHandler) -> some View {
             VStack(alignment: .leading, spacing: 6) {
+                if inRow {
+                    FlowLayout(spacing: 6, centered: false) { buttons(handler) }
+                } else {
+                    buttons(handler)
+                }
+                if handler.multi {
+                    Button("Send \(handler.picked.count) Selected") {
+                        handler.choose(options.map { $0.replacingOccurrences(of: "(Recommended)", with: "").trimmingCharacters(in: .whitespaces) }
+                            .filter(handler.picked.contains).joined(separator: ", "))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(handler.picked.isEmpty)
+                }
+                Text("Or type your own answer below.").font(.caption).foregroundStyle(.tertiary)
+            }
+            .padding(.top, 2)
+    }
+
+    @ViewBuilder
+    private func buttons(_ handler: ChoiceHandler) -> some View {
                 ForEach(options, id: \.self) { option in
                     let recommended = option.localizedCaseInsensitiveContains("(recommended)")
                     let label = option.replacingOccurrences(of: "(Recommended)", with: "")
@@ -199,28 +220,18 @@ struct ChoicesView: View {
                                     .padding(.horizontal, 6).padding(.vertical, 2)
                                     .background(Color.accentColor.opacity(0.12), in: Capsule())
                             }
-                            Spacer(minLength: 0)
+                            if !inRow { Spacer(minLength: 0) }
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
-                        .frame(maxWidth: 520, alignment: .leading)
+                        .frame(maxWidth: inRow ? 380 : 520, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
                         .background(RoundedRectangle(cornerRadius: 9).fill(Color.accentColor.opacity(recommended ? 0.10 : 0.05)))
                         .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Color.accentColor.opacity(recommended ? 0.45 : 0.2)))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
-                if handler.multi {
-                    Button("Send \(handler.picked.count) Selected") {
-                        handler.choose(options.map { $0.replacingOccurrences(of: "(Recommended)", with: "").trimmingCharacters(in: .whitespaces) }
-                            .filter(handler.picked.contains).joined(separator: ", "))
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(handler.picked.isEmpty)
-                }
-                Text("Or type your own answer below.").font(.caption).foregroundStyle(.tertiary)
-            }
-            .padding(.top, 2)
     }
 }
 

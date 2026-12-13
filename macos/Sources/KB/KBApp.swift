@@ -280,6 +280,10 @@ struct KBCommands: Commands {
                 model.newLeadRequest = NewLeadRequest(project: model.projectID)
             }
             .keyboardShortcut("l", modifiers: [.command, .shift])
+            Button("New Tasks…") {
+                model.newTasksRequest = NewTasksRequest(project: model.projectID)
+            }
+            .keyboardShortcut("t", modifiers: [.command, .shift])
             Button("Strategies…") { model.strategiesSheet = StrategiesSheetRequest() }
             Button("Projects and Scopes…") { model.scopesSheet = true }
                 .keyboardShortcut("s", modifiers: [.command, .option])

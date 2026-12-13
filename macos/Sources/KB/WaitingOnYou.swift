@@ -4,12 +4,18 @@ import SwiftUI
 
 /// What waits on the user, answerable right here: in the Overview every Build session that needs you (and factory
 /// questions), in a lead the sessions under it. Answering here is the same as answering in the session itself.
-/// It docks above the input on the right by default; its handle drags it to another dock, and its menu puts it back.
+/// It runs the whole width above the input by default, or across the top, or down the right side; its handle drags it
+/// to another dock, its menu puts it back, and the line beside it resizes it. It never takes more room than it has:
+/// what doesn't fit scrolls.
 struct WaitingOnYouPanel: View {
     static let space = "sessionView"
     @Environment(AppModel.self) private var model
     let session: WorkSession
     var dock: PanelDock = .standard
+    /// The most height its list may take at the top or bottom; on the right side it fills the height.
+    var maxListHeight: CGFloat = 300
+    /// The height it shows, reported for the resize line.
+    var shownHeight: (CGFloat) -> Void = { _ in }
     /// Where the handle was let go, in the session view's coordinates.
     var dropped: (CGPoint) -> Void = { _ in }
     var move: (PanelDock) -> Void = { _ in }
@@ -63,7 +69,7 @@ struct WaitingOnYouPanel: View {
                             drag = .zero
                             withAnimation(.snappy) { dropped(value.location) }
                         })
-                    .help("Drag to move this panel: to the top, or above the input on the left or right")
+                    .help("Drag to move this panel: to the top, the bottom or the right side")
                 Button { withAnimation(.snappy) { open.toggle() } } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "chevron.right")
@@ -99,41 +105,42 @@ struct WaitingOnYouPanel: View {
                     Divider()
                     Button("Back to the Default Place") { withAnimation(.snappy) { move(.standard) } }
                 }
-                if open {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 10) {
-                            ForEach(sessions) { s in WaitingSessionCard(waiting: s, from: session) }
-                            ForEach(factories, id: \.factory.id) { item in factoryRow(item.factory, item.count) }
-                            if !plan.isEmpty { planRow(plan) }
-                            ForEach(done) { s in ArchiveAsk(session: s, inOverview: true) }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 10)
+                if open, dock == .trailing {
+                    ScrollView { list(sessions: sessions, factories: factories, plan: plan, done: done) }
+                        .frame(maxHeight: .infinity)
+                } else if open {
+                    ScrollView { list(sessions: sessions, factories: factories, plan: plan, done: done)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { h in
                             if abs(h - contentHeight) > 1 { contentHeight = h }
                         }
                     }
                     // A scroll bar only once it is capped, so the bar's width can't change the height it measures.
-                    .scrollIndicators(contentHeight > cap ? .automatic : .never)
-                    .frame(height: min(max(contentHeight, 1), cap))
+                    .scrollIndicators(contentHeight > maxListHeight ? .automatic : .never)
+                    .frame(height: min(max(contentHeight, 1), max(maxListHeight, 60)))
                 }
+                if dock == .trailing, !open { Spacer(minLength: 0) }
             }
-            .background(dock == .top ? Color.orange.opacity(0.06) : Color(nsColor: .windowBackgroundColor))
-            .background(Color.orange.opacity(dock == .top ? 0 : 0.06))
-            .clipShape(RoundedRectangle(cornerRadius: dock == .top ? 0 : 10))
-            .overlay {
-                if dock != .top { RoundedRectangle(cornerRadius: 10).strokeBorder(Color.orange.opacity(0.35)) }
-            }
-            .padding(dock == .top ? 0 : 10)
+            .frame(maxHeight: dock == .trailing ? .infinity : nil, alignment: .top)
+            .background(Color.orange.opacity(0.06))
+            .environment(\.choicesInRow, dock.isWide)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shownHeight($0) }
             .offset(drag)
             .shadow(color: .black.opacity(drag == .zero ? 0 : 0.25), radius: 10, y: 4)
             .zIndex(drag == .zero ? 0 : 10)
-            if dock == .top { Divider() }
         }
     }
 
-    /// Above the input it shares the height with the conversation, so it stays shorter.
-    private var cap: CGFloat { dock == .top ? 380 : 300 }
+    private func list(sessions: [WorkSession], factories: [(factory: Factory, count: Int)], plan: [WorkSession],
+                      done: [WorkSession]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(sessions) { s in WaitingSessionCard(waiting: s, from: session) }
+            ForEach(factories, id: \.factory.id) { item in factoryRow(item.factory, item.count) }
+            if !plan.isEmpty { planRow(plan) }
+            ForEach(done) { s in ArchiveAsk(session: s, inOverview: true) }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 10)
+    }
 
     /// Plan sessions are answered in Plan; this only says they wait there.
     private func planRow(_ plan: [WorkSession]) -> some View {
@@ -178,6 +185,8 @@ private struct WaitingSessionCard: View {
     @State private var reply = ""
     @State private var picked: Set<String> = []
     @State private var whole = false
+    /// The message shows only when opened; the card starts as one or two lines.
+    @State private var open = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -195,37 +204,56 @@ private struct WaitingSessionCard: View {
                 }
                 .fixedSize()
             }
-            if waiting.archiveAsk {
-                HStack(spacing: 8) {
-                    Text("Asks to be archived").font(.callout)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Button("Keep It Open") { model.engine.sessions.answerArchiveAsk(waiting, archive: false) }
-                    Button("Archive") { model.engine.sessions.answerArchiveAsk(waiting, archive: true) }
-                        .buttonStyle(.borderedProminent)
-                }
-            } else if !waiting.chat.denials.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("\(Brain.name) wasn't allowed to run:").font(.caption.weight(.medium))
-                    ForEach(waiting.chat.denials, id: \.self) { d in
-                        Text(d).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(2)
-                    }
-                    Button("Allow for That Session") { model.allowDenied(in: waiting) }
-                        .help(waiting.chat.denials.map(AppModel.allowPattern).joined(separator: ", "))
-                }
-            } else if let last = waiting.chat.items.last(where: { $0.role == .assistant }) {
-                let tail = MarkdownBlocks.tail(last.text)
-                if tail.cut {
-                    Button(whole ? "Show less" : "Show the whole message") { whole.toggle() }
-                        .buttonStyle(.link).font(.caption)
-                }
-                let shown = whole ? last.text : (tail.cut ? "…\n\n" : "") + tail.text
-                let open = model.previewOpener(waiting, last)
-                if let open, !shown.contains("```preview") {
-                    ChoicePreviewsCard(titles: ChoicePreview.all(in: last.text).map(\.title), open: open)
-                }
-                MarkdownDocument(text: shown, choices: choices(for: last.id), previews: open)
-                    .textSelection(.enabled)
+            message
+            replyRow
+        }
+        .padding(10)
+        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.orange.opacity(0.35)))
+    }
+
+    @ViewBuilder private var message: some View {
+        if let p = waiting.backgroundPrompt, waiting.background != nil, waiting.crewState.needsUser {
+            BackgroundPromptView(session: waiting, prompt: p, compact: true)
+        } else if waiting.archiveAsk {
+            HStack(spacing: 8) {
+                Text("Asks to be archived").font(.callout)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Keep It Open") { model.engine.sessions.answerArchiveAsk(waiting, archive: false) }
+                Button("Archive") { model.engine.sessions.answerArchiveAsk(waiting, archive: true) }
+                    .buttonStyle(.borderedProminent)
             }
+        } else if !waiting.chat.denials.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(Brain.name) wasn't allowed to run:").font(.caption.weight(.medium))
+                ForEach(waiting.chat.denials, id: \.self) { d in
+                    Text(d).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(2)
+                }
+                Button("Allow for That Session") { model.allowDenied(in: waiting) }
+                    .help(waiting.chat.denials.map(AppModel.allowPattern).joined(separator: ", "))
+            }
+        } else if let last = waiting.chat.items.last(where: { $0.role == .assistant }), !open {
+            collapsed(last)
+        } else if let last = waiting.chat.items.last(where: { $0.role == .assistant }) {
+            Button("Hide message") { open = false; whole = false }.buttonStyle(.link).font(.caption)
+            let tail = MarkdownBlocks.tail(last.text)
+            if tail.cut {
+                Button(whole ? "Show less" : "Show the whole message") { whole.toggle() }
+                    .buttonStyle(.link).font(.caption)
+            }
+            let shown = whole ? last.text : (tail.cut ? "…\n\n" : "") + tail.text
+            let opener = model.previewOpener(waiting, last)
+            if let opener, !shown.contains("```preview") {
+                ChoicePreviewsCard(titles: ChoicePreview.all(in: last.text).map(\.title), open: opener)
+            }
+            MarkdownDocument(text: shown, choices: choices(for: last.id), previews: opener)
+                .textSelection(.enabled)
+        }
+    }
+
+    @ViewBuilder private var replyRow: some View {
+        // A prompt waiting in Claude Code is answered with its buttons; text can't go in before that.
+        if waiting.backgroundPrompt == nil || waiting.background == nil {
             HStack(alignment: .bottom, spacing: 8) {
                 TextField("Answer \(SessionTitle.split(waiting.title).text)…", text: $reply, axis: .vertical)
                     .textFieldStyle(.roundedBorder)
@@ -235,9 +263,30 @@ private struct WaitingSessionCard: View {
                     .disabled(reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || waiting.chat.isBusy)
             }
         }
-        .padding(10)
-        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.orange.opacity(0.35)))
+    }
+
+    /// One or two lines of its last message, and its choices as buttons when it ends with some.
+    private func collapsed(_ last: ClaudeChat.Item) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(waiting.lastReply).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Show message") { open = true }.buttonStyle(.link).font(.caption)
+            }
+            if let w = waiting.waitingChoices, w.itemID == last.id, !w.multi {
+                ChipRow(spacing: 8, alignment: .top) {
+                    ForEach(w.options, id: \.self) { o in
+                        Button(o) { choose(o) }.buttonStyle(.bordered)
+                    }
+                }
+            }
+        }
+    }
+
+    private func choose(_ option: String) {
+        let answer = option.replacingOccurrences(of: " (Recommended)", with: "")
+        model.send(answer, in: waiting)
+        model.userAnswered(waiting, answer)
     }
 
     private var place: String {

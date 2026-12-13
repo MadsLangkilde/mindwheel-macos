@@ -83,9 +83,21 @@ public final class WorkSession: Identifiable {
     public var trustAsk: TrustAsk?
     /// Its state in `claude agents`, while it is a background session.
     public var backgroundState: CrewSessionState = .stopped
-    /// What it waits for in Claude Code while blocked, read from `claude logs`.
+    /// What it waits for in Claude Code while blocked, read from `claude logs` or its transcripts.
     public var backgroundPrompt: BackgroundPrompt?
+    /// Claude Code lists it as blocked: a prompt waits in it, or its turn has ended. `backgroundState` says which.
+    @ObservationIgnored var backgroundBlocked = false
+    /// What it does right now, from its transcript and its helpers' (`BackgroundActivity`).
+    public var backgroundActivity: String?
+    /// What it is doing now, whoever runs it: Mindmill's own chat, or Claude Code for a background session.
+    public var liveActivity: String? { background != nil ? backgroundActivity : chat.activity }
+    /// Working now: Mindmill's chat runs a turn, or Claude Code (or a helper of it) works on a background session.
+    public var isWorkingNow: Bool { background != nil ? backgroundState == .working : chat.isBusy }
+    /// The user's messages to it from Mindmill, shown at once, until its transcript has them too.
+    @ObservationIgnored var backgroundEcho: [String] = []
     @ObservationIgnored var promptReading = false
+    /// Its folder was deleted outside Mindmill (`FolderGone`).
+    public var folderGone = false
     /// How far its transcript has been read.
     @ObservationIgnored public var transcriptRead: UInt64 = 0
     /// Messages the user sent while it worked: shown already, sent together when the turn ends (`QueuedMessages`).

@@ -165,7 +165,7 @@ A guest may call only these; anything else fails with **`forbidden`** (and a fac
 | `factories.shared` | | `factories[]`: `id, name, status, running, owner{}, can[]` (their permissions), `scopes[]` (`id, title`: the scopes it works in), plus what `factories.status` gives when they may `view` |
 | `factory.config.get` | `view` | as for the owner, plus `can[]`, `editable[]` (the rule keys they may change) and `owner{}`; `options.scopes` only the factory's own |
 | `factory.config.save` | `edit` | `id`, `rules{}` with only `editable` keys (others: `forbidden`); the name can't change |
-| `action.run` | per action | `factories.status` (see; only theirs), `factory.board`, `factory.get` (view), `factory.answer`, `factory.question.skip` (answer), `factory.start`/`pause`/`resume`/`stop`/`item.requeue`/`item.skip` (control), `factory.update`, `factory.settings` (edit, editable keys only). `params.factory` must be the factory's id |
+| `action.run` | per action | `factories.status` (see; only theirs), `factory.board`, `factory.get` (view), `factory.answer`, `factory.question.skip` (answer), `factory.start`/`pause`/`resume`/`stop`/`item.requeue`/`item.skip`/`queue` (control), `factory.update`, `factory.settings` (edit, editable keys only). `params.factory` must be the factory's id |
 | `action.confirm` / `action.cancel` | | only tokens this connection got |
 | `session.get` | `view` | a session one of their factories works in |
 | `session.send` | `answer` | `id`, `text` |
@@ -256,7 +256,7 @@ payload. Headers:
 
 | Method | Params | Result |
 |---|---|---|
-| `hello` | `token` | `name`, `version`, `brain` (the AI's name: Claude, Codex…), `scope` (the Mac's current scope), `scopes[]` (`id, title, project, projectTitle, wide`, in the Mac's order, grouped by project), `sections[]`, `instance{id, name}` (the Mindmill instance open on the Mac; see [Instances](#instances)), `launcher` (`{port}` or null; see [Starting Mindmill from the phone](#starting-mindmill-from-the-phone)), `features[]` (what this Mac can do that older ones couldn't: `liveVoiceTranscript` — live voice writes what is said into the session; `queue` — messages sent while a session works wait and go together; `senders` — items say who sent them; `testStop` — `test.stop` and `test.repair`; `restart` — `app.restart`; `dismissQuestion` — `session.dismissQuestion`; `archiveAsk` — `asksArchive` and `session.archiveAnswer`; `cancelMessage` — `canTakeBack` and `session.cancelMessage`; missing on Macs before 2026-12-03), `owner{name, email, words}` and `you{owner: true}` (see [Other people's Mindmills](#other-peoples-mindmills)) |
+| `hello` | `token` | `name`, `version`, `brain` (the AI's name: Claude, Codex…), `scope` (the Mac's current scope), `scopes[]` (`id, title, project, projectTitle, wide`, in the Mac's order, grouped by project), `sections[]`, `instance{id, name}` (the Mindmill instance open on the Mac; see [Instances](#instances)), `launcher` (`{port}` or null; see [Starting Mindmill from the phone](#starting-mindmill-from-the-phone)), `features[]` (what this Mac can do that older ones couldn't: `liveVoiceTranscript` — live voice writes what is said into the session; `queue` — messages sent while a session works wait and go together; `senders` — items say who sent them; `testStop` — `test.stop` and `test.repair`; `restart` — `app.restart`; `dismissQuestion` — `session.dismissQuestion`; `archiveAsk` — `asksArchive` and `session.archiveAnswer`; `cancelMessage` — `canTakeBack` and `session.cancelMessage`; `quickWork` — `work.create`, `factory.queue` and `queued` on Up next cards; missing on Macs before 2026-12-03), `owner{name, email, words}` and `you{owner: true}` (see [Other people's Mindmills](#other-peoples-mindmills)) |
 | `state` | | same as `hello` |
 | `entries.list` | `scope`, `section`, `query?`, `tags?[]`, `limit?` | `entries[]`: `id, section, scope, title, date, summary, tags[], fields{status, kind, owner, due, waiting_on, start, end, work_item, raised_in, proposed_by, reason}` |
 | `entries.search` | `query`, `scope?` | `entries[]` |
@@ -267,8 +267,9 @@ payload. Headers:
 | `facts.proposed` | `scope` | `entries[]` |
 | `facts.pending` | | `entries[]{id, title, scope, kind (new/change), text, reason?, question?, updates? (the fact a change is for), updatesTitle?, proposedBy?}`: every fact waiting for the user's yes, in every scope, newest first; a place of its own beside "Need you". Mac 2026-12-09 and later; older Macs answer `unknown_method` (use `facts.proposed` per scope) |
 | `facts.decide` | `id`, `decision` (`approve`/`decline`) | `done`, `message`: a new fact is added or dropped; a change is made to the fact, or the fact is kept as it was |
+| `work.create` | `scope?` (default: the Mac's current scope), `title` or `titles[]` or `text` (one task per non-empty line; `- `, `* `, `• `, `1. ` dropped), `kind?` (`pbi`, the default, or `bug`), `description?` (used when there is one task), `factory?` (a factory id: queue them there), `start?` (with `factory`: start or resume it when it isn't taking work), `sprint?` (current/next/none; default `current` with `factory`, else `none`) | `created[]{id?, title}`, `failed[]{title, error}`, `queuedIn?` (the factory's name), `started`, `text` (what happened, to show as is). Quick tasks without a session: each becomes a work item in the project's tracker, assigned to the user. Queued ones go first in the factory's Up next, whatever its rules pick. Only on Macs with the `quickWork` feature (2026-12-13 and later) |
 | `tracker.items` | `scope`, `mine?` | `me`, `items[]` (as the app's backlog: id, type, title, state, stage, sprint, assignee, tags…) |
-| `sessions.list` | `scope?`, `archived?` (true includes archived ones) | `sessions[]`: `id, title, space (plan/build), role (solo/lead/member/overseer, or assistant for the assistant session), scope, state, busy, updated, count, needsYou, archived, lead? (a member's lead session id: show it under that lead), kind?, kindTitle?, origin?, link?, waitsFor?, factory?{id, name, workItem}, aboutFactory?{id, name}, asks?{question, options[]}` (asks: a question it put to the overview session, answered with `session.send`; aboutFactory: a session the user started about a software factory, `session.new` `factory`: list it under that factory in Build's Software factories section, not with its scope's sessions), `limitStopped?` (true: a usage limit stopped it; it carries on by itself), `resumesAt?` (Unix seconds, while the limit holds), `landing?` (Build sessions whose code was looked up: where it is, as on [factory board](#factory-board) cards: `{state, title, detail, main, inMain, branch?, pr?, …}`), `prOutcome?` (Build: its pull request merged or closed; see [Merged and closed pull requests](#merged-and-closed-pull-requests)), `keeping?` (undecided/saved/incognito; see `session.keeping`), `ask?` (see [Asking and incognito](#asking-and-incognito)), `queued?` (messages waiting for the turn running now), `offersArchive` (Build: its work is done and it waits for the user to archive it or keep it open; mark the row "Needs you" like `needsYou`. Missing on older Macs); see [Plan sessions](#plan-sessions) |
+| `sessions.list` | `scope?`, `archived?` (true includes archived ones) | `sessions[]`: `id, title, space (plan/build), role (solo/lead/member/overseer, or assistant for the assistant session), scope, state, busy, updated, count, needsYou, archived, lead? (a member's lead session id: show it under that lead), kind?, kindTitle?, origin?, link?, waitsFor?, factory?{id, name, workItem}, aboutFactory?{id, name}, asks?{question, options[]}` (asks: a question it put to the overview session, answered with `session.send`; aboutFactory: a session the user started about a software factory, `session.new` `factory`: list it under that factory in Build's Software factories section, not with its scope's sessions), `limitStopped?` (true: a usage limit stopped it; it carries on by itself), `resumesAt?` (Unix seconds, while the limit holds), `landing?` (Build sessions whose code was looked up: where it is, as on [factory board](#factory-board) cards: `{state, title, detail, main, inMain, branch?, pr?, …}`), `prOutcome?` (Build: its pull request merged or closed; see [Merged and closed pull requests](#merged-and-closed-pull-requests)), `keeping?` (undecided/saved/incognito; see `session.keeping`), `ask?` (see [Asking and incognito](#asking-and-incognito)), `queued?` (messages waiting for the turn running now), `offersArchive` (Build: its work is done and it waits for the user to archive it or keep it open; mark the row "Needs you" like `needsYou`. Missing on older Macs), `activity?` (while `busy`: what it does now in a few words, such as `Reading Login.kt` or `Helper “Android plan”: Searching for “isOnline”`; show it beside the working indicator. Mac 2026-12-12 and later); see [Plan sessions](#plan-sessions) |
 | `session.get` | `id`, `since?` (items already seen) | `session` (with `queued`: messages that wait for the turn running now; see [Session replies on the phone](#session-replies-on-the-phone)), `items[]` (`role`: user/assistant/error/status/tool/limit, `limit` being where a usage limit stopped it, once, with when it carries on; `text`, `at?`: ISO 8601 time it was sent or arrived, missing for items from before times were kept; `from?`, `body?` and `spoken?`: who sent it when it wasn't the user, see [Who a message is from](#who-a-message-is-from); `previews?{id, titles[]}`: an assistant reply with things to look at, see [Session replies on the phone](#session-replies-on-the-phone)), `count`, `denials[]` (what Claude was refused in its last turn, such as `Bash(npm run build)`; empty unless `session.state` is `blocked`), `fileGuess?` (an `ask` session: where it most likely belongs if kept, see `session.file`) |
 | `session.cancelMessage` | `id` | `taken` (false when nothing could be taken back), `text`, `attachments` (how many went with it): takes back the user's last message while it waits for the turn to end or Claude hasn't started on it (the session's `canTakeBack: true`); if Claude had started, it stops. Put `text` back in the message box. Desktop: Esc does this, as Cancel and Edit. Only on Macs with the `cancelMessage` feature |
 | `session.archiveAnswer` | `id`, `archive` (true: archive it; false: keep it open) | `answered` (false when it didn't ask), `archived`: the user's answer to a session with `asksArchive: true`. A session never archives itself on its own word: when it tries without the user saying so, it gets `asksArchive: true` and `state` `waiting`; show "Archive this session?" with Archive and Keep It Open. Only on Macs with the `archiveAsk` feature |
@@ -333,12 +334,18 @@ action does the same for sessions.
 A project's own skill can start Claude Code background sessions (`claude --bg`) from a Mindmill session, as the twin
 contract does for its platform sessions. Mindmill doesn't run them: it finds them in `claude agents` and lists them as
 members under the session that started them (Mac 2026-12-11 and later), with their transcript and state; `blocked`
-means one waits in Claude Code for a permission or an answer. Such a session carries `background {id, name, attach}`.
-Its lead talks to it, so show no message box: say that Claude Code runs it and that it can be answered from the Mac
-(`attach` is the command), and offer `session.stop`. `session.send` to it adds a line saying so and sends nothing. While it is `blocked`, `background.prompt {title, detail, options[]}` is
-what it waits for in Claude Code (a permission, a new MCP server, a question), read from `claude logs`: show the title,
-the detail and a button per option, and answer with `session.backgroundAnswer {id, option}` (the option's index);
-the Mac picks it in Claude Code and the state moves on. Without `prompt`, say it waits in Claude Code on the Mac.
+means one waits in Claude Code for a permission or an answer. Such a session carries `background {id, name, attach}`. It is `busy` (state `working`) while Claude Code runs its turn and also while a helper it started in the background still works after its turn has ended, with `activity` saying what it or the helper does.
+Its lead talks to it, and the user can too: show the message box as for any session, with a line that Claude Code
+runs it and its lead talks to it, and offer `session.stop`. `session.send` to it shows the message at once and delivers
+it in Claude Code (typed into it while it runs, or waking it with `claude --bg --resume` once stopped); its transcript
+doesn't add it twice. While it is `blocked`, `background.prompt {title, detail, options[], permission}` is what it
+waits for (Mac 2026-12-12 and later also reads it from the session's transcripts): `permission: true` is a tool call
+to allow, with the command or file in `detail` (show it in a monospaced box) and the options Allow and Don't allow;
+otherwise a question with its choices. Show the title, the detail and a button per option, and answer with
+`session.backgroundAnswer {id, option}` (the option's index); the Mac answers it in Claude Code and the state moves
+on. A prompt with no options can only be answered on the Mac's terminal: say so. While it waits on a prompt with
+options, `session.send` adds a line asking to answer it first. `blocked` without `prompt`: it finished its turn and
+waits for a reply, so point at the message box.
 
 ### Long pastes
 
@@ -363,6 +370,12 @@ What `session.get` gives is the Mac's transcript as is:
 - An assistant item with `dismissed: true` is a question the user dismissed (`session.dismissQuestion`): show it
   smaller and greyed out with "You dismissed this question", so it doesn't take focus but stays on record.
   `session.dismissQuestion` on a session with `asksArchive` means Keep It Open.
+- The Mac also settles questions on its own: a session's question once its work is done (its factory task finished,
+  its work item or pull request is done), or once Claude judges that what its lead and members said since answers or
+  replaces it. The session stops waiting (`needsYou` false, `questionLeftBehind` true) and its conversation gets a
+  status item "This question no longer needs you: <why>." A factory's open question closes the same way, and when its
+  task finishes or its session went on after hearing from the user (or, for a member, its lead): it leaves
+  `questions`, the card loses `waits`, and the factory's events say why. Clients need nothing new for this.
 - `session.questionLeftBehind: true`: the session's last reply asks something, but the user has since written in a
   session of the same work (its lead, a member, or the session the overview session asked about), so it doesn't
   wait for an answer: show its choices as history, not as buttons to answer, and don't count it as needing the user.
@@ -659,7 +672,8 @@ code is. Later calls reuse that for a minute; `refresh: true` asks again now and
   to say when it has no cards; `more`: Up next has that many more than it lists).
 - A card: `workItem, title, scope, kind (task: the factory works or worked on it; next: it would take it), lane, bug,
   url?` (the work item in the tracker), `strategy?`. A `next` card adds `unassigned, continues` (it is already in
-  progress). A `task` card adds `started, finished?, outcome?, active, busy, now?` (what it does now, or how it
+  progress), `queued` (the user queued it: it comes first; show a "Queued" chip, and offer Unqueue with
+  `factory.queue` `remove: true`). A `task` card adds `started, finished?, outcome?, active, busy, now?` (what it does now, or how it
   ended, in a line), `session?, sessionTitle?, helpers?` (how many more sessions work with it), `questions,
   answeredForYou`, and:
   - `waits?`: why it is in Needs you. `kind` is `question` (the factory asks: answer with `factory.answer`
@@ -673,7 +687,9 @@ code is. Later calls reuse that for a minute; `refresh: true` asks again now and
     targets that one's branch, so it reaches main after that one), `unpushed?`, `uncommitted?`.
 
 A finished item whose pull request is still open is in In review, not Done; Done is what is merged or closed.
-Put an item back with `factory.item.requeue`, and skip one in Up next with `factory.item.skip`.
+Put an item back with `factory.item.requeue`, and skip one in Up next with `factory.item.skip`. Queue work items
+(`factory.queue` `factory`, `work_items[]` as strings, `remove?`) to have the factory take them first; new tasks are
+made and queued in one go with `work.create` `factory`. `factory.queue` needs the `control` permission from others.
 
 ### Notes, suggestions and sharing
 

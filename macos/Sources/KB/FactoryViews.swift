@@ -402,6 +402,10 @@ private struct FactoryHeader: View {
                         .disabled(!factory.rules.problems.isEmpty)
                         .help(factory.rules.problems.first ?? "Start picking work items by these rules")
                 }
+                Button { model.newTasksRequest = NewTasksRequest(project: factory.rules.scopes.first, factory: factory.id) } label: {
+                    Label("Add Tasks…", systemImage: "text.badge.plus")
+                }
+                .help("New tasks in the tracker, queued first in this factory")
                 Button { model.askAboutFactory(factory.id) } label: { Label("Ask Mindmill", systemImage: "sparkles") }
                     .help("A session about this factory beside it: why it does what it does, what to change. It's kept under the factory in the list.")
                 Button { model.factoryEditor = FactoryEditRequest(factoryID: factory.id) } label: { Label("Edit Rules…", systemImage: "slider.horizontal.3") }
@@ -1166,7 +1170,7 @@ private struct FactoryCardView: View {
         let s = model.session(t.sessionID)
         if let line = nowLine(t, s) {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
-                if s?.chat.isBusy == true { BusyDot() }
+                if s?.isWorkingNow == true { BusyDot() }
                 Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -1184,6 +1188,7 @@ private struct FactoryCardView: View {
     private func nextDetails(_ i: TrackerBacklog.Item) -> some View {
         ChipRow(spacing: 4) {
             Chip(text: model.index.project(i.scope)?.title ?? i.scope, color: .secondary)
+            if factory.queued.contains(i.id) { Chip(text: "Queued", color: .accentColor, systemImage: "text.line.first.and.arrowtriangle.forward") }
             if i.isUnassigned { Chip(text: "Unassigned", color: .orange, systemImage: "person.badge.plus") }
             if i.stage == .inProgress { Chip(text: "Continues it", color: .indigo) }
             let strategy = factory.rules.strategy(for: i)
@@ -1194,7 +1199,7 @@ private struct FactoryCardView: View {
     private func nowLine(_ t: FactoryTask, _ s: WorkSession?) -> String? {
         if !t.isActive { return t.outcome }
         if let q = factory.run?.openQuestions.first(where: { $0.sessionID == t.sessionID }) { return "Asks: \(q.text)" }
-        if let s, s.chat.isBusy, let a = s.chat.activity { return a }
+        if let s, s.isWorkingNow, let a = s.liveActivity { return a }
         if let o = t.outcome { return "Done: \(o)" }
         if let m = factory.run?.lastMilestone(for: t.workItem) { return m.text }
         let reply = s?.lastReply ?? ""
@@ -1225,9 +1230,14 @@ private struct FactoryCardActions: View {
         if case .task(let t) = card, let s = model.session(t.sessionID), let pr = model.linkedPR(s), let url = URL(string: pr.url) {
             Button("Open Pull Request !\(String(pr.id))") { NSWorkspace.shared.open(url) }
         }
-        if case .next = card, factory.run != nil {
+        if case .next = card {
             Divider()
-            Button("Skip This Run") { model.skipFactoryItem(factory.id, card.id) }
+            if factory.queued.contains(card.id) {
+                Button("Take Out of Queue") { model.queueFactoryItems(factory.id, [card.id], remove: true) }
+            } else {
+                Button("Queue First") { model.queueFactoryItems(factory.id, [card.id]) }
+            }
+            if factory.run != nil { Button("Skip This Run") { model.skipFactoryItem(factory.id, card.id) } }
         }
         if case .task(let t) = card {
             Divider()
@@ -1306,16 +1316,16 @@ private struct FactoryItemDetail: View {
         let s = model.session(t.sessionID)
         if let s {
             VStack(alignment: .leading, spacing: 4) {
-                Text(s.chat.isBusy ? "Doing now" : "Last said").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(s.isWorkingNow ? "Doing now" : "Last said").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    if s.chat.isBusy { BusyDot() }
-                    let text = s.chat.isBusy ? (s.chat.activity ?? "Working…") : (s.lastReply.isEmpty ? "Nothing yet." : s.lastReply)
+                    if s.isWorkingNow { BusyDot() }
+                    let text = s.isWorkingNow ? (s.liveActivity ?? "Working…") : (s.lastReply.isEmpty ? "Nothing yet." : s.lastReply)
                     Text(text).font(.callout).lineLimit(8).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 }
                 ChipRow(spacing: 6) {
                     SessionBadgePills(session: s, badges: model.badges(s), showsLanding: false)
                     ForEach(model.members(of: s)) { m in
-                        Chip(text: m.title, color: m.chat.isBusy ? .green : .secondary, systemImage: m.chat.isBusy ? "bolt.fill" : "person")
+                        Chip(text: m.title, color: m.isWorkingNow ? .green : .secondary, systemImage: m.isWorkingNow ? "bolt.fill" : "person")
                     }
                 }
             }

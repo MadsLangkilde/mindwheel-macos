@@ -130,7 +130,7 @@ extension MindmillEngine {
             "id": .string(s.id), "title": .string(s.title), "space": .string(s.space.rawValue),
             "role": .string(s.isAssistant ? "assistant" : s.role.rawValue),
             "scope": s.project.map(JSONValue.string) ?? .null, "state": .string(s.crewState.rawValue),
-            "busy": .bool(s.chat.isBusy), "updated": .number(s.updated.timeIntervalSince1970),
+            "busy": .bool(s.isWorkingNow), "updated": .number(s.updated.timeIntervalSince1970),
             "count": .number(Double(s.chat.items.count)), "archived": .bool(archived),
             "needsYou": .bool(!archived && s.crewState.needsUser),
             "questionLeftBehind": .bool(s.questionLeftBehind),
@@ -138,6 +138,7 @@ extension MindmillEngine {
             "offersArchive": .bool(!archived && !s.archiveAsk && s.space == .build && sessions.asksToArchive(s)),
             "canTakeBack": .bool(sessions.lastTakeBack(in: s) != nil),
         ]
+        if s.isWorkingNow, let a = s.liveActivity { o["activity"] = .string(a) }
         if s.space == .plan {
             o["kind"] = .string(s.planKind.rawValue)
             o["kindTitle"] = .string(s.planKind.title)
@@ -154,7 +155,8 @@ extension MindmillEngine {
         if let b = s.background {
             var bg: [String: JSONValue] = ["id": .string(b.id), "name": .string(b.name), "attach": .string(b.attachCommand)]
             if let p = s.backgroundPrompt {
-                bg["prompt"] = ["title": .string(p.title), "detail": .string(p.detail), "options": .array(p.options.map { .string($0) })]
+                bg["prompt"] = ["title": .string(p.title), "detail": .string(p.detail), "options": .array(p.options.map { .string($0) }),
+                                "permission": .bool(p.isPermission)]
             }
             o["background"] = .object(bg)
         }

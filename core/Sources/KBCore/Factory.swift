@@ -846,6 +846,8 @@ public struct Factory: Codable, Equatable, Sendable, Identifiable {
     public var couplings: [FactoryCoupling] = []
     /// What partner factories coupled to this one said they work on.
     public var partnerClaims: [PartnerClaim] = []
+    /// Work items the user queued: it takes them first, in this order, whatever its rules pick.
+    public var queued: [Int] = []
 
     public init(id: String = UUID().uuidString.lowercased(), name: String, rules: FactoryRules = FactoryRules(), run: FactoryRun? = nil,
                 dashboard: FactoryDashboard = .standard, sharing: FactorySharing? = nil) {
@@ -867,9 +869,15 @@ public struct Factory: Codable, Equatable, Sendable, Identifiable {
         sharing = try? c.decodeIfPresent(FactorySharing.self, forKey: .sharing)
         couplings = (try? c.decodeIfPresent([FactoryCoupling].self, forKey: .couplings)) ?? []
         partnerClaims = (try? c.decodeIfPresent([PartnerClaim].self, forKey: .partnerClaims)) ?? []
+        queued = (try? c.decodeIfPresent([Int].self, forKey: .queued)) ?? []
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, rules, run, dashboard, sharing, couplings, partnerClaims }
+    enum CodingKeys: String, CodingKey { case id, name, rules, run, dashboard, sharing, couplings, partnerClaims, queued }
+
+    /// Adds work items to the end of its queue, each once.
+    public mutating func queue(_ items: [Int]) {
+        for i in items where !queued.contains(i) { queued.append(i) }
+    }
 
     public var isRunning: Bool { run.map { $0.status != .stopped } ?? false }
 
@@ -912,7 +920,17 @@ public struct Factory: Codable, Equatable, Sendable, Identifiable {
 public enum FactoryPicker {
     /// Not-started items follow the same rules as Build's Ready to Start (`Startable`): the same current sprint and
     /// the same idea of whose an item is.
-    public static func candidates(_ backlog: TrackerBacklog, rules: FactoryRules, exclude: Set<Int>, me: [String] = []) -> [TrackerBacklog.Item] {
+    /// `queued`: what the user queued comes first, in that order, whatever the rules say, while it isn't done.
+    public static func candidates(_ backlog: TrackerBacklog, rules: FactoryRules, exclude: Set<Int>, me: [String] = [],
+                                  queued: [Int] = []) -> [TrackerBacklog.Item] {
+        let first = queued.compactMap { id in
+            backlog.items.first { $0.id == id && !exclude.contains(id) && ($0.stage == .notStarted || $0.stage == .inProgress) }
+        }
+        let firstIDs = Set(first.map(\.id))
+        return first + byRules(backlog, rules: rules, exclude: exclude.union(firstIDs), me: me)
+    }
+
+    static func byRules(_ backlog: TrackerBacklog, rules: FactoryRules, exclude: Set<Int>, me: [String]) -> [TrackerBacklog.Item] {
         let scopes = Set(rules.scopes)
         let picked = backlog.items.filter { item in
             guard !exclude.contains(item.id), scopes.contains(item.scope) || !scopes.isDisjoint(with: item.scopes) else { return false }

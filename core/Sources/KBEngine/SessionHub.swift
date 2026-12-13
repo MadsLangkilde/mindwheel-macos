@@ -35,6 +35,13 @@ public final class SessionHub {
     @ObservationIgnored var backgroundChecking = false
     /// How many of each session's conversation lines were looked through for `claude --bg` commands.
     @ObservationIgnored var backgroundScanned: [String: Int] = [:]
+    /// When `keepLeadsReachable` last started each lead, so a lead that won't stay up isn't started every tick.
+    @ObservationIgnored var leadWoken: [String: Date] = [:]
+    @ObservationIgnored var goneChecked = Date.distantPast
+    /// Questions Claude was asked about, by question and the last thing said since (`SessionStaleQuestions`).
+    @ObservationIgnored var staleChecked: Set<String> = []
+    @ObservationIgnored var staleChecking = false
+    @ObservationIgnored var staleTicked = Date.distantPast
     /// Claude Code's settings file with folder trust; tests point it elsewhere.
     @ObservationIgnored var trustConfig = ClaudeTrust.configFile
     func trustCheck(_ folder: String) -> Bool { ClaudeTrust.isTrusted(folder, config: trustConfig) }
@@ -220,9 +227,10 @@ public final class SessionHub {
         var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty || !files.isEmpty else { return }
         if s.background != nil {
-            s.chat.items.append(.init(role: .status, text: Self.backgroundNote(s)))
+            let paths = files.map(\.path)
+            if !paths.isEmpty, !listed { trimmed += "\n\n" + paths.joined(separator: "\n") }
+            sendToBackground(trimmed, in: s, display: display)
             onSent?(s, [])
-            remoteChanged(s)
             return
         }
         if ChatSender.isTheUser(from), !trimmed.hasPrefix("[From ") {
@@ -323,8 +331,12 @@ public final class SessionHub {
              from: nil, shown: true)
     }
 
+    /// The name other Claude sessions reach a Mindmill session by. The same across restarts, so the sessions a
+    /// project's skill started (twins) can still send it their reports after Mindmill was quit and opened again.
+    public static func agentName(_ s: WorkSession) -> String { "mindmill-" + s.id.prefix(8).lowercased() }
+
     @discardableResult
-    private func startProcess(for s: WorkSession) -> Bool {
+    func startProcess(for s: WorkSession) -> Bool {
         let resume = s.claudeSessionID != nil && !s.transcriptMissing
         let sid = resume ? s.claudeSessionID ?? "" : UUID().uuidString.lowercased()
         let root = engine.rootURL
@@ -346,6 +358,8 @@ public final class SessionHub {
             return false
         }
         launch.disallowedTools = ["AskUserQuestion"]
+        launch.permissionMode = SessionAutonomy.permissionMode(defaults)
+        launch.name = Self.agentName(s)
         if s.isIncognito { launch.persist = false }
         if s.isAssistant { launch.mcpConfig = mcpConfig() }
         if s.role != .overseer, let scope = s.project, engine.index.project(scope) != nil {

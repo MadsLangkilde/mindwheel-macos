@@ -414,7 +414,7 @@ struct LinkedConversationRow: View {
     private var caption: String {
         var parts: [String] = []
         if showScope { parts.append(conversation.project.flatMap { model.index.project($0)?.title } ?? "Every scope") }
-        parts.append(RelativeTime.short(conversation.updated))
+        parts.append(RelativeTime.ago(conversation.updated))
         return parts.joined(separator: " · ")
     }
 }
@@ -457,7 +457,7 @@ struct PlanSessionRow: View {
     private var caption: String {
         var parts: [String] = []
         if showScope { parts.append(session.project.flatMap { model.index.project($0)?.title } ?? "Knowledge base") }
-        parts.append(RelativeTime.short(session.updated))
+        parts.append(RelativeTime.ago(session.updated))
         return parts.joined(separator: " · ")
     }
 }

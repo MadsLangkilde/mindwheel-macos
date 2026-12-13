@@ -5,10 +5,13 @@ import Testing
 @Suite struct LayoutTests {
     @Test func panelDocksByWhereItIsDropped() {
         let size = CGSize(width: 800, height: 600)
-        #expect(PanelDock.drop(at: CGPoint(x: 700, y: 100), in: size) == .top)
-        #expect(PanelDock.drop(at: CGPoint(x: 100, y: 500), in: size) == .bottomLeading)
-        #expect(PanelDock.drop(at: CGPoint(x: 600, y: 500), in: size) == .bottomTrailing)
-        #expect(PanelDock.standard == .bottomTrailing)
+        #expect(PanelDock.drop(at: CGPoint(x: 300, y: 100), in: size) == .top)
+        #expect(PanelDock.drop(at: CGPoint(x: 100, y: 500), in: size) == .bottom)
+        #expect(PanelDock.drop(at: CGPoint(x: size.width - 20, y: 500), in: size) == .trailing)
+        #expect(PanelDock.standard == .bottom)
+        #expect(PanelDock(rawValue: "bottomTrailing") == nil)
+        #expect(SplitSize.clamp(900, total: 1000, least: 120, keep: 300) == 700)
+        #expect(SplitSize.clamp(20, total: 1000, least: 120, keep: 300) == 120)
     }
 
     @Test func resetRemovesOnlyThatScreensLayout() throws {

@@ -141,6 +141,7 @@ struct GeneralSettingsView: View {
     @AppStorage(AppSettingsKeys.autoMorning) private var autoMorning = true
     @AppStorage(AppSettingsKeys.calendarMinutes) private var calendarMinutes = 30
     @AppStorage(ArchiveCleanup.key) private var archiveDays = ArchiveCleanup.defaultDays
+    @AppStorage(SessionAutonomy.key) private var onTheirOwn = true
 
     var body: some View {
         Form {
@@ -160,6 +161,9 @@ struct GeneralSettingsView: View {
                 .onChange(of: calendarMinutes) { _, _ in model.scheduleSyncTimer() }
             }
             Section("Sessions") {
+                Toggle("Let sessions work without asking for permission", isOn: $onTheirOwn)
+                Text("Sessions run in Claude Code's auto mode: a safety check lets ordinary work through (edits, builds, tests, helpers, git) and refuses clearly risky actions, which then show in the session. Applies to sessions as they start; a running one keeps how it started until it restarts.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Picker("Delete archived sessions", selection: $archiveDays) {
                     ForEach(ArchiveCleanup.choices, id: \.self) { Text(ArchiveCleanup.title($0)).tag($0) }
                 }

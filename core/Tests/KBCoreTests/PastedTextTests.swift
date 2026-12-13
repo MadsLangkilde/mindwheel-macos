@@ -50,7 +50,7 @@ struct CaptureBlockTests {
 
 struct BackgroundSessionTests {
     @Test func agentsListsTheBackgroundSessions() {
-        let json = #"[{"id":"a1","cwd":"/r","kind":"background","startedAt":1796981944326,"sessionId":"s1","name":"twin-ios","state":"blocked"},{"id":"b","kind":"interactive","sessionId":"s2","status":"busy"}]"#
+        let json = #"[{"id":"a1","cwd":"/r","kind":"background","startedAt":1796981944326,"sessionId":"s1","name":"twin-ios","state":"blocked","pid":4242},{"id":"b","kind":"interactive","sessionId":"s2","status":"busy"}]"#
         let list = BackgroundSession.parse(Data(json.utf8))
         #expect(list.map(\.id) == ["a1"])
         #expect(BackgroundSession.crewState(list[0].state) == .blocked)
@@ -97,6 +97,44 @@ struct BackgroundPromptTests {
         #expect(p.title == "Bash command" && p.detail == "xcodebuild test\nDo you want to proceed?")
         #expect(BackgroundPrompt.parse(logs: "just output\n") == nil)
     }
+
+    private func use(_ id: String, _ name: String, _ input: String, at: String) -> String {
+        #"{"type":"assistant","timestamp":"\#(at)","message":{"content":[{"type":"tool_use","id":"\#(id)","name":"\#(name)","input":\#(input)}]}}"#
+    }
+    private func result(_ id: String) -> String {
+        #"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"\#(id)","content":"ok"}]}}"#
+    }
+
+    @Test func aPendingCommandIsAPermissionWithAllowAndDontAllow() throws {
+        let main = [use("a", "Bash", #"{"command":"ls"}"#, at: "2026-12-12T08:00:00Z"), result("a"),
+                    use("b", "Bash", #"{"command":"rm -rf build","description":"Clean the build"}"#, at: "2026-12-12T08:01:00Z")]
+        let p = try #require(BackgroundPending.prompt(transcripts: [main]))
+        #expect(p.title == "Allow it to run a command?")
+        #expect(p.detail == "rm -rf build\nClean the build")
+        #expect(p.options == ["Allow", "Don’t allow"] && p.isPermission)
+        #expect(p.keys(for: 0) == ["enter"] && p.keys(for: 1) == ["esc"])
+    }
+
+    @Test func theNewestPendingCallAcrossSubagentsWins() throws {
+        let main = [use("a", "Agent", #"{"prompt":"x"}"#, at: "2026-12-12T08:00:00Z")]
+        let sub = [use("s", "mcp__claude_ai_Figma__download_assets", #"{"nodeId":"82:4430"}"#, at: "2026-12-12T08:02:00Z")]
+        let p = try #require(BackgroundPending.prompt(transcripts: [main, sub]))
+        #expect(p.title == "Allow it to use download_assets from claude_ai_Figma?")
+        #expect(p.detail == #"{"nodeId":"82:4430"}"#)
+    }
+
+    @Test func aQuestionGivesItsChoices() throws {
+        let q = #"{"questions":[{"question":"Which art?","header":"Art","multiSelect":false,"options":[{"label":"Old"},{"label":"New"}]}]}"#
+        let p = try #require(BackgroundPending.prompt(transcripts: [[use("q", "AskUserQuestion", q, at: "2026-12-12T08:00:00Z")]]))
+        #expect(p.title == "Which art?" && p.options == ["Old", "New"] && !p.isPermission)
+        #expect(p.keys(for: 1) == ["down", "enter"])
+    }
+
+    @Test func nothingPendingMeansItWaitsForAReply() {
+        let main = [use("a", "Bash", #"{"command":"ls"}"#, at: "2026-12-12T08:00:00Z"), result("a")]
+        #expect(BackgroundPending.prompt(transcripts: [main]) == nil)
+        #expect(BackgroundPending.prompt(transcripts: []) == nil)
+    }
 }
 
 struct BackgroundRecoveryTests {
@@ -111,5 +149,88 @@ struct BackgroundRecoveryTests {
         let other = BackgroundSession(id: "z", sessionID: "w", cwd: "", name: "unrelated", state: "", startedAt: .distantPast)
         #expect(BackgroundSpawn.adopt([sp], sessions: [old, other], known: []).map(\.session.id) == ["x"])
         #expect(BackgroundSpawn.fromCommands(["Bash\tx\tgit status"], lead: "L") == nil)
+    }
+}
+
+struct BackgroundActivityTests {
+    private func use(_ id: String, _ name: String, _ input: String) -> String {
+        #"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"\#(id)","name":"\#(name)","input":\#(input)}]}}"#
+    }
+    private func result(_ id: String) -> String {
+        #"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"\#(id)","content":"ok"}]}}"#
+    }
+
+    @Test func aRunningCallIsWhatItDoes() {
+        let main = [use("a", "Read", #"{"file_path":"/x/Login.kt"}"#), result("a"), use("b", "Bash", #"{"command":"./gradlew test\nmore"}"#)]
+        let now = BackgroundActivity.now(main: main, helpers: [])
+        #expect(now.working && now.line == "Running ./gradlew test")
+    }
+
+    @Test func aHelperStartedInTheBackgroundKeepsItWorkingAfterItsTurn() {
+        let main = [use("p", "Agent", #"{"description":"Android plan","run_in_background":true}"#), result("p")]
+        let at = Date()
+        let helper = BackgroundActivity.Helper(description: "Android plan", toolUseID: "p",
+                                               lines: [use("h1", "Read", #"{"file_path":"/x/PlanScreen.kt"}"#), result("h1"),
+                                                       use("h2", "Grep", #"{"pattern":"isOnline"}"#)],
+                                               modified: at.addingTimeInterval(-20))
+        let now = BackgroundActivity.now(main: main, helpers: [helper], at: at)
+        #expect(now.working && now.line == "Helper “Android plan”: Searching for “isOnline”")
+        var old = helper
+        old.lines.append(result("h2"))
+        old.modified = at.addingTimeInterval(-600)
+        #expect(!BackgroundActivity.now(main: main, helpers: [old], at: at).working)
+    }
+
+    @Test func aHelperItWaitsOnSaysWhatTheHelperDoes() {
+        let main = [use("p", "Task", #"{"description":"Review"}"#)]
+        let helper = BackgroundActivity.Helper(description: "Review", toolUseID: "p",
+                                               lines: [use("h", "Edit", #"{"file_path":"/x/A.swift"}"#)], modified: .distantPast)
+        #expect(BackgroundActivity.now(main: main, helpers: [helper]).line == "Helper “Review”: Editing A.swift")
+        let none = BackgroundActivity.now(main: [], helpers: [])
+        #expect(!none.working && none.line == nil)
+    }
+}
+
+struct BackgroundDoneTests {
+    @Test func doneWithAProcessIsIdleAndWithoutOneNotRunning() {
+        let json = #"""
+        [{"kind":"background","id":"a","sessionId":"a-1","name":"twin-android","state":"done","status":"idle","pid":57392},
+         {"kind":"background","id":"b","sessionId":"b-1","name":"old","state":"done"},
+         {"kind":"background","id":"c","sessionId":"c-1","name":"parked","state":"blocked"}]
+        """#
+        let list = BackgroundSession.parse(Data(json.utf8))
+        #expect(list.map { BackgroundSession.crewState($0.state) } == [.idle, .stopped, .stopped])
+    }
+}
+
+struct SessionAutonomyTests {
+    @Test func sessionsRunInAutoModeUnlessTurnedOff() throws {
+        let d = try #require(UserDefaults(suiteName: "autonomy-\(UUID().uuidString)"))
+        #expect(SessionAutonomy.permissionMode(d) == "auto")
+        d.set(false, forKey: SessionAutonomy.key)
+        #expect(SessionAutonomy.permissionMode(d) == nil)
+        var launch = ClaudeLaunch(executable: URL(fileURLWithPath: "/bin/claude"), pluginRoot: "/p", systemPrompt: "x",
+                                  sessionID: "s", workingDirectory: URL(fileURLWithPath: "/tmp"))
+        #expect(!launch.arguments.contains("--permission-mode"))
+        launch.permissionMode = "auto"
+        #expect(launch.arguments.suffix(2) == ["--permission-mode", "auto"])
+    }
+}
+
+struct UndeliveredMessageTests {
+    private func send(_ id: String, _ to: String, _ text: String) -> String {
+        #"{"type":"assistant","timestamp":"2026-12-12T11:44:31.000Z","message":{"content":[{"type":"tool_use","id":"\#(id)","name":"SendMessage","input":{"to":"\#(to)","summary":"Report","message":"\#(text)"}}]}}"#
+    }
+    private func result(_ id: String, ok: Bool) -> String {
+        let inner = ok ? #"{\"success\":true,\"message\":\"sent\"}"# : #"{\"success\":false,\"message\":\"No agent named 'lead-23' is reachable.\"}"#
+        return #"{"type":"user","message":{"content":[{"type":"tool_use_id_placeholder"},{"type":"tool_result","tool_use_id":"\#(id)","content":[{"type":"text","text":"\#(inner)"}]}]}}"#
+    }
+
+    @Test func itsLatestMessageThatNobodyGotIsFound() {
+        let lines = [send("a", "lead-e2", "seq 4"), result("a", ok: false), send("b", "lead-23", "seq 4 again"), result("b", ok: true),
+                     send("c", "lead-23", "TWIN-REPORT seq 8"), result("c", ok: false)]
+        let m = UndeliveredMessage.last(in: lines)
+        #expect(m?.toolUseID == "c" && m?.message == "TWIN-REPORT seq 8" && m?.to == "lead-23")
+        #expect(UndeliveredMessage.last(in: Array(lines.prefix(4))) == nil)
     }
 }

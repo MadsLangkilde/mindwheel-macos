@@ -2,8 +2,8 @@ import Foundation
 import KBCore
 
 /// Claude Code background sessions a Mindmill session started itself (a project's skill running `claude --bg`): they
-/// show under it as its crew, with their transcripts and state, while Claude Code runs them. Mindmill doesn't write
-/// to them: their lead does, and the user can open one in a terminal.
+/// show under it as its crew, with their transcripts and state, while Claude Code runs them. Their lead talks to them
+/// its own way; the user can write to one from Mindmill too, or open it in a terminal.
 extension SessionHub {
     /// A session's command started background sessions: look for them for a few minutes.
     func expectBackground(from lead: String, names: [String], resumes: [String] = []) {
@@ -68,18 +68,48 @@ extension SessionHub {
         }
         for s in backgroundMembers {
             let b = running.first { $0.sessionID == s.claudeSessionID }
-            let state = b.map { BackgroundSession.crewState($0.state) } ?? .stopped
+            var state = b.map { BackgroundSession.crewState($0.state) } ?? .stopped
+            let raw = b?.state.lowercased() ?? "stopped"
+            var now: (working: Bool, line: String?) = (false, nil)
+            if raw != "stopped" {
+                now = BackgroundActivity.now(main: Self.tailLines(transcriptFile(s), bytes: 200_000), helpers: helpers(of: s))
+                // Its own turn ended but a helper it started still works: Claude Code says idle, it isn't.
+                if now.working, state == .idle || state == .stopped { state = .working }
+                let line = state != .idle ? now.line : nil
+                if line != s.backgroundActivity {
+                    s.backgroundActivity = line
+                    changed = true
+                }
+            } else if s.backgroundActivity != nil {
+                s.backgroundActivity = nil
+                changed = true
+            }
+            // Claude Code says blocked both when a prompt waits in it and when its turn has simply ended (often with
+            // a report or a question for its lead). Only a prompt needs the user: a tool call waiting in a
+            // transcript, or one the terminal shows (read from `claude logs`, which may add it a moment later).
+            s.backgroundBlocked = state == .blocked
+            if state == .blocked {
+                let pending = BackgroundPending.prompt(transcripts: pendingTranscripts(s))
+                if pending != nil, pending != s.backgroundPrompt {
+                    s.backgroundPrompt = pending
+                    changed = true
+                }
+                if pending == nil { readPrompt(s) }
+                // Nothing asks: its turn has ended, or it waits on a helper that still works.
+                if s.backgroundPrompt == nil { state = now.working ? .working : .idle }
+            } else if s.backgroundPrompt != nil {
+                s.backgroundPrompt = nil
+                changed = true
+            }
             if state != s.backgroundState {
                 s.backgroundState = state
                 s.stateSince = Date()
                 changed = true
             }
             if readTranscript(s) { changed = true }
-            if state == .blocked { readPrompt(s) } else if s.backgroundPrompt != nil {
-                s.backgroundPrompt = nil
-                changed = true
-            }
         }
+        keepLeadsReachable()
+        bringUndelivered()
         if changed {
             save()
             crewChanged()
@@ -120,6 +150,10 @@ extension SessionHub {
         let entries = ClaudeTranscript.entries(lines)
         guard !entries.isEmpty else { return false }
         for e in entries {
+            if e.role == .user, let i = s.backgroundEcho.firstIndex(where: { Self.sameMessage($0, e.text) }) {
+                s.backgroundEcho.remove(at: i)
+                continue
+            }
             let role: ClaudeChat.Role = e.role == .user ? .user : e.role == .assistant ? .assistant : .tool
             s.chat.items.append(.init(role: role, text: e.text, at: e.at))
         }
@@ -127,17 +161,25 @@ extension SessionHub {
         return true
     }
 
-    /// What a blocked background session asks, from the end of `claude logs`.
+    /// What a blocked background session asks: the prompt at the end of `claude logs` when it can be read there,
+    /// otherwise the call its transcripts show waiting (a permission or a question). Nil: it waits for a reply.
     func readPrompt(_ s: WorkSession) {
         guard let b = s.background, !s.promptReading else { return }
         s.promptReading = true
         Task { @MainActor [weak self] in
             let r = await self?.engine.runClaudeCLI(["logs", b.id])
             s.promptReading = false
-            guard let self, let r, r.status == 0 else { return }
-            let prompt = BackgroundPrompt.parse(logs: r.stdout)
-            guard prompt != s.backgroundPrompt, s.backgroundState == .blocked else { return }
+            guard let self else { return }
+            let prompt = (r?.status == 0 ? BackgroundPrompt.parse(logs: r?.stdout ?? "") : nil)
+                ?? BackgroundPending.prompt(transcripts: pendingTranscripts(s))
+            guard prompt != s.backgroundPrompt, s.backgroundBlocked else { return }
             s.backgroundPrompt = prompt
+            let state: CrewSessionState = prompt != nil ? .blocked : s.backgroundState == .working ? .working : .idle
+            if state != s.backgroundState {
+                s.backgroundState = state
+                s.stateSince = Date()
+                save()
+            }
             crewChanged()
             remoteChanged(s)
         }
@@ -155,6 +197,131 @@ extension SessionHub {
         backgroundChecked = .distantPast
     }
 
+    /// The tail of its transcript and its subagents', where a waiting call shows.
+    func pendingTranscripts(_ s: WorkSession) -> [[String]] {
+        guard let file = transcriptFile(s) else { return [] }
+        // Only its own calls: a helper's call without a result is usually still running (a build, tests), not
+        // waiting for an answer. A helper that does ask shows its prompt in the session's terminal (`claude logs`).
+        return [Self.tailLines(file, bytes: 400_000)]
+    }
+
+    /// A lead whose background sessions still run must be running too: they send it their reports by name, and a
+    /// lead that isn't running gets none of them (Claude Code says nobody by that name is reachable). After Mindmill
+    /// was quit, or the lead's process ended, it starts the lead again without a message.
+    func keepLeadsReachable(now: Date = Date()) {
+        let leads = Set(backgroundMembers.filter { $0.backgroundState != .stopped }.compactMap(\.parentID))
+        for id in leads {
+            guard let lead = session(id), lead.background == nil, !lead.chat.isRunning, !lead.held, !lead.limitStopped,
+                  !isArchived(lead), now.timeIntervalSince(leadWoken[id] ?? .distantPast) > 120 else { continue }
+            leadWoken[id] = now
+            startProcess(for: lead)
+        }
+    }
+
+    /// A report a background session couldn't deliver because its lead wasn't running: Mindmill gives it to the
+    /// lead itself (which starts it), once, and only the session's latest message, from the last day.
+    func bringUndelivered(now: Date = Date()) {
+        var done = defaults.stringArray(forKey: Self.deliveredKey) ?? []
+        var added = false
+        for s in backgroundMembers {
+            guard let lead = session(s.parentID), lead.background == nil, !isArchived(lead),
+                  let m = UndeliveredMessage.last(in: Self.tailLines(transcriptFile(s), bytes: 400_000)),
+                  !done.contains(m.toolUseID), now.timeIntervalSince(m.at ?? now) < 86_400,
+                  !backgroundMembers.contains(where: { $0.background?.name == m.to }) else { continue }
+            done.append(m.toolUseID)
+            added = true
+            let name = s.background?.name ?? s.title
+            send("\(name) couldn't reach you (you weren't running), so Mindmill brings you its message. You are now reachable as \(Self.agentName(lead)).\n\n\(m.message)",
+                 in: lead, display: "Message from \(name) that couldn't reach it: \(m.summary.isEmpty ? "report" : m.summary)")
+        }
+        if added { defaults.set(Array(done.suffix(200)), forKey: Self.deliveredKey) }
+    }
+
+    static let deliveredKey = "backgroundMessagesBrought"
+
+    /// Its helpers (subagents) that wrote in the last half hour, with what they were started as.
+    func helpers(of s: WorkSession, now: Date = Date()) -> [BackgroundActivity.Helper] {
+        guard let file = transcriptFile(s) else { return [] }
+        let dir = file.deletingPathExtension().appendingPathComponent("subagents")
+        let fm = FileManager.default
+        let files = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        return files.filter { $0.pathExtension == "jsonl" }.compactMap { f in
+            guard let modified = (try? f.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
+                  now.timeIntervalSince(modified) < BackgroundActivity.longCall else { return nil }
+            let meta = (try? Data(contentsOf: f.deletingPathExtension().appendingPathExtension("meta.json")))
+                .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+            return BackgroundActivity.Helper(description: meta["description"] as? String ?? meta["agentType"] as? String ?? "helper",
+                                             toolUseID: meta["toolUseId"] as? String ?? "",
+                                             lines: Self.tailLines(f, bytes: 200_000), modified: modified)
+        }
+    }
+
+    static func tailLines(_ file: URL?, bytes: UInt64) -> [String] {
+        guard let file, let h = try? FileHandle(forReadingFrom: file) else { return [] }
+        defer { try? h.close() }
+        let size = (try? h.seekToEnd()) ?? 0
+        try? h.seek(toOffset: size > bytes ? size - bytes : 0)
+        var lines = String(decoding: (try? h.readToEnd()) ?? Data(), as: UTF8.self).split(separator: "\n").map(String.init)
+        if size > bytes, !lines.isEmpty { lines.removeFirst() }
+        return lines
+    }
+
+    static func sameMessage(_ a: String, _ b: String) -> Bool {
+        let norm = { (s: String) in s.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        return norm(a) == norm(b)
+    }
+
+    /// The user's message to a background session. While it runs, Mindmill writes it in as if typed there (`kb crew
+    /// type`, through `claude attach`); once stopped, it wakes it with `claude --bg --resume <id> -- <message>` and no
+    /// other flags, which keeps its id and options. It shows at once; its transcript doesn't add it a second time.
+    func sendToBackground(_ text: String, in s: WorkSession, display: String? = nil) {
+        guard let b = s.background, !text.isEmpty else { return }
+        if s.backgroundState == .blocked, let p = s.backgroundPrompt, !p.options.isEmpty {
+            s.chat.items.append(.init(role: .status, text: p.isPermission
+                ? "It waits for a permission first. Allow it or not above, then write."
+                : "It waits for an answer to its question first. Pick one above, then write."))
+            remoteChanged(s)
+            return
+        }
+        s.chat.items.append(.init(role: .user, text: display ?? text, at: Date()))
+        s.backgroundEcho.append(text)
+        s.updated = Date()
+        save()
+        crewChanged()
+        remoteChanged(s)
+        let running = s.backgroundState != .stopped
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            var failure: String?
+            if running {
+                let file = FileManager.default.temporaryDirectory.appendingPathComponent("mindmill-bg-\(UUID().uuidString).txt")
+                do {
+                    try text.write(to: file, atomically: true, encoding: .utf8)
+                    var args = ["crew", "type", b.id, "--text-file", file.path]
+                    if let exe = engine.claudeExecutable { args += ["--claude", exe.path] }
+                    _ = try await engine.cli.run(args)
+                } catch {
+                    failure = error.localizedDescription
+                }
+                try? FileManager.default.removeItem(at: file)
+            } else if let sid = s.claudeSessionID {
+                let r = await engine.runClaudeCLI(["--bg", "--resume", sid, "--", text], cwd: s.workingDirectory)
+                if r == nil { failure = "Claude Code wasn't found" } else if r?.status != 0 {
+                    failure = (r?.stderr.isEmpty == false ? r?.stderr : r?.stdout)?
+                        .trimmingCharacters(in: .whitespacesAndNewlines) ?? "it failed"
+                }
+            } else {
+                failure = "Mindmill doesn't know its Claude Code session"
+            }
+            if let failure {
+                s.backgroundEcho.removeAll { $0 == text }
+                s.chat.items.append(.init(role: .status, text: "Couldn’t send it to Claude Code: \(failure)"))
+                remoteChanged(s)
+            }
+            backgroundChecked = .distantPast
+        }
+    }
+
     /// Stops a background session in Claude Code; its conversation stays.
     func stopBackground(_ s: WorkSession) {
         guard let b = s.background else { return }
@@ -162,10 +329,6 @@ extension SessionHub {
             _ = await self?.engine.runClaudeCLI(["stop", b.id])
             self?.backgroundChecked = .distantPast
         }
-    }
-
-    static func backgroundNote(_ s: WorkSession) -> String {
-        "Claude Code runs this session in the background, and its lead talks to it. To write to it yourself, open it in a terminal with `\(s.background?.attachCommand ?? "claude attach")`."
     }
 }
 

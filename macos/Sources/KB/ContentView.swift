@@ -86,6 +86,9 @@ struct ContentView: View {
         .sheet(item: $model.newLeadRequest) { request in
             NewLeadSheet(request: request)
         }
+        .sheet(item: $model.newTasksRequest) { request in
+            NewTasksSheet(request: request)
+        }
         .sheet(item: $model.strategiesSheet) { request in
             StrategiesSheet(request: request)
         }

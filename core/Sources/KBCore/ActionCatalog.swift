@@ -438,6 +438,10 @@ public enum ActionCatalog {
             ActionSpec("factory.item.skip", "Skip a work item for this run of a factory.", risk: .write, params: [
                 factory, ActionParam("work_item", .integer, "The work item number", required: true),
             ]),
+            ActionSpec("factory.queue", "Queue work items in a factory: it takes them first, in that order, whatever its rules pick. remove takes them out of the queue.", risk: .write, params: [
+                factory, ActionParam("work_items", .strings, "The work item numbers", required: true),
+                ActionParam("remove", .boolean, "Take them out of the queue instead"),
+            ]),
             ActionSpec("factory.item.requeue", "Put a factory's work items back in Up next to start again (reset or restart them), from Working, Needs you, In review or Done. Their sessions stop and are archived, their open questions go, the tracker shows them as New, and the next session starts with the note. Branches and pull requests stay; the reply names the open ones.",
                        risk: .destructive, params: [
                            factory,
@@ -561,6 +565,6 @@ public enum ActionCatalog {
         "meetings.list", "calendar.upcoming", "meeting.mac.start", "meeting.mac.note", "meeting.mac.stop", "meeting.mac.status",
         "backlog.list", "workitem.get", "workitem.create", "workitem.update", "prs.list", "pr.approve",
         "factories.status", "factory.board", "factory.start", "factory.pause", "factory.resume", "factory.stop", "factory.answer",
-        "factory.item.requeue", "sessions.list", "session.read", "session.start", "session.send", "test.status",
+        "factory.item.requeue", "factory.queue", "sessions.list", "session.read", "session.start", "session.send", "test.status",
     ]
 }

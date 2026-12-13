@@ -72,6 +72,7 @@ extension SessionHub {
     /// Unknown until the tracker has answered, and never while the session runs.
     public func isWorkDone(_ s: WorkSession) -> Bool {
         guard !s.chat.isBusy, !s.crewState.needsUser, !s.limitStopped else { return false }
+        if s.folderGone { return true }
         // Its pull request was merged, and no newer one of it is open.
         if s.prOutcome?.kind == .merged, landing(s)?.waitsToMerge != true { return true }
         guard let about = s.about else { return false }
@@ -181,6 +182,7 @@ extension SessionHub {
 
     /// What finished the session's work, for the Archive question.
     public func doneReason(_ s: WorkSession) -> String {
+        if s.folderGone { return "Its folder “\(s.workingDirectory.lastPathComponent)” was deleted outside Mindmill." }
         if let o = s.prOutcome, landing(s)?.waitsToMerge != true { return o.text }
         let about = s.about ?? ""
         if let id = Self.number(about, "wi:") {

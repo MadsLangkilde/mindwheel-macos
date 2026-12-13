@@ -35,7 +35,7 @@ extension FactoryLoop {
     /// Whether the task waits on the user, and why: a factory question, a tool it was refused, or a question its
     /// session ended with.
     func waits(_ t: FactoryTask, in f: Factory) -> JSONValue? {
-        if let q = f.run?.openQuestions.first(where: { $0.sessionID == t.sessionID }) {
+        if t.isActive, let q = f.run?.openQuestions.first(where: { $0.sessionID == t.sessionID }) {
             return ["kind": "question", "question": .string(q.id.uuidString), "text": .string(q.text),
                     "options": .array(q.options.map(JSONValue.string))]
         }
@@ -58,7 +58,7 @@ extension FactoryLoop {
         if !t.isActive { return t.outcome }
         let s = sessions.session(t.sessionID)
         if let q = f.run?.openQuestions.first(where: { $0.sessionID == t.sessionID }) { return "Asks: \(q.text)" }
-        if let s, s.chat.isBusy, let a = s.chat.activity { return a }
+        if let s, s.isWorkingNow, let a = s.liveActivity { return a }
         if let o = t.outcome { return "Done: \(o)" }
         if let m = f.run?.lastMilestone(for: t.workItem) { return m.text }
         let reply = s?.lastReply ?? ""
@@ -99,7 +99,7 @@ extension FactoryLoop {
             var o: [String: JSONValue] = [
                 "workItem": .number(Double(t.workItem)), "title": .string(t.title), "scope": .string(t.scope), "kind": "task",
                 "lane": .string(lane.rawValue), "bug": .bool(item?.isBug ?? false), "started": .number(t.started.timeIntervalSince1970),
-                "busy": .bool(s?.chat.isBusy ?? false), "active": .bool(t.isActive),
+                "busy": .bool(s?.isWorkingNow ?? false), "active": .bool(t.isActive),
                 "questions": .number(Double(run?.openQuestions.filter { $0.workItem == t.workItem }.count ?? 0)),
                 "answeredForYou": .number(Double(run?.answeredForYou.filter { $0.workItem == t.workItem }.count ?? 0)),
             ]
@@ -122,6 +122,7 @@ extension FactoryLoop {
             var o: [String: JSONValue] = [
                 "workItem": .number(Double(i.id)), "title": .string(i.title), "scope": .string(i.scope), "kind": "next",
                 "lane": "upNext", "bug": .bool(i.isBug), "unassigned": .bool(i.isUnassigned), "continues": .bool(i.stage == .inProgress),
+                "queued": .bool(f.queued.contains(i.id)),
             ]
             if !i.url.isEmpty { o["url"] = .string(i.url) }
             let slug = f.rules.strategy(for: i)

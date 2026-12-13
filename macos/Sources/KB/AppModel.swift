@@ -236,6 +236,7 @@ final class AppModel {
     var addProjectRequest: AddProjectRequest?
     var strategiesSheet: StrategiesSheetRequest?
     var newLeadRequest: NewLeadRequest?
+    var newTasksRequest: NewTasksRequest?
     var factCheck = FactCheckState()
     var followupWatch: FollowupWatchState {
         get { engine.plan.followupWatch }
