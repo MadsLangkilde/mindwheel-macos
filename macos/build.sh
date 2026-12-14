@@ -153,6 +153,8 @@ PLIST
 # designated requirement. An ad-hoc signature's default one is the build's hash, so every rebuild looked like a new
 # app and lost them while System Settings still showed the app as allowed. Naming the bundle id keeps them across builds.
 # KB_SIGN_IDENTITY signs with a real certificate instead.
+# Unpacked and copied files carry extended attributes (quarantine, Finder info) that codesign refuses.
+xattr -cr "$APP"
 IDENTITY="${MINDWHEEL_SIGN_IDENTITY:-${KB_SIGN_IDENTITY:-}}"
 NOTARY="${MINDWHEEL_NOTARY_PROFILE:-}"
 if [ -n "$NOTARY" ] && [ "$RELEASE" = 1 ] && [[ "$IDENTITY" != "Developer ID Application:"* ]]; then
