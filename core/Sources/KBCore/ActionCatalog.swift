@@ -438,6 +438,11 @@ public enum ActionCatalog {
             ActionSpec("factory.item.skip", "Skip a work item for this run of a factory.", risk: .write, params: [
                 factory, ActionParam("work_item", .integer, "The work item number", required: true),
             ]),
+            ActionSpec("factory.review", "Answer a factory's request to review a work item's pull request: approve (complete it once its checks pass), changes (send the note to its session), claude (start a review session) or others (someone else reviews it; stop asking).", risk: .write, params: [
+                factory, ActionParam("work_item", .integer, "The work item number", required: true),
+                ActionParam("decision", "approve, changes, claude or others", required: true, choices: ["approve", "changes", "claude", "others"]),
+                ActionParam("note", "With changes: what should change"),
+            ]),
             ActionSpec("factory.queue", "Queue work items in a factory: it takes them first, in that order, whatever its rules pick. remove takes them out of the queue.", risk: .write, params: [
                 factory, ActionParam("work_items", .strings, "The work item numbers", required: true),
                 ActionParam("remove", .boolean, "Take them out of the queue instead"),

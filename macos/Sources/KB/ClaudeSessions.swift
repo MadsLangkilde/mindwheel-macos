@@ -121,7 +121,10 @@ extension AppModel {
             refreshDonePRs(force: true)
         }
         engine.tests.platform = testPlatform
-        engine.tests.onAskToSetUp = { $0.testAskShown = true }
+        engine.tests.onAskToSetUp = { [weak self] s in
+            guard let self, !self.sessions.contains(where: { $0.project == s.project && $0.testAskShown }) else { return }
+            s.testAskShown = true
+        }
         wireRoutines()
         engine.currentMode = { [weak self] in self?.mode.rawValue ?? "plan" }
         engine.onReport = { [weak self] text, error in

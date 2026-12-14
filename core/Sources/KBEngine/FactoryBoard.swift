@@ -34,23 +34,35 @@ extension FactoryLoop {
 
     /// Whether the task waits on the user, and why: a factory question, a tool it was refused, or a question its
     /// session ended with.
-    func waits(_ t: FactoryTask, in f: Factory) -> JSONValue? {
+    public func waits(_ t: FactoryTask, in f: Factory) -> JSONValue? {
         if t.isActive, let q = f.run?.openQuestions.first(where: { $0.sessionID == t.sessionID }) {
             return ["kind": "question", "question": .string(q.id.uuidString), "text": .string(q.text),
                     "options": .array(q.options.map(JSONValue.string))]
         }
-        guard t.isActive, let s = sessions.session(t.sessionID), !sessions.isArchived(s) else { return nil }
+        let s = sessions.session(t.sessionID)
+        func review() -> JSONValue? {
+            guard FactoryDecisions.asksReview(t, rules: f.rules, landing: landing(t), busy: s?.isWorkingNow ?? false),
+                  let pr = landing(t)?.pr else { return nil }
+            return ["kind": "review", "text": .string("Pull request !\(pr.number) waits for your review."),
+                    "options": .array(FactoryDecisions.reviewOptions.map(JSONValue.string)),
+                    "pr": ["number": .number(Double(pr.number)), "url": .string(pr.url), "title": .string(pr.title)]]
+        }
+        guard t.isActive, let s, !sessions.isArchived(s) else { return review() }
         switch s.crewState {
         case .blocked:
             let tools = s.chat.denials.prefix(3).joined(separator: ", ")
             return ["kind": "blocked", "text": .string("It was refused something it needs (\(tools)). Open the session to allow it, or tell it what to do instead."),
                     "options": []]
         case .waiting:
-            let last = s.chat.items.last { $0.role == .assistant }?.text ?? ""
-            let options = MarkdownBlocks.trailingChoices(last)?.options ?? []
-            return ["kind": "session", "text": .string(s.lastReply), "options": .array(options.map(JSONValue.string))]
+            let item = s.chat.items.last { $0.role == .assistant }
+            let options = MarkdownBlocks.trailingChoices(item?.text ?? "")?.options ?? []
+            var o: [String: JSONValue] = ["kind": "session", "text": .string(s.lastReply), "options": .array(options.map(JSONValue.string))]
+            if let item, let p = engine.choicePreviews(s, item) {
+                o["previews"] = ["id": .string(p.id), "titles": .array(p.titles.map(JSONValue.string))]
+            }
+            return .object(o)
         default:
-            return nil
+            return review()
         }
     }
 
@@ -66,7 +78,7 @@ extension FactoryLoop {
     }
 
     /// Each task's lane, newest first.
-    func lanes(_ f: Factory) -> [(task: FactoryTask, lane: FactoryLane)] {
+    public func lanes(_ f: Factory) -> [(task: FactoryTask, lane: FactoryLane)] {
         (f.run?.tasks ?? []).reversed().map { t in
             let waitsOnUser = waits(t, in: f) != nil
             return (t, FactoryLane.of(t, occupiesSlot: occupiesSlot(t, in: f), waitsOnUser: waitsOnUser, landing: landing(t)))

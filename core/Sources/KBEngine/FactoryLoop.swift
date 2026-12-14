@@ -422,6 +422,15 @@ public final class FactoryLoop {
         return out
     }
 
+    /// The user leaves a task's pull request to someone else's review.
+    public func leaveReview(_ id: String, _ item: Int) {
+        change(id) { f in
+            guard let i = f.run?.tasks.lastIndex(where: { $0.workItem == item }) else { return }
+            f.run?.tasks[i].reviewLeft = true
+            f.run?.log("You left the review of #\(item) to someone else.", kind: .answer, workItem: item)
+        }
+    }
+
     public func skipItem(_ id: String, _ item: Int) {
         change(id) { f in
             f.run?.skipped.append(item)
@@ -436,6 +445,15 @@ public final class FactoryLoop {
         guard Date().timeIntervalSince(lastTick) > 15 else { return }
         lastTick = Date()
         for f in list where f.isRunning { tick(f.id) }
+        for f in list where f.run?.tasks.contains(where: { $0.isActive || landings[$0.sessionID]?.waitsToMerge == true }) == true {
+            if !f.isRunning, var run = f.run {
+                let before = run
+                followTasks(f, &run)
+                if run != before { change(f.id) { $0.run = run } }
+            }
+            let id = f.id
+            Task { @MainActor [weak self] in await self?.refreshLandings(id) }
+        }
         for f in list where f.run?.openQuestions.isEmpty == false { closeStaleQuestions(f.id) }
     }
 
@@ -487,12 +505,20 @@ public final class FactoryLoop {
     private func followTasks(_ f: Factory, _ run: inout FactoryRun) {
         for i in run.tasks.indices where run.tasks[i].isActive {
             let t = run.tasks[i]
-            let v = sessions.session(t.sessionID).map(view) ?? FactoryDecisions.SessionView(exists: false)
+            let s = sessions.session(t.sessionID)
+            let v = s.map(view) ?? FactoryDecisions.SessionView(exists: false)
             let stage = tracker.backlog?.items.first { $0.id == t.workItem }?.stage
             if let outcome = FactoryDecisions.outcome(session: v, stage: stage) {
                 run.tasks[i].finished = Date()
                 if run.tasks[i].outcome == nil { run.tasks[i].outcome = outcome }
                 run.log("#\(t.workItem) finished: \(outcome.lowercased()).", kind: .done, workItem: t.workItem)
+            } else if let s, let merged = FactoryDecisions.merged(session: v, landing: landing(t),
+                                                                hasOpenQuestion: run.openQuestions.contains { $0.sessionID == s.id }) {
+                run.tasks[i].finished = Date()
+                run.tasks[i].outcome = merged
+                run.log("#\(t.workItem) finished: \(merged.lowercased()), nothing left on it.", kind: .done, workItem: t.workItem)
+                let note = FactoryDecisions.mergedNote(item: t.workItem, main: landing(t)?.main ?? "main")
+                Task { @MainActor [weak self] in self?.sessions.tell(note, to: s, from: "the factory") }
             }
         }
     }

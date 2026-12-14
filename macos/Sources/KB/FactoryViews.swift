@@ -274,13 +274,9 @@ struct FactoryBoardData {
 
     @MainActor
     init(factory f: Factory, model: AppModel) {
-        let run = f.run
-        for t in (run?.tasks ?? []).reversed() {
-            let s = model.session(t.sessionID)
-            let waits = (run?.openQuestions.contains { $0.sessionID == t.sessionID } ?? false) || (s?.crewState.needsUser ?? false)
-            let slot = model.occupiesSlot(t, in: f)
-            if slot { slotsInUse += 1 }
-            lanes[FactoryLane.of(t, occupiesSlot: slot, waitsOnUser: waits, landing: model.engine.factories.landing(t)), default: []].append(.task(t))
+        for (t, lane) in model.engine.factories.lanes(f) {
+            if model.occupiesSlot(t, in: f) { slotsInUse += 1 }
+            lanes[lane, default: []].append(.task(t))
         }
         if let backlog = model.tracker {
             let next = model.nextItems(f, backlog: backlog)
@@ -1143,6 +1139,9 @@ private struct FactoryCardView: View {
                 .controlSize(.small)
                 .help("A question on this item was settled by something you answered or decided elsewhere")
             }
+            if case .task(let t) = card, model.engine.factories.waits(t, in: factory)?["kind"]?.string == "review" {
+                FactoryReviewAsk(factory: factory, task: t)
+            }
             let asks = factory.run?.openQuestions.filter { $0.workItem == card.id }.count ?? 0
             if asks > 0 {
                 Button { openQuestions(card.id) } label: {
@@ -1204,6 +1203,48 @@ private struct FactoryCardView: View {
         if let m = factory.run?.lastMilestone(for: t.workItem) { return m.text }
         let reply = s?.lastReply ?? ""
         return reply.isEmpty ? nil : reply
+    }
+}
+
+/// The factory leaves completing pull requests to the user: this one waits for their review.
+private struct FactoryReviewAsk: View {
+    @Environment(AppModel.self) private var model
+    let factory: Factory
+    let task: FactoryTask
+    @State private var changes = false
+    @State private var note = ""
+
+    var body: some View {
+        let pr = model.engine.factories.landing(task)?.pr
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Pull request !\(pr.map { String($0.number) } ?? "") waits for your review", systemImage: "eye")
+                .font(.caption.weight(.semibold)).foregroundStyle(.orange)
+            ChipRow(spacing: 6) {
+                Button("Approve and Complete") { model.reviewFactoryItem(factory.id, task.workItem, "approve") }
+                    .buttonStyle(.borderedProminent).tint(.green)
+                Button("Ask for Changes…") { changes.toggle() }
+                Button("Review with Claude") { model.reviewFactoryItem(factory.id, task.workItem, "claude") }
+                if let url = pr.flatMap({ URL(string: $0.url) }), !(pr?.url.isEmpty ?? true) {
+                    Button("Open") { NSWorkspace.shared.open(url) }
+                }
+                Button("Someone Else Reviews") { model.reviewFactoryItem(factory.id, task.workItem, "others") }
+            }
+            .controlSize(.small)
+            if changes {
+                TextField("What should change?", text: $note, axis: .vertical).lineLimit(2...5)
+                    .textFieldStyle(.roundedBorder)
+                HStack {
+                    Spacer()
+                    Button("Send to the Session") {
+                        model.reviewFactoryItem(factory.id, task.workItem, "changes", note: note)
+                        note = ""
+                        changes = false
+                    }
+                    .disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                .controlSize(.small)
+            }
+        }
     }
 }
 

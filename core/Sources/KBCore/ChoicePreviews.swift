@@ -51,6 +51,41 @@ public struct ChoicePreview: Equatable, Sendable {
         }
     }
 
+    /// Images and web pages a reply links to or names without a ```previews block: Markdown links and images, and
+    /// bare paths or `file://` URLs. Web addresses are left out (only files can be copied to the phone). The engine
+    /// keeps the ones that exist.
+    public static func linked(in text: String) -> [ChoicePreview] {
+        let exts = (imageTypes.union(pageTypes)).joined(separator: "|")
+        let link = #"!?\[([^\]\n]*)\]\(<?([^)\s>]+)>?\)"#
+        let bare = #"(?:file://)?(?:~|\.{0,2}/|[A-Za-z0-9_])[^\s`'"<>()\[\]]*\.(?:"# + exts + #")\b"#
+        var out: [ChoicePreview] = []
+        func add(_ title: String?, _ raw: String) {
+            var path = raw.removingPercentEncoding ?? raw
+            if path.hasPrefix("file://") { path = String(path.dropFirst(7)) }
+            guard !path.contains("://"), kind(of: path) != nil, !out.contains(where: { $0.path == path }) else { return }
+            let name = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+            let t = title?.trimmingCharacters(in: .whitespaces).nilIfEmpty
+                ?? name.replacingOccurrences(of: "_", with: " ").replacingOccurrences(of: "-", with: " ")
+            out.append(ChoicePreview(title: t, path: path))
+        }
+        var rest = text
+        if let re = try? NSRegularExpression(pattern: link) {
+            for m in re.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
+                guard let r = Range(m.range, in: text), let t = Range(m.range(at: 1), in: text), let u = Range(m.range(at: 2), in: text) else { continue }
+                add(String(text[t]), String(text[u]))
+                rest.replaceSubrange(r, with: " ")
+            }
+            out.reverse()
+        }
+        if let re = try? NSRegularExpression(pattern: bare, options: [.caseInsensitive]) {
+            for m in re.matches(in: rest, range: NSRange(rest.startIndex..., in: rest)) {
+                guard let r = Range(m.range, in: rest) else { continue }
+                add(nil, String(rest[r]))
+            }
+        }
+        return out
+    }
+
     /// The folder id of one reply's previews: stable, and safe as a delivery id (`preview.get`).
     public static func folderID(session: String, item: String) -> String {
         var hash: UInt64 = 0xcbf29ce484222325
@@ -260,4 +295,8 @@ footer button.on { background: var(--accent); color: #fff; border-color: transpa
 </script>
 </body></html>
 """#
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
 }

@@ -11,8 +11,8 @@ extension MindmillEngine {
     /// The previews of one transcript item, prepared on first use: their folder id and titles. Nil when the item has
     /// none.
     public func choicePreviews(_ s: WorkSession, _ item: ClaudeChat.Item) -> (id: String, titles: [String])? {
-        guard item.role == .assistant, item.text.contains("```preview") else { return nil }
-        let list = ChoicePreview.all(in: item.text)
+        guard item.role == .assistant else { return nil }
+        let list = item.text.contains("```preview") ? ChoicePreview.all(in: item.text) : linkedPreviews(s, item.text)
         guard !list.isEmpty else { return nil }
         let id = ChoicePreview.folderID(session: s.id, item: item.id.uuidString)
         let folder = previewFolder(id)
@@ -20,6 +20,17 @@ extension MindmillEngine {
             writePreviews(list, into: folder, base: s.workingDirectory)
         }
         return (id, list.map(\.title))
+    }
+
+    /// The images and pages a question links to that exist, when it has no ```previews block: shown the same way.
+    public func linkedPreviews(_ s: WorkSession, _ text: String) -> [ChoicePreview] {
+        let lower = text.lowercased()
+        guard ChoicePreview.imageTypes.union(ChoicePreview.pageTypes).contains(where: { lower.contains("." + $0) }),
+              OpenQuestion.waitsOnUser(text) || OpenQuestion.of(text) != nil else { return [] }
+        return ChoicePreview.linked(in: text).filter { p in
+            let url = resolve(p.path, base: s.workingDirectory)
+            return Self.fileSize(url).map { $0 > 0 } ?? false
+        }
     }
 
     /// Where a preview folder lives: `preview.get {delivery: id}` serves from here.

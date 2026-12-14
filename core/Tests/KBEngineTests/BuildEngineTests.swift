@@ -881,4 +881,92 @@ import Testing
         await #expect(throws: RemoteError.self) { _ = try await engine.call("work.create", ["scope": "alpha"], from: c) }
     }
 
+
+    @Test func testingFindsTheAppsAProjectWorksOnInOtherRepositories() throws {
+        let engine = try makeEngine()
+        let repos = FileManager.default.temporaryDirectory.appendingPathComponent("kb-repos-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: repos) }
+        func file(_ path: String, _ text: String) throws {
+            let url = repos.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        }
+        try file("app-ios/.git/HEAD", "ref")
+        try file("app-ios/Shop.xcodeproj/project.pbxproj", "SDKROOT = iphoneos;")
+        try file("app-ios/Shop/App.swift", "")
+        try file("app-android/.git/HEAD", "ref")
+        try file("app-android/settings.gradle.kts", "")
+        try file("app-android/gradlew", "")
+        try file("app-android/app/build.gradle.kts", "plugins { id(\"com.android.application\") }")
+        let ios = repos.appendingPathComponent("app-ios").standardizedFileURL.path
+        try file("twin-ios/.git", "gitdir: \(ios)/.git/worktrees/twin\n")
+        try file("twin-ios/Shop/App.swift", "")
+
+        let hub = engine.sessions
+        let lead = hub.newSession(title: "Overwatch", project: "alpha", role: .lead, show: false, space: .build)
+        let twin = hub.newSession(title: "Twin iOS", project: "alpha", role: .member, parentID: lead.id, show: false, space: .build,
+                                  workingDirectory: repos.appendingPathComponent("twin-ios"))
+        _ = hub.newSession(title: "Twin Android", project: "alpha", role: .member, parentID: lead.id, show: false, space: .build,
+                           workingDirectory: repos.appendingPathComponent("app-android/app"))
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let found = engine.tests.candidates("alpha", repos: [], instructions: "", home: home)
+        #expect(Set(found.map(\.path)) == [ios, repos.appendingPathComponent("app-android").standardizedFileURL.path])
+        #expect(Set(found.flatMap(\.found)) == [.ios, .android])
+
+        var asked: [String] = []
+        engine.tests.onAskToSetUp = { asked.append($0.id) }
+        engine.tests.askToSetUp(twin)
+        #expect(asked == [lead.id])
+        let plan = engine.tests.center.store["alpha"]
+        #expect(Set(plan.targets.map(\.type)) == [.ios, .android])
+        #expect(plan.targets.allSatisfy { $0.repo.hasPrefix(repos.standardizedFileURL.path) })
+
+        engine.tests.notNow("alpha")
+        engine.tests.askToSetUp(lead)
+        #expect(asked == [lead.id])
+    }
+
+
+    @Test func mergedWorkFinishesItselfAndOpenPullRequestsAskForReview() async throws {
+        let (engine, id) = try factoryEngine(items: [
+            TrackerBacklog.Item(id: 7, title: "Merged", scope: "alpha", assignee: "Me", mine: true),
+            TrackerBacklog.Item(id: 8, title: "In a PR", scope: "alpha", assignee: "Me", mine: true),
+        ], parallel: 2)
+        let i = try #require(engine.factories.list.firstIndex { $0.id == id })
+        engine.factories.list[i].rules.openPRs = true
+        engine.factories.list[i].rules.completePRs = false
+        tick(engine)
+        tick(engine)
+        let tasks = try #require(engine.factories.factory(id)?.run?.tasks)
+        #expect(tasks.map(\.workItem) == [7, 8])
+        engine.factories.landingsChecked[id] = Date()
+        engine.factories.landings[tasks[0].sessionID] = WorkLanding(state: .main, branch: "wi/7")
+        let pr = WorkPR(number: 41, url: "https://dev.azure.com/x/_git/r/pullrequest/41", state: .open, head: "wi/8", base: "main")
+        engine.factories.landings[tasks[1].sessionID] = WorkLanding(state: .pullRequest, branch: "wi/8", pr: pr)
+        engine.factories.list[i].run?.tasks[1].outcome = "PR opened"
+        tick(engine)
+
+        var f = try #require(engine.factories.factory(id))
+        #expect(f.run?.tasks[0].isActive == false)
+        #expect(f.run?.tasks[0].outcome == "Merged into main")
+        let lanes = Dictionary(uniqueKeysWithValues: engine.factories.lanes(f).map { ($0.task.workItem, $0.lane) })
+        #expect(lanes[7] == .done)
+        #expect(lanes[8] == .needsYou)
+        let waits = engine.factories.waits(f.run!.tasks[1], in: f)
+        #expect(waits?["kind"]?.string == "review")
+        #expect(waits?["pr"]?["number"]?.int == 41)
+
+        let c = RemoteClient(FakeConnection())
+        let r = try await engine.call("action.run", ["name": "factory.review", "params": ["factory": .string(id), "work_item": 8, "decision": "others"]], from: c)
+        #expect(r["status"]?.string == "done", "\(r)")
+        f = try #require(engine.factories.factory(id))
+        #expect(engine.factories.waits(f.run!.tasks[1], in: f) == nil)
+        #expect(Dictionary(uniqueKeysWithValues: engine.factories.lanes(f).map { ($0.task.workItem, $0.lane) })[8] == .review)
+
+        engine.factories.list[i].rules.completePRs = true
+        engine.factories.list[i].run?.tasks[1].reviewLeft = nil
+        f = try #require(engine.factories.factory(id))
+        #expect(engine.factories.waits(f.run!.tasks[1], in: f) == nil)
+    }
+
 }

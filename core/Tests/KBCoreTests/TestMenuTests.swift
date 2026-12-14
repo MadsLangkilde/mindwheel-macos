@@ -242,13 +242,13 @@ struct ChecklistTests {
 }
 
 struct TestPlanTests {
-    @Test func dontAskStopsThePromptForGoodAndNotNowOnlyForThisRun() {
+    @Test func dontAskStopsThePromptForGoodAndNotNowForAFewDays() {
         var store = TestStore()
         var ask = TestAsk()
         #expect(ask.shouldAsk(scope: "shop", plan: store["shop"]))
-        ask.notNow("shop")
+        ask.notNow("shop", plan: &store["shop"])
         #expect(!ask.shouldAsk(scope: "shop", plan: store["shop"]))
-        #expect(TestAsk().shouldAsk(scope: "shop", plan: store["shop"]), "a new run asks again")
+        #expect(!TestAsk().shouldAsk(scope: "shop", plan: store["shop"]), "a new run doesn't ask again before then")
 
         TestAsk.dontAsk(&store["shop"])
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("testing-\(UUID().uuidString).json")

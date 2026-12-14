@@ -574,6 +574,8 @@ public struct FactoryTask: Codable, Equatable, Sendable, Identifiable {
     public var started: Date
     public var finished: Date?
     public var outcome: String?
+    /// The user left its pull request's review to someone else: it no longer asks for theirs.
+    public var reviewLeft: Bool?
 
     public var id: Int { workItem }
     public var isActive: Bool { finished == nil }
@@ -632,7 +634,7 @@ public enum FactoryLane: String, CaseIterable, Sendable, Identifiable {
     /// `landing`: where its code is, when known. Work still in an open pull request is in review even when its
     /// session finished; work already in the default branch is done.
     public static func of(_ task: FactoryTask, occupiesSlot: Bool, waitsOnUser: Bool, landing: WorkLanding? = nil) -> FactoryLane {
-        if !task.isActive { return landing?.waitsToMerge == true ? .review : .done }
+        if !task.isActive { return landing?.waitsToMerge == true ? (waitsOnUser ? .needsYou : .review) : .done }
         if waitsOnUser { return .needsYou }
         if occupiesSlot { return .working }
         return landing?.inMain == true ? .done : .review

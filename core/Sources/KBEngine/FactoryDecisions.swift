@@ -46,6 +46,28 @@ public enum FactoryDecisions {
         return nil
     }
 
+    /// Why an active task is finished by where its code is: merged into the default branch with nothing of it left
+    /// on this computer, while its session has nothing to do or answer.
+    public static func merged(session: SessionView, landing: WorkLanding?, hasOpenQuestion: Bool) -> String? {
+        guard session.exists, !session.busy, !hasOpenQuestion, let l = landing, l.inMain, l.unpushed == 0, !l.uncommitted else { return nil }
+        return "Merged into \(l.main)"
+    }
+
+    /// What the session hears when the factory finished its task because the work is merged.
+    public static func mergedNote(item: Int, main: String) -> String {
+        "Your work on #\(item) is merged into \(main) and nothing of it is left open, so the factory marked it done. Close it out the way this project does (the work item's state, its tasks, the branch), without asking, and reply in one line. If something is still left, say what and carry on with it."
+    }
+
+    /// Whether the factory asks the user to review a task's pull request: it opens them but leaves completing them to
+    /// the user, the pull request is open and not a draft, and the user hasn't left it to someone else.
+    public static func asksReview(_ t: FactoryTask, rules: FactoryRules, landing: WorkLanding?, busy: Bool) -> Bool {
+        guard rules.openPRs, !rules.completePRs, t.reviewLeft != true, !busy, let l = landing, l.waitsToMerge,
+              let pr = l.pr, pr.state == .open else { return false }
+        return true
+    }
+
+    public static let reviewOptions = ["Approve and complete", "Ask for changes", "Review it with Claude", "Someone else reviews it"]
+
     /// The run's time is up.
     public static func timeIsUp(_ run: FactoryRun, now: Date = Date()) -> Bool {
         guard run.status == .running, let end = run.endsAt else { return false }

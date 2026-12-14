@@ -782,6 +782,47 @@ extension MindmillEngine {
             return ActionResult("\(f.name) skips \(item) this run.")
         }
 
+        a.register("factory.review") { [unowned self] p in
+            let f = try factories.param(p)
+            guard let item = ActionText.intParam(p["work_item"]),
+                  let t = f.run?.tasks.last(where: { $0.workItem == item }) else { throw ActionError("Which work item?") }
+            guard let pr = factories.landing(t)?.pr, pr.isOpen else { throw ActionError("#\(item) has no open pull request.") }
+            let s = sessions.session(t.sessionID)
+            switch p["decision"]?.string ?? "" {
+            case "approve":
+                if pr.url.contains("github.com") {
+                    let r = await TestShell.run("gh pr merge \(pr.number) --auto --squash --delete-branch", cwd: s?.workingDirectory,
+                                                environment: tests.environment, timeout: 120)
+                    guard r.code == 0 else { throw ActionError("GitHub didn't take it: " + r.output.trimmingCharacters(in: .whitespacesAndNewlines).suffix(300)) }
+                } else {
+                    let r = await actions.run("pr.complete", ["id": .number(Double(pr.number)), "auto": true, "delete_branch": true,
+                                                              "complete_work_items": true], channel: .ui)
+                    if case .failed(let why) = r { throw ActionError(why) }
+                }
+                await factories.refreshLandings(f.id, force: true)
+                return ActionResult("Approved !\(pr.number); it completes as soon as its checks pass, and #\(item) moves to Done.")
+            case "changes":
+                let note = (p["note"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !note.isEmpty else { throw ActionError("What should change?") }
+                guard let s else { throw ActionError("#\(item)'s session is gone.") }
+                sessions.deliver("The user reviewed your pull request !\(pr.number) and asks for changes: \(note)\n\nMake them, push to the same pull request, and report in one line.",
+                                 to: s, from: "the user via the factory")
+                return ActionResult("Sent your changes to #\(item)'s session.")
+            case "claude":
+                let r = await actions.run("pr.review", ["id": .number(Double(pr.number))], channel: .ui)
+                switch r {
+                case .done(let d): return ActionResult(d.speech, data: d.data)
+                case .failed(let why): throw ActionError(why)
+                case .confirm: throw ActionError("Couldn't start the review.")
+                }
+            case "others":
+                factories.leaveReview(f.id, item)
+                return ActionResult("#\(item) waits for someone else's review; it moves to Done once merged.")
+            default:
+                throw ActionError("approve, changes, claude or others?")
+            }
+        }
+
         registerTrackerActions()
         scans.register(on: a)
     }

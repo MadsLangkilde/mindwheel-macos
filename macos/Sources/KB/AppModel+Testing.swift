@@ -15,6 +15,16 @@ extension AppModel {
 
     func detectTestTargets(_ scope: String) { engine.tests.detectTargets(scope) }
 
+    /// Looks for what the project works on beyond its own repositories; `force` looks again even when nothing changed.
+    func discoverTestTargets(_ scope: String, force: Bool = false) {
+        if force { notice = "Looking at what this project works on…" }
+        engine.tests.discover(scope, force: force) { [weak self] in
+            guard let self, force else { return }
+            let n = testing.store[scope].targets.count
+            notice = n == 0 ? "Found nothing to test in this project." : "Found \(n) thing\(n == 1 ? "" : "s") to test."
+        }
+    }
+
     func stopTestBuild(_ targetID: String) { engine.tests.stop(targetID) }
 
     /// Fix Testing: stops what hangs and reads the shell's settings and this Mac's tools again.
@@ -64,7 +74,7 @@ extension AppModel {
     func offerTesting(_ s: WorkSession) {
         guard s.space == .build, s.role != .overseer, !s.testAskShown, !s.chat.isBusy, let scope = s.project,
               testing.ask.shouldAsk(scope: scope, plan: testing.store[scope]), s.editedFiles else { return }
-        s.testAskShown = true
+        engine.tests.askToSetUp(s)
     }
 
     func sessionEditedFiles(_ s: WorkSession) -> Bool { s.editedFiles }
@@ -73,7 +83,7 @@ extension AppModel {
         switch answer {
         case "setup": openTestMenu(scope: scope)
         case "never": testing.edit(scope) { TestAsk.dontAsk(&$0) }
-        default: testing.ask.notNow(scope)
+        default: engine.tests.notNow(scope)
         }
         for other in sessions where other.project == scope { other.testAskShown = false }
         if let s { s.testAskShown = false }
@@ -81,6 +91,7 @@ extension AppModel {
 
     func openTestMenu(scope: String) {
         if testing.store[scope].targets.isEmpty { detectTestTargets(scope) }
+        discoverTestTargets(scope)
         testing.selectedScope = scope
         testing.preselectType = testing.store[scope].targets.first?.type
         mode = .build

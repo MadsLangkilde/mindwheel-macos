@@ -256,7 +256,7 @@ payload. Headers:
 
 | Method | Params | Result |
 |---|---|---|
-| `hello` | `token` | `name`, `version`, `brain` (the AI's name: Claude, Codex…), `scope` (the Mac's current scope), `scopes[]` (`id, title, project, projectTitle, wide`, in the Mac's order, grouped by project), `sections[]`, `instance{id, name}` (the Mindmill instance open on the Mac; see [Instances](#instances)), `launcher` (`{port}` or null; see [Starting Mindmill from the phone](#starting-mindmill-from-the-phone)), `features[]` (what this Mac can do that older ones couldn't: `liveVoiceTranscript` — live voice writes what is said into the session; `queue` — messages sent while a session works wait and go together; `senders` — items say who sent them; `testStop` — `test.stop` and `test.repair`; `restart` — `app.restart`; `dismissQuestion` — `session.dismissQuestion`; `archiveAsk` — `asksArchive` and `session.archiveAnswer`; `cancelMessage` — `canTakeBack` and `session.cancelMessage`; `quickWork` — `work.create`, `factory.queue` and `queued` on Up next cards; missing on Macs before 2026-12-03), `owner{name, email, words}` and `you{owner: true}` (see [Other people's Mindmills](#other-peoples-mindmills)) |
+| `hello` | `token` | `name`, `version`, `brain` (the AI's name: Claude, Codex…), `scope` (the Mac's current scope), `scopes[]` (`id, title, project, projectTitle, wide`, in the Mac's order, grouped by project), `sections[]`, `instance{id, name}` (the Mindmill instance open on the Mac; see [Instances](#instances)), `launcher` (`{port}` or null; see [Starting Mindmill from the phone](#starting-mindmill-from-the-phone)), `features[]` (what this Mac can do that older ones couldn't: `liveVoiceTranscript` — live voice writes what is said into the session; `queue` — messages sent while a session works wait and go together; `senders` — items say who sent them; `testStop` — `test.stop` and `test.repair`; `restart` — `app.restart`; `dismissQuestion` — `session.dismissQuestion`; `archiveAsk` — `asksArchive` and `session.archiveAnswer`; `cancelMessage` — `canTakeBack` and `session.cancelMessage`; `quickWork` — `work.create`, `factory.queue` and `queued` on Up next cards; `factoryReview` — `waits.kind: review` and `factory.review`; missing on Macs before 2026-12-03), `owner{name, email, words}` and `you{owner: true}` (see [Other people's Mindmills](#other-peoples-mindmills)) |
 | `state` | | same as `hello` |
 | `entries.list` | `scope`, `section`, `query?`, `tags?[]`, `limit?` | `entries[]`: `id, section, scope, title, date, summary, tags[], fields{status, kind, owner, due, waiting_on, start, end, work_item, raised_in, proposed_by, reason}` |
 | `entries.search` | `query`, `scope?` | `entries[]` |
@@ -383,7 +383,12 @@ What `session.get` gives is the Mac's transcript as is:
   before its choices: don't show the block as text. Its item in `session.get` carries `previews{id, titles[]}` (Mac
   2026-12-09 and later): show a "Review options" button that opens `preview.get` with `delivery` = `id` and `path`
   `index.html` in the preview web view, which also fetches the slides (relative paths) through `preview.get`. The
-  page is a slideshow: previous/next, swipe, arrow keys, pinch and buttons to zoom.
+  page is a slideshow: previous/next, swipe, arrow keys, pinch and buttons to zoom. Since 2026-12-14 a question that
+  only links to or names image or HTML files (Markdown links, bare paths) also carries `previews`, made from the
+  files that exist; its text still shows the links, so show the button above the text. Show the button wherever
+  the waiting question shows too (a session's Needs you card, Home's waiting list, a factory card's `waits`), not
+  only in the transcript. A question about something to see with nothing to show makes the Mac ask the session
+  once, out of sight, to render it and ask again with previews (a status item says so).
 - `state: blocked` means Claude was refused a tool; `denials[]` says what. The `session.allow` action (`id`) allows it
   for that session and asks Claude to try again.
 - `spoken: true` on `session.send` and `session.new` (Mac 2026-11-24 and later; older Macs ignore it) asks Claude for
@@ -677,8 +682,11 @@ code is. Later calls reuse that for a minute; `refresh: true` asks again now and
   ended, in a line), `session?, sessionTitle?, helpers?` (how many more sessions work with it), `questions,
   answeredForYou`, and:
   - `waits?`: why it is in Needs you. `kind` is `question` (the factory asks: answer with `factory.answer`
-    `question`), `session` (its session ended with a question: send the answer with `session.send`) or `blocked`
-    (it was refused something it needs: open the session). With `text` and `options[]`.
+    `question`), `session` (its session ended with a question: send the answer with `session.send`), `blocked`
+    (it was refused something it needs: open the session) or `review` (the factory opens pull requests but leaves
+    completing them to the user, and this one is open: `pr{number, url, title}`; answer with `factory.review`, see
+    below). With `text` and `options[]`. A `session` wait whose question shows something to look at has
+    `previews{id, titles[]}` (as on `session.get` items): offer Show beside the options.
   - `landing?`: where its code is. `state` is one of `main` (merged into the default branch), `mergedElsewhere`,
     `pullRequest`, `closed` (closed without merging), `pushed` (a branch, no pull request), `local` (not pushed),
     `nothing` or `unknown` (no copy of the repository on the computer). With `title` (a few words for a chip),
@@ -687,7 +695,16 @@ code is. Later calls reuse that for a minute; `refresh: true` asks again now and
     targets that one's branch, so it reaches main after that one), `unpushed?`, `uncommitted?`.
 
 A finished item whose pull request is still open is in In review, not Done; Done is what is merged or closed.
-Put an item back with `factory.item.requeue`, and skip one in Up next with `factory.item.skip`. Queue work items
+Put an item back with `factory.item.requeue`, and skip one in Up next with `factory.item.skip`.
+
+A task finishes by itself once its code is merged into the default branch with nothing of it left on the Mac
+(`outcome` "Merged into main") while its session has nothing to do or answer; the session is told to close the work
+item out. **Reviews** (Macs with the `factoryReview` feature): when the factory's rules open pull requests but don't
+complete them, an open (not draft) pull request puts its card in Needs you with `waits.kind: review` until it is
+merged. Answer with `action.run` `factory.review` `{factory, work_item, decision, note?}`: `approve` (completes it as
+soon as its checks pass), `changes` (with `note`: sent to its session, which pushes to the same pull request),
+`claude` (starts a review session; the data has its `session`), `others` (someone else reviews it: it stops asking
+and waits in In review). Offer Open (the `pr.url`) beside them; Ask for changes takes a line of text. Queue work items
 (`factory.queue` `factory`, `work_items[]` as strings, `remove?`) to have the factory take them first; new tasks are
 made and queued in one go with `work.create` `factory`. `factory.queue` needs the `control` permission from others.
 

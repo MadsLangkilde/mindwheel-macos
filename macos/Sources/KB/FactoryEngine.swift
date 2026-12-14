@@ -111,6 +111,20 @@ extension AppModel {
         }
     }
 
+    /// Answers the factory's request to review a work item's pull request, and says what happened in the notice bar.
+    func reviewFactoryItem(_ id: String, _ item: Int, _ decision: String, note: String? = nil) {
+        engine.report(decision == "approve" ? "Approving #\(item)…" : decision == "claude" ? "Starting a review of #\(item)…" : "Telling #\(item)…")
+        var params: [String: JSONValue] = ["factory": .string(id), "work_item": .number(Double(item)), "decision": .string(decision)]
+        if let note { params["note"] = .string(note) }
+        Task {
+            switch await engine.actions.run("factory.review", .object(params), channel: .ui) {
+            case .done(let r): engine.report(r.speech)
+            case .failed(let why): engine.report(why, error: true)
+            case .confirm: break
+            }
+        }
+    }
+
     func queueFactoryItems(_ id: String, _ items: [Int], remove: Bool = false) {
         guard let name = engine.factories.factory(id)?.name else { return }
         let list = ActionText.list(items.map { "#\($0)" })

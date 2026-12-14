@@ -45,9 +45,16 @@ struct TestView: View {
                                        message: model.repositories(of: scope).work.contains { $0.checkout != nil }
                                         ? "Mindmill didn't recognise an app, site, service or firmware in this project's repositories."
                                         : "This project has no repository on this Mac. Add a location in Edit Projects and Scopes.") {
-                            Button("Look Again") { model.detectTestTargets(scope) }
+                            Button("Look Again") {
+                                model.detectTestTargets(scope)
+                                model.discoverTestTargets(scope, force: true)
+                            }
                         }
                     } else {
+                        if let summary = plan.discovery?.summary, !summary.isEmpty {
+                            Label(summary, systemImage: "sparkle.magnifyingglass")
+                                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
                         ForEach(ordered(plan.targets)) { t in
                             TargetCard(scope: scope, target: t, moreOptions: binding(t.id))
                         }
@@ -66,6 +73,7 @@ struct TestView: View {
         .task(id: scope) {
             guard let scope else { return }
             model.detectTestTargets(scope)
+            model.discoverTestTargets(scope)
             if model.testing.facts.gathered == nil { await model.gatherTestFacts() }
             await model.runCompatibilityCheck(scope)
         }
@@ -95,6 +103,7 @@ struct TestView: View {
                         await model.gatherTestFacts()
                         if let scope {
                             model.detectTestTargets(scope)
+                            model.discoverTestTargets(scope, force: true)
                             await model.runCompatibilityCheck(scope)
                         }
                     }
@@ -847,19 +856,26 @@ struct TestAskCard: View {
 
     var body: some View {
         let scope = session.project ?? ""
-        let type = model.testing.store[scope].targets.first?.type
+        let plan = model.testing.store[scope]
+        let found = plan.discovery?.targets ?? []
+        let type = found.count == 1 ? found[0].type : plan.targets.first?.type
         AdaptiveCardLayout(spacing: 10, stackedSpacing: 8, minInfoWidth: 220) {
             Image(systemName: "checkmark.seal").foregroundStyle(.green).font(.title3)
             VStack(alignment: .leading, spacing: 2) {
-                Text(TestAskText.question(type)).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                Text(TestAskText.detail(type, facts: model.currentTestFacts))
+                Text(TestDiscovery.question(found) ?? TestAskText.question(type)).font(.callout.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                if let summary = plan.discovery?.summary, !summary.isEmpty {
+                    Text(summary).font(.caption).fixedSize(horizontal: false, vertical: true)
+                }
+                Text(found.count > 1 ? "Set up testing once for each, and each checkpoint is built for you to try."
+                     : TestAskText.detail(type, facts: model.currentTestFacts))
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             ChipRow(spacing: 8) {
                 Button("Don't Ask for This Project") { model.testAnswer(session, scope: scope, "never") }
                 Button("Not Now") { model.testAnswer(session, scope: scope, "later") }
-                Button("Set Up Testing") { model.testAnswer(session, scope: scope, "setup") }.buttonStyle(.borderedProminent)
+                Button(TestDiscovery.setUpTitle(found.count)) { model.testAnswer(session, scope: scope, "setup") }.buttonStyle(.borderedProminent)
             }
             .fixedSize(horizontal: false, vertical: true)
         }

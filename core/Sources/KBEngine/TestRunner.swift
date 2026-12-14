@@ -46,6 +46,8 @@ public protocol TestPlatform: AnyObject {
 public final class TestRunner {
     /// The look at this machine under way, which a second caller waits for instead of going on without it.
     private var gatherTask: Task<Void, Never>?
+    /// Scopes whose folders `discover` is looking at now.
+    var discovering: Set<String> = []
     private var snapshots: [String: Task<TestSources.Checkout?, Never>] = [:]
     /// Kinds only a Mac can build.
     public static let appleKinds: Set<DeliveryKind> = [.iosDevice, .iosLink, .testflight]
@@ -208,6 +210,7 @@ public final class TestRunner {
                 detected.append(t)
             }
         }
+        for t in discoveredTargets(scope) where !detected.contains(where: { $0.id == t.id }) { detected.append(t) }
         center.edit(scope) { $0.merge(detected: detected) }
     }
 
@@ -391,7 +394,7 @@ public final class TestRunner {
                                   FactoryCheckpoint.beforeComplete.rawValue, "done"]
         guard let checkpoint, worth.contains(checkpoint) else { return }
         if !plan.isSetUp {
-            if center.ask.shouldAsk(scope: scope, plan: plan) { onAskToSetUp?(s) }
+            askToSetUp(s)
             return
         }
         guard plan.deliverWhen != .onRequest else { return }
@@ -400,6 +403,26 @@ public final class TestRunner {
         for t in plan.targets where ready(t) {
             Task { await deliver(scope: scope, targetID: t.id, session: sessionID, factory: factory?.id, workItem: item) }
         }
+    }
+
+    /// Offers to set up testing under the session that leads the work, once its project's folders are known, so the
+    /// offer names everything the project works on.
+    public func askToSetUp(_ s: WorkSession) {
+        guard let scope = s.project else { return }
+        let asker = s.role == .member ? s.parentID.flatMap(engine.sessions.session) ?? s : s
+        guard TestAsk.asks(role: asker.role), center.ask.shouldAsk(scope: scope, plan: center.store[scope]) else { return }
+        discover(scope) { [weak self] in
+            guard let self, self.center.ask.shouldAsk(scope: scope, plan: self.center.store[scope]) else { return }
+            if self.center.store[scope].targets.isEmpty { self.detectTargets(scope) }
+            self.onAskToSetUp?(asker)
+        }
+    }
+
+    /// "Not now" for a project: no session asks for three days.
+    public func notNow(_ scope: String) {
+        var plan = center.store[scope]
+        center.ask.notNow(scope, plan: &plan)
+        center.edit(scope) { $0.askAgainAfter = plan.askAgainAfter }
     }
 
     /// `kb test suggest` from a session.

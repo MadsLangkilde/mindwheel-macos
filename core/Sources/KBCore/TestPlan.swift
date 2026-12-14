@@ -52,7 +52,7 @@ public struct TestTarget: Codable, Equatable, Sendable, Identifiable {
         }
     }
 
-    static func stableID(repo: String, path: String, type: ProjectType) -> String {
+    public static func stableID(repo: String, path: String, type: ProjectType) -> String {
         var h: UInt32 = 2166136261
         for b in "\(repo)|\(path)|\(type.rawValue)".utf8 { h = (h ^ UInt32(b)) &* 16777619 }
         return String(h, radix: 36)
@@ -195,10 +195,16 @@ public struct ScopeTestPlan: Codable, Equatable, Sendable {
     public var compatibility: CompatibilityResult?
     /// The `ProjectDetector.version` that found the targets: an older one looks again once.
     public var detectorVersion = 0
+    /// What the project works on beyond its own repositories (`TestDiscovery`).
+    public var discovery: TestDiscovery.Result?
+    /// "Not now": sessions don't ask again before this.
+    public var askAgainAfter: Date?
 
     public init() {}
 
-    enum CodingKeys: String, CodingKey { case targets, modules, deliverWhen, latestMain, dontAsk, suggestions, compatibility, detectorVersion }
+    enum CodingKeys: String, CodingKey {
+        case targets, modules, deliverWhen, latestMain, dontAsk, suggestions, compatibility, detectorVersion, discovery, askAgainAfter
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -210,6 +216,8 @@ public struct ScopeTestPlan: Codable, Equatable, Sendable {
         suggestions = try c.decodeIfPresent([TestSuggestion].self, forKey: .suggestions) ?? []
         compatibility = try c.decodeIfPresent(CompatibilityResult.self, forKey: .compatibility)
         detectorVersion = try c.decodeIfPresent(Int.self, forKey: .detectorVersion) ?? 0
+        discovery = try? c.decodeIfPresent(TestDiscovery.Result.self, forKey: .discovery)
+        askAgainAfter = try? c.decodeIfPresent(Date.self, forKey: .askAgainAfter)
     }
 
     public func modules(of app: String) -> [TestTarget] { modules.filter { $0.partOf == app } }
@@ -370,11 +378,18 @@ public struct TestAsk: Equatable, Sendable {
 
     public init() {}
 
-    public func shouldAsk(scope: String, plan: ScopeTestPlan) -> Bool {
-        !plan.isSetUp && !plan.dontAsk && !notNow.contains(scope)
+    public func shouldAsk(scope: String, plan: ScopeTestPlan, now: Date = Date()) -> Bool {
+        !plan.isSetUp && !plan.dontAsk && !notNow.contains(scope) && (plan.askAgainAfter ?? .distantPast) <= now
     }
 
-    public mutating func notNow(_ scope: String) { notNow.insert(scope) }
+    /// Only a session the user starts asks, not the sessions it leads or that work in the background under it.
+    public static func asks(role: SessionRole) -> Bool { role == .solo || role == .lead }
+
+    /// "Not now" holds for three days, also across restarts.
+    public mutating func notNow(_ scope: String, plan: inout ScopeTestPlan, now: Date = Date()) {
+        notNow.insert(scope)
+        plan.askAgainAfter = now.addingTimeInterval(3 * 86_400)
+    }
 
     public static func dontAsk(_ plan: inout ScopeTestPlan) { plan.dontAsk = true }
 }

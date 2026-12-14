@@ -663,8 +663,12 @@ struct SessionView: View {
                 if session.isDismissed(item) {
                     DismissedQuestionView(text: item.text)
                 } else {
+                    let opener = model.previewOpener(session, item)
+                    if let opener, !item.text.contains("```preview"), let titles = model.previewTitles(session, item) {
+                        ChoicePreviewsCard(titles: titles, open: opener)
+                    }
                     MarkdownDocument(text: item.text, choices: choicesHandler(for: item), answered: group.picks,
-                                     previews: model.previewOpener(session, item))
+                                     previews: opener)
                 }
             case .error:
                 VStack(alignment: .leading, spacing: 6) {

@@ -112,6 +112,7 @@ public final class WorkSession: Identifiable {
     }
     /// The reply that ended with a bare question the engine already asked the session to put as options.
     @ObservationIgnored var openQuestionAsked: UUID?
+    @ObservationIgnored var previewsAsked: UUID?
 
     public init(record: SessionRecord) {
         id = record.id

@@ -32,6 +32,8 @@ extension AppModel {
         return { [weak self] in self?.openPreviews(.local(id: p.id)) }
     }
 
+    func previewTitles(_ s: WorkSession, _ item: ClaudeChat.Item) -> [String]? { engine.choicePreviews(s, item)?.titles }
+
     func openPreviews(_ source: PreviewSource) {
         openWindowAction?("previews", source.windowValue)
     }

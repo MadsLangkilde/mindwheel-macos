@@ -405,7 +405,7 @@ public final class SessionHub {
                     s.stopAfterTurn = false
                     s.chat.stop()
                 } else if !isError, !s.chat.isBusy {
-                    self.askForOptions(in: s, turnTag: tag)
+                    if !self.askForPreviews(in: s, turnTag: tag) { self.askForOptions(in: s, turnTag: tag) }
                     if let afterTurn = self.afterTurn { afterTurn(s) } else { self.engine.tests.afterTurn(s) }
                 }
             case .turnStarted:
@@ -420,6 +420,19 @@ public final class SessionHub {
                 break
             }
         }
+    }
+
+    /// A reply that asks about something to see without showing it: the session is asked once to render it and ask
+    /// again with previews. True when it was asked.
+    private func askForPreviews(in s: WorkSession, turnTag: String?) -> Bool {
+        guard let last = s.chat.items.last(where: { $0.role == .assistant || $0.role == .user }), last.role == .assistant,
+              PreviewAsk.shouldAsk(reply: last.text, turnTag: turnTag, alreadyAsked: s.previewsAsked == last.id,
+                                   hasLinked: !engine.linkedPreviews(s, last.text).isEmpty) else { return false }
+        s.previewsAsked = last.id
+        s.openQuestionAsked = last.id
+        s.chat.note(PreviewAsk.status)
+        s.chat.send(PreviewAsk.request, tag: "\(PreviewAsk.tagPrefix)-\(UUID().uuidString)", show: false, hideReply: false)
+        return true
     }
 
     /// A reply that ends with a bare question doesn't count as waiting on the user; the session is asked once to put

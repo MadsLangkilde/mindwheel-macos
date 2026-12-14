@@ -244,7 +244,7 @@ private struct WaitingSessionCard: View {
             let shown = whole ? last.text : (tail.cut ? "…\n\n" : "") + tail.text
             let opener = model.previewOpener(waiting, last)
             if let opener, !shown.contains("```preview") {
-                ChoicePreviewsCard(titles: ChoicePreview.all(in: last.text).map(\.title), open: opener)
+                ChoicePreviewsCard(titles: model.previewTitles(waiting, last) ?? [], open: opener)
             }
             MarkdownDocument(text: shown, choices: choices(for: last.id), previews: opener)
                 .textSelection(.enabled)
@@ -272,6 +272,9 @@ private struct WaitingSessionCard: View {
                 Text(waiting.lastReply).font(.callout).foregroundStyle(.secondary).lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button("Show message") { open = true }.buttonStyle(.link).font(.caption)
+            }
+            if let opener = model.previewOpener(waiting, last), let titles = model.previewTitles(waiting, last) {
+                ChoicePreviewsCard(titles: titles, open: opener)
             }
             if let w = waiting.waitingChoices, w.itemID == last.id, !w.multi {
                 ChipRow(spacing: 8, alignment: .top) {
