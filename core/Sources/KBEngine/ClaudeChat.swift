@@ -54,6 +54,10 @@ public final class ClaudeChat {
     public private(set) var commands: [String] = []
     /// Tool calls refused in the last turn, as `Tool(detail)`.
     public private(set) var denials: [String] = []
+    /// What this conversation's turns have used, across restarts of its process (Claude Code's estimate, in US dollars).
+    public var spentUSD: Double { spentBefore + (session?.costUSD ?? 0) }
+    /// What earlier processes of this conversation used.
+    @ObservationIgnored public var spentBefore: Double = 0
     private var deniedThisTurn = false
     /// Session windows show each tool call as a `.tool` item; other chats only show the activity.
     @ObservationIgnored public var showsTools = false
@@ -205,6 +209,7 @@ public final class ClaudeChat {
     public func stop() {
         listener?.cancel()
         listener = nil
+        spentBefore += session?.costUSD ?? 0
         session?.terminate()
         session = nil
         isRunning = false

@@ -3,7 +3,7 @@ import KBCore
 import Observation
 import SwiftUI
 
-/// Asks software.guldfisklabs.com whether a newer MindWheel is out (`UpdateCheck.feedURL`): once a few seconds after
+/// Asks software.guldfisklabs.com (or the team's own feed, Settings → About) whether a newer MindWheel is out: once a few seconds after
 /// launch, quietly and never about a version the user skipped, and whenever they pick MindWheel → Check for Updates….
 @MainActor
 @Observable
@@ -16,11 +16,16 @@ final class UpdateChecker {
     /// What Check for Updates… found when there was nothing to offer.
     var result: UpdateCheckResult?
     private(set) var isChecking = false
+    /// While the offered DMG downloads: how far it is (0–1), nil before the size is known.
+    private(set) var downloading: Double??
+    /// Why the download didn't work, shown in the update sheet.
+    var downloadError: String?
+    @ObservationIgnored private var downloadTask: Task<Void, Never>?
     @ObservationIgnored private var launchCheckStarted = false
     /// No cookies or cache kept between checks.
-    private static let session = URLSession(configuration: .ephemeral)
+    nonisolated private static let session = URLSession(configuration: .ephemeral)
 
-    static var runningVersion: String? {
+    nonisolated static var runningVersion: String? {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String).flatMap { $0.isEmpty ? nil : $0 }
     }
 
@@ -50,9 +55,88 @@ final class UpdateChecker {
         }
     }
 
+    /// With a checksum in the feed: downloads the DMG to Downloads, checks it and opens it. Without one: the browser.
     func download(_ offer: UpdateOffer) {
-        NSWorkspace.shared.open(offer.downloadURL ?? UpdateCheck.productPage)
-        self.offer = nil
+        guard let url = offer.downloadURL, let sha256 = offer.sha256 else {
+            NSWorkspace.shared.open(offer.downloadURL ?? UpdateCheck.productPage)
+            self.offer = nil
+            return
+        }
+        downloadError = nil
+        downloading = .some(nil)
+        downloadTask = Task {
+            let outcome = await Self.fetch(url, sha256: sha256, name: offer.fileName) { fraction in
+                Task { @MainActor [weak self] in if self?.downloading != nil { self?.downloading = .some(fraction) } }
+            }
+            downloading = nil
+            switch outcome {
+            case .success(let file):
+                NSWorkspace.shared.open(file)
+                self.offer = nil
+            case .failure(let why):
+                if !Task.isCancelled, !why.message.isEmpty { downloadError = why.message }
+            }
+        }
+    }
+
+    func cancelDownload() {
+        downloadTask?.cancel()
+        downloadTask = nil
+        downloading = nil
+    }
+
+    /// Streams the file to a temporary place, checks its SHA-256, then moves it to Downloads. A file that doesn't match
+    /// is deleted.
+    nonisolated static func fetch(_ url: URL, sha256: String, name: String,
+                                  progress: @escaping @Sendable (Double?) -> Void) async -> Result<URL, DownloadFailure> {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("mindwheel-update-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: temp) }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
+        request.setValue(UpdateCheck.userAgent(version: runningVersion), forHTTPHeaderField: "User-Agent")
+        do {
+            let (bytes, response) = try await session.bytes(for: request)
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                return .failure(DownloadFailure("The download answered with an error (HTTP \(http.statusCode))."))
+            }
+            let total = response.expectedContentLength > 0 ? Double(response.expectedContentLength) : nil
+            FileManager.default.createFile(atPath: temp.path, contents: nil)
+            let handle = try FileHandle(forWritingTo: temp)
+            defer { try? handle.close() }
+            var buffer = Data()
+            buffer.reserveCapacity(1 << 20)
+            var written = 0.0
+            var reported = -1.0
+            for try await byte in bytes {
+                buffer.append(byte)
+                if buffer.count >= 1 << 20 {
+                    try handle.write(contentsOf: buffer)
+                    written += Double(buffer.count)
+                    buffer.removeAll(keepingCapacity: true)
+                    if let total, written / total - reported >= 0.01 {
+                        reported = written / total
+                        progress(min(1, reported))
+                    }
+                }
+            }
+            try handle.write(contentsOf: buffer)
+            try handle.close()
+        } catch is CancellationError {
+            return .failure(DownloadFailure(""))
+        } catch {
+            return .failure(DownloadFailure(UpdateCheckFailure(error, host: url.host ?? url.absoluteString).message))
+        }
+        guard UpdateCheck.matches(file: temp, sha256: sha256) else {
+            return .failure(DownloadFailure("The download doesn't match the checksum in the update information, so MindWheel deleted it. Try again later, or get it from the product page."))
+        }
+        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser
+        let dest = UpdateCheck.destination(for: name, in: downloads)
+        do {
+            try FileManager.default.moveItem(at: temp, to: dest)
+        } catch {
+            return .failure(DownloadFailure("The download was right, but it couldn't be saved in Downloads: \(error.localizedDescription)"))
+        }
+        return .success(dest)
     }
 
     func skip(_ offer: UpdateOffer) {
@@ -62,7 +146,7 @@ final class UpdateChecker {
 
     /// Reads the feed and finds what is newer than this MindWheel: nil when nothing is.
     static func check() async -> Result<UpdateOffer?, UpdateCheckFailure> {
-        let url = UpdateCheck.feedURL
+        let url = UpdateCheck.feed(custom: UserDefaults.standard.string(forKey: UpdateCheck.customFeedKey))
         let host = url.host ?? url.absoluteString
         guard let version = runningVersion, let running = AppVersion(version) else { return .failure(.noVersion) }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
@@ -78,6 +162,11 @@ final class UpdateChecker {
             return .failure(UpdateCheckFailure(error, host: host))
         }
     }
+}
+
+struct DownloadFailure: Error {
+    let message: String
+    init(_ message: String) { self.message = message }
 }
 
 /// What Check for Updates… says when there is nothing to offer.
@@ -166,15 +255,37 @@ struct UpdateSheet: View {
                 .frame(maxHeight: 320)
             }
             Divider()
-            HStack(spacing: 10) {
-                Button("Skip This Version") { updates.skip(offer) }
-                    .help("MindWheel won't bring up \(offer.newest.version) again when it opens. Check for Updates… still shows it.")
-                Spacer()
-                Button("Later") { updates.offer = nil }
-                    .keyboardShortcut(.cancelAction)
-                Button("Download") { updates.download(offer) }
-                    .keyboardShortcut(.defaultAction)
-                    .help("Opens the download in your browser")
+            if let progress = updates.downloading {
+                HStack(spacing: 10) {
+                    if let progress {
+                        ProgressView(value: progress).frame(maxWidth: .infinity)
+                        Text("\(Int(progress * 100)) %").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                    } else {
+                        ProgressView().controlSize(.small)
+                        Text("Downloading…").font(.callout).foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    Button("Cancel") { updates.cancelDownload() }.keyboardShortcut(.cancelAction)
+                }
+            } else {
+                if let why = updates.downloadError {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label(why, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Open the Product Page") { NSWorkspace.shared.open(UpdateCheck.productPage) }.buttonStyle(.link)
+                    }
+                }
+                HStack(spacing: 10) {
+                    Button("Skip This Version") { updates.skip(offer) }
+                        .help("MindWheel won't bring up \(offer.newest.version) again when it opens. Check for Updates… still shows it.")
+                    Spacer()
+                    Button("Later") { updates.offer = nil; updates.downloadError = nil }
+                        .keyboardShortcut(.cancelAction)
+                    Button("Download") { updates.download(offer) }
+                        .keyboardShortcut(.defaultAction)
+                        .help(offer.sha256 == nil ? "Opens the download in your browser"
+                              : "Downloads it to your Downloads folder, checks it is the right file, and opens it")
+                }
             }
         }
         .padding(22)

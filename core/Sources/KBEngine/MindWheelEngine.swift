@@ -209,6 +209,7 @@ public final class MindWheelEngine {
     @ObservationIgnored public private(set) lazy var landings = LandingTracker(engine: self, storeURL: dataFile("branch-tips.json"))
     /// The plan's usage limits, and the limit while one is reached.
     @ObservationIgnored public private(set) lazy var usage = UsageCenter(engine: self, storeURL: dataFile("usage.json"))
+    @ObservationIgnored public private(set) lazy var mirror = MirrorCenter(engine: self)
     /// Where Build mode keeps its files when not in the data folder (`isolate(in:)`).
     @ObservationIgnored var dataFolder: URL?
 
@@ -296,6 +297,8 @@ public final class MindWheelEngine {
     public func claudeEnvironment() -> [String: String] {
         var env = withDataFolders(withMe(shell?.environment ?? ProcessInfo.processInfo.environment))
         env["KB_ROOT"] = rootURL.path
+        // The plugin's hooks and `kb` commands in the session run on the Python the app uses.
+        if let py = shell?.python3, BundledPython.isBundled(py) { env["KB_PYTHON"] = py.path }
         return env
     }
 
@@ -314,17 +317,33 @@ public final class MindWheelEngine {
         return env
     }
 
-    /// Finds `claude` and Python off the main thread, then calls `done`.
+    /// Finds `claude` and Python off the main thread, reads what that `claude` offers, then calls `done`.
     public func resolveTools(_ done: @escaping @MainActor () -> Void = {}) {
         let tools = platform.tools
+        watchClaudeBridge()
         Task.detached(priority: .userInitiated) {
             let resolved = tools.resolve()
+            let caps = resolved.claude.map { ClaudeCapabilities.read(executable: $0, environment: resolved.environment) }
+            if let caps { ClaudeBridge.shared.adopt(caps) }
             await MainActor.run { [weak self] in
                 self?.shell = resolved
                 done()
             }
         }
     }
+
+    /// Problems with the installed Claude Code go to the notice bar, once each, and into `claude-bridge.json`.
+    private func watchClaudeBridge() {
+        let bridge = ClaudeBridge.shared
+        if bridge.stateFile == nil { bridge.stateFile = AppPaths.file(ClaudeBridge.stateFileName) }
+        guard bridge.onProblem == nil else { return }
+        bridge.onProblem = { problem in
+            Task { @MainActor [weak self] in self?.report(problem.text) }
+        }
+    }
+
+    /// What the installed `claude` offers, once found.
+    public var claudeCapabilities: ClaudeCapabilities? { ClaudeBridge.shared.capabilities }
 
     // MARK: The knowledge base
 

@@ -22,15 +22,21 @@ public final class ClaudeSession: @unchecked Sendable {
     private var finished = false
     private var stderrTail: [String] = []
     private var _sessionID: String?
+    private var _costUSD: Double = 0
+    private var check = ClaudeStreamCheck()
+    private let bridge: ClaudeBridge
 
-    public init(process: ClaudeProcess) {
+    public init(process: ClaudeProcess, bridge: ClaudeBridge = .shared) {
         self.process = process
+        self.bridge = bridge
         var c: AsyncStream<ClaudeEvent>.Continuation!
         events = AsyncStream(bufferingPolicy: .unbounded) { c = $0 }
         continuation = c
     }
 
     public var sessionID: String? { lock.withLock { _sessionID } }
+    /// What this process's turns have used so far, as Claude Code estimates it (`total_cost_usd`, in US dollars).
+    public var costUSD: Double { lock.withLock { _costUSD } }
     public var isBusy: Bool { lock.withLock { inFlight != nil } }
     public var queuedCount: Int { lock.withLock { queue.count } }
     public var isRunning: Bool { lock.withLock { running && !finished } }
@@ -110,6 +116,14 @@ public final class ClaudeSession: @unchecked Sendable {
     }
 
     func handle(line: String) {
+        let (drifts, unknown) = lock.withLock { () -> ([(kind: String, what: String)], Set<String>) in
+            let before = check.unknownTypes
+            let d = check.observe(line)
+            return (d, check.unknownTypes == before ? [] : check.unknownTypes)
+        }
+        for d in drifts { bridge.reportDrift(kind: d.kind, what: d.what) }
+        if !unknown.isEmpty { bridge.noteUnknownTypes(unknown) }
+        if let cost = ClaudeStreamLine.cost(line) { lock.withLock { _costUSD = max(_costUSD, cost) } }
         for item in ClaudeStreamLine.parse(line) {
             switch item {
             case .initialized(let id):
@@ -250,8 +264,10 @@ final class LockedBuffer: @unchecked Sendable {
 
 /// Runs a one-shot `claude -p <prompt>` and returns its text output.
 public enum ClaudeOneShot {
-    public static func arguments(prompt: String, pluginRoot: String, model: String, allowedTools: [String]) -> [String] {
-        var args = ["-p", prompt, "--plugin-dir", KBConfig.expandTilde(pluginRoot)]
+    public static func arguments(prompt: String, pluginRoot: String, model: String, allowedTools: [String],
+                                 capabilities: ClaudeCapabilities? = ClaudeBridge.shared.capabilities) -> [String] {
+        var args = ["-p", prompt]
+        if capabilities?.offers("--plugin-dir") ?? true { args += ["--plugin-dir", KBConfig.expandTilde(pluginRoot)] }
         if !model.trimmingCharacters(in: .whitespaces).isEmpty { args += ["--model", model] }
         args += ["--allowedTools", allowedTools.joined(separator: " ")]
         return args

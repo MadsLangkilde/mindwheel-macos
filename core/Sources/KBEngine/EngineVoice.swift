@@ -61,9 +61,12 @@ extension MindWheelEngine {
     public func launch(prompt: String, sessionID: String, resume: Bool, model: String, cwd: URL,
                        tools: [String] = ClaudeLaunch.bridgeTools) -> ClaudeLaunch? {
         guard let exe = claudeExecutable else { return nil }
-        return ClaudeLaunch(executable: exe, pluginRoot: pluginRootPath, systemPrompt: prompt + "\n" + ClaudeModes.linkCapture,
-                            sessionID: sessionID, resume: resume, model: model, workingDirectory: cwd, allowedTools: tools,
-                            environment: claudeEnvironment())
+        var l = ClaudeLaunch(executable: exe, pluginRoot: pluginRootPath, systemPrompt: prompt + "\n" + ClaudeModes.linkCapture,
+                             sessionID: sessionID, resume: resume, model: model, workingDirectory: cwd, allowedTools: tools,
+                             environment: claudeEnvironment())
+        l.capabilities = claudeCapabilities
+        l.policy = MindWheelPolicy.load(root: rootURL, folders: [cwd])
+        return l
     }
 }
 

@@ -59,10 +59,24 @@ extension SessionHub {
 
     public var isTicking: Bool { tickTask != nil }
 
+    /// The policy's retention, at most once an hour.
+    private func sweepIfDue() {
+        guard Date().timeIntervalSince(lastSweep) > 3600 else { return }
+        lastSweep = Date()
+        let root = engine.rootURL
+        Task.detached(priority: .background) {
+            let policy = MindWheelPolicy.load(root: root, folders: [])
+            guard policy.transcriptsDays != nil || policy.pastedImagesDays != nil else { return }
+            _ = RetentionSweep.run(policy: policy, root: root, attachmentsBase: AppPaths.data)
+        }
+    }
+
     public func crewChanged() { crewDirty = true }
 
     public func tick() {
         engine.usage.tick()
+        sweepIfDue()
+        engine.mirror.tick()
         processOrders()
         engine.factories.tick()
         engine.scans.tick()

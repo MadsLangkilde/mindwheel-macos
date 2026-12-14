@@ -18,15 +18,15 @@ write outside the session's project without `--cross-project`.
 
 ## Install
 
-**On a new Mac:** open `MindWheel-<version>.dmg`, drag MindWheel to Applications and open it. MindWheel isn't notarized yet, so the
-first time macOS asks: System Settings → Privacy & Security → **Open Anyway**. Nothing
-else is needed up front: the plugin is inside the app.
+**On a new Mac:** open `MindWheel-<version>.dmg`, drag MindWheel to Applications and open it. Unless the build was
+notarized (see [Making a release](#updates-and-releases)), the first time macOS asks: System Settings → Privacy &
+Security → **Open Anyway**. Nothing else is needed up front: the plugin and a Python 3 for it are inside the app.
 
 The first time it opens, MindWheel walks through setup:
 
 1. **Your AI.** Pick the brain (Claude Code today), and optionally other models for specific tasks. MindWheel checks it's
-   installed (and offers to install it in Terminal), that you're signed in, and that Python 3 is there (it offers
-   Apple's command line tools). **Add to Claude Code** also makes `/mindwheel` work in Terminal and your editor.
+   installed (and offers to install it in Terminal), that you're signed in, and that Python 3 is there (the app
+   brings its own; a build without it offers Apple's command line tools). **Add to Claude Code** also makes `/mindwheel` work in Terminal and your editor.
 2. **Knowledge base.** MindWheel's own folder for everything it keeps across all your projects, not a project's folder:
    a new or empty folder (it suggests `~/MindWheel/knowledgebase`) or a knowledge base you already have. Then add at
    least one project, with its repository folders; Continue waits for it.
@@ -40,7 +40,7 @@ Setup also comes back by itself when the folder MindWheel is set to holds no kno
 the brain and the model per task.
 
 **Building it:** `macos/build.sh --install` puts `MindWheel.app` in `~/Applications`; `macos/build.sh --release` builds the DMG in
-`macos/build/` (see [Updates and releases](#updates-and-releases)). Set `KB_SIGN_IDENTITY` to sign with a Developer ID. **Settings → AI → Plugin folder** points MindWheel at a
+`macos/build/` (see [Updates and releases](#updates-and-releases)). **Settings → AI → Plugin folder** points MindWheel at a
 checkout you edit instead of the plugin inside the app.
 
 **Only the plugin**, without the app:
@@ -57,16 +57,35 @@ The knowledge base defaults to `~/projects/knowledge`. Change it in `~/.config/k
 
 **Updates.** A few seconds after it opens, MindWheel reads `https://software.guldfisklabs.com/mindwheel/releases.json`,
 the feed the website's download page comes from. When the newest release there for macOS has a higher version than
-the running app, a popup shows what's new in each release since yours, newest first, with **Download** (opens the
-release's DMG, or the product page, in the browser), **Skip This Version** (the launch check stays quiet about that
+the running app, a popup shows what's new in each release since yours, newest first, with **Download**, **Skip This Version** (the launch check stays quiet about that
 version) and **Later**. A check at launch that fails says nothing. **MindWheel → Check for Updates…** checks at once,
 shows a skipped version too, and otherwise says you have the newest version or why it couldn't check. The request
-carries only `MindWheel/<version>` as its User-Agent.
+carries only `MindWheel/<version>` as its User-Agent. When the feed gives the DMG's `sha256`, **Download** fetches it
+into Downloads, checks it against that checksum and opens it; a file that doesn't match is deleted and the popup says
+so. Without a checksum it opens the DMG, or the product page, in the browser. A team that builds MindWheel itself can
+put the address of its own static `releases.json` in **Settings → About → Updates**.
 
 **Making a release.** Set `version` in `.claude-plugin/plugin.json`: the app's version comes from it, and its build
 number is the commit count. `macos/build.sh --release` then builds and signs the app as usual and packs
 `macos/build/MindWheel-<version>.dmg`: the app, a link to Applications and a Read Me First (add `--install` to install
-it too). Upload the DMG and add the release to the feed with the DMG's `url`.
+it too). It also writes `macos/build/release-entry.json`, the feed entry with the DMG's `sha256` and `size`: upload
+the DMG, fill in its `url` and add the entry to the feed.
+
+The app brings its own Python 3 (`Contents/Resources/python`): a pinned
+[python-build-standalone](https://github.com/astral-sh/python-build-standalone) build that `build.sh` downloads once
+into `macos/build/cache`, checks against its SHA-256, trims and tries with `kb` before it goes in. If any of that fails
+the build goes on without it, with a warning, and the app uses the Mac's `python3`. `MINDWHEEL_NO_PYTHON=1` leaves it
+out on purpose. The plugin outside the app keeps using the Mac's own Python.
+
+**Signing and notarizing** are driven by the environment, so a team can make a build macOS opens without asking:
+
+- `MINDWHEEL_SIGN_IDENTITY`: a "Developer ID Application: …" certificate in the keychain (from the Apple Developer
+  Program). The app and the bundled Python are signed with the hardened runtime and `macos/MindWheel.entitlements`
+  (microphone, Apple events). `KB_SIGN_IDENTITY` still works. Without either the app is signed ad hoc, as before.
+- `MINDWHEEL_NOTARY_PROFILE`: with `--release`, a notarytool profile, made once with
+  `xcrun notarytool store-credentials <name> --apple-id <id> --team-id <team>`. The app and the DMG are sent to
+  Apple's notary service with that team's account, stapled and checked with `spctl`, and the Read Me First drops the
+  Open Anyway step. It stops with an error if the identity isn't a Developer ID.
 
 ## Skills
 
@@ -177,6 +196,9 @@ backlog, or remove. **Apply** asks once for the batch, writes each item on its o
 each result, with **Retry Failed**. **Not Now** brings it back tomorrow. MindWheel's own tracker can add the next sprint
 (`kb sprint create`); for Azure DevOps the card opens the iteration settings. Jira's sprints are only reachable
 through Claude, so for Jira **Review Last Sprint** starts a session that does the review with its connector.
+Single items in Jira, GitHub and Linear still move directly: `kb tracker state|start|resolve|assign|note|move|sprints`
+works with your own access on this Mac (a Jira API token, `gh`, a Linear API key: **Settings → Connections → Tracker
+access on this Mac**), and falls back to Claude's connector without it.
 
 **Ready to Start** (Build's sidebar) lists what can be started now in the current sprint: not started, no session on
 it yet, filtered by **Assigned to me**, **Me + unassigned** or **Everyone**, and by PBIs, bugs and tasks, remembered
@@ -238,6 +260,19 @@ A tool MindWheel uses that is signed out or failing (a password change signs Mic
 of the window with why and the fix: **Reconnect…** opens claude.ai's Connectors page (or `/mcp` for other servers),
 **Check Again**, and **Troubleshoot with Claude** starts a session that tests each tool and walks you through it.
 Once it works again, MindWheel syncs the calendar by itself. Settings → Connections shows the same, per tool.
+
+**Setup check.** Settings → About → **Check Setup** (also in setup's first step, and `kb doctor` in Terminal) checks
+Claude Code's version, options and sign-in, Python, the plugin, your tools, the knowledge base and its git remotes, and
+says how to fix each problem. **Check With a Session** also loads the plugin in a short real session (a little of your
+plan). **Save Diagnostics…** (`kb doctor --bundle`) writes a zip to the Desktop with the checks and versions, without
+your names, paths, addresses, keys, project names or entries, for you to look over and attach to an issue yourself;
+nothing is sent anywhere.
+
+**When Claude Code changes.** MindWheel reads `claude --version` and `--help` when it finds `claude`, and passes only the
+options that version has. Without one it can do without (such as `--plugin-dir`), the feature that needs it is off and
+the notice bar says so once; without one it can't, the notice bar says which version to install. While sessions run,
+MindWheel checks Claude Code's output for what it relies on (the session id, connector status, the skills, each turn's
+reply) and says once what stopped working. See [docs/claude-bridge.md](docs/claude-bridge.md#when-claude-code-changes).
 
 **The calendar is optional.** MindWheel mirrors one calendar's meetings as meeting files: Outlook (Microsoft 365), Google
 Calendar or another calendar connector, picked in setup or **Settings → Connections → Calendar**. Without one nothing
@@ -467,6 +502,40 @@ until then, and a session the limit stopped shows it once in its conversation an
 never got an answer), and factories start new work again. A message a factory or another session sends meanwhile
 waits and goes out then. The phone shows the same (`usage.get`).
 
+### In Claude desktop
+
+`kb mcp` is the knowledge base as a local MCP server (stdio, on this Mac only, nothing on the network). Its tools:
+`kb_scopes`, `kb_brief` (what a session would be told about a scope), `kb_search`, `kb_show`, `kb_list`,
+`kb_followups`, `kb_inbox`, and `kb_decide` / `kb_propose`, which only put a proposal in the inbox
+(`proposed_by: mcp:<app>`); you approve or reject it in MindWheel as any other. **Settings → AI → Claude desktop →
+Add to Claude Desktop** adds it to Claude desktop's `claude_desktop_config.json` (keeping everything else there);
+**Copy Setup for Other Apps** copies the `mcpServers` entry, and `kb mcp config` prints it. When Claude Code offers
+`--desktop`, a session's menu has **Open in Claude Desktop**, which hands that conversation over with
+`claude --resume <id> --desktop`.
+
+## Your other Macs
+
+**Settings → General → Your other Macs** (or `kb mirror setup --remote <url>`, then `kb mirror sync`) keeps one
+person's knowledge base the same on several Macs through a git repository they own; nothing else is involved. The
+first Mac sets it up; the others **Join**, which takes what the repository has first and keeps their own differing
+copies in `.mirror-conflicts/`. A sync commits this Mac's changes, takes the others' and pushes, at launch and every
+ten minutes while it's on. When both Macs changed the same file, the Mac that syncs keeps its own version, as it is
+on its disk, and saves the other one under `.mirror-conflicts/<time>/` (never read as an entry) and says so. Repository
+paths in `kb.json` are shared too, so keep the code in the same place on each Mac. Team knowledge in a repository's
+`knowledgebase/` travels with that repository as before. Running the engine on an always-on machine instead is
+looked at in [docs/headless.md](docs/headless.md).
+
+## Policy and audit log
+
+For teams that run MindWheel themselves. A `mindwheel-policy.json`, in the KB root for the instance or committed in
+a repository's `knowledgebase/` for the team, sets which tools sessions get, which outside actions need your
+confirmation (pushes, merges, branch deletions, PR votes and completions, tracker changes), whether meetings may be
+transcribed and screens read, how long transcripts and pasted images are kept, and a usage budget that pauses a
+factory when it's reached (see [docs/format.md](docs/format.md#mindwheel-policyjson)). A confirmed action shows as a
+refused tool in the session; **Allow** lets that exact command through once. Every such action, by Claude, a factory
+or `kb`, goes in an append-only audit log in the KB (`audit/`), each with its session: `kb audit list`, and
+`kb audit verify` to check nothing was changed. Reading a meeting's screen now asks first, as transcribing does.
+
 ## References
 
 **References** (in each scope) keep a copy of something you'll want again: a Claude artifact, an email, a
@@ -517,9 +586,11 @@ numbered, with when it was made ("Build 12 · today 14:32"), so builds can be to
 
 A sleeping Mac can't answer, and macOS sleeps when the lid closes. **Settings → Remote → Stay reachable with the lid
 closed** keeps it awake while it's plugged in and MindWheel is open, lid closed or not; on battery it sleeps as usual.
-Only an administrator can turn lid sleep off, so it installs a small helper once (macOS asks for your password): a
-launchd daemon (`/Library/LaunchDaemons/dk.langkilde.kb.stayawake.plist`) that runs `pmset disablesleep` only while
-those hold, and turns sleep back on, sleeping a closed Mac, when they don't. **Remove Helper…** takes it out again.
+Only an administrator can turn lid sleep off, so it needs a small helper, installed once and only when you ask:
+**Install Helper…** first lists what it adds (a script in `/Library/PrivilegedHelperTools` and a launchd daemon,
+`/Library/LaunchDaemons/dk.langkilde.kb.stayawake.plist`, that runs `pmset disablesleep` only while those hold, and
+turns sleep back on, sleeping a closed Mac, when they don't), and only **Install and Ask for My Password** goes on to
+macOS's password prompt; **Not Now** turns the switch off again. **Remove Helper…** takes it out again.
 
 **In the background** (Settings → General, or the setup's In the Background step; all off until turned on):
 - **Keep running when the window is closed**: MindWheel stays in the menu bar (Open MindWheel, the instance, Quit),
@@ -543,4 +614,14 @@ Markdown files with flat frontmatter.
 python3 -m unittest discover -s tests
 cd core && swift test     # KBCore and KBEngine, the code the Mac and Windows apps share
 cd macos && swift test    # the app target's own tests
+```
+
+**The Claude Code contract.** `core/Tests/KBCoreTests/Fixtures/claude/<version>/` holds what a real Claude Code
+printed for a short probe session, and `tests/fixtures/claude/<version>/hooks/` what it sent the hooks; the contract
+tests check MindWheel still reads every version there. When Claude Code updates:
+
+```
+python3 scripts/claude_contract.py check              # does the installed claude still hold? (a little of your plan)
+python3 scripts/claude_contract.py record             # add its fixtures, then raise ClaudeCapabilities.tested
+MINDWHEEL_LIVE_CLAUDE=1 swift test --filter ClaudeContract   # in core/: the same against the installed claude
 ```

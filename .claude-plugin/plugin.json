@@ -1,6 +1,6 @@
 {
   "name": "mindwheel",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A per-project knowledge base of decisions, meeting notes, facts and architecture, kept as Markdown in a git repo. Sessions load the project's index at start, brief you on what is relevant to a task, record decisions you make (superseding old ones), and file meeting notes. Comes with MindWheel, a macOS app for browsing and editing.",
   "author": { "name": "Mads Vejen Langkilde" },
   "keywords": ["knowledge-base", "decisions", "meetings", "notes", "adr"],

@@ -27,6 +27,11 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
+# The Python inside MindWheel.app has no certificate store of its own: use macOS's, as Apple's and Homebrew's do.
+if ".app/Contents/Resources/python/" in sys.executable and not os.environ.get("SSL_CERT_FILE") \
+        and os.path.exists("/etc/ssl/cert.pem"):
+    os.environ["SSL_CERT_FILE"] = "/etc/ssl/cert.pem"
+
 SECTIONS = ("decisions", "meetings", "facts", "architecture", "followups", "backlog", "discussions", "ideas", "research",
             "references", "notes", "inbox")
 DATED_SECTIONS = ("decisions", "meetings", "followups", "backlog", "discussions", "ideas", "research", "references",
@@ -1210,7 +1215,8 @@ def capped(lines: list[str], limit: int, what: str, project: str, section: str) 
     ]
 
 
-def build_context(root: Path, cwd: Path) -> str:
+def build_context(root: Path, cwd: Path, scope: str | None = None) -> str:
+    """The session-start context for `cwd`'s scope, or for `scope` when it is given (as `kb mcp` asks for it)."""
     projects = load_registry(root)
     kb = "kb"
     if not projects:
@@ -1218,7 +1224,7 @@ def build_context(root: Path, cwd: Path) -> str:
             f"# Knowledge base (kb plugin)\nNo knowledge base found at `{root}` (missing kb.json). "
             "Ask the user whether to set one up before relying on it."
         )
-    project = resolve_project(projects, cwd)
+    project = next((p for p in projects if p["id"] == scope), None) if scope else resolve_project(projects, cwd)
     by_id = {p["id"]: p for p in projects}
     out: list[str] = ["# Knowledge base (kb plugin)", ""]
     plugin = Path(__file__).resolve().parent.parent
@@ -1596,11 +1602,13 @@ def ask_trust_on_refusal(payload: dict) -> None:
 
 
 def hook_post_tool_failure(payload: dict) -> None:
+    audit_tool(payload, ok=False)
     ask_trust_on_refusal(payload)
 
 
 def hook_post_tool(payload: dict) -> None:
     """Claude's own writes to the KB are not news to Claude: fold them into the snapshot."""
+    audit_tool(payload, ok=True)
     ask_trust_on_refusal(payload)
     sid = payload.get("session_id", "")
     tool_input = payload.get("tool_input") or {}
@@ -1687,9 +1695,47 @@ SPAWN_REASON = ("MindWheel runs this session, so a Claude session started here i
                 "(not a session doing work), run it again prefixed with KB_ALLOW_CLAUDE=1.")
 
 
+def policy_decision(payload: dict) -> dict | None:
+    """The policy's say on a shell command: a refusal (in a MindWheel session, until the user allows it there) or a
+    question (in Claude Code elsewhere) when it does something the policy wants confirmed."""
+    import kb_governance as gov
+    command = str((payload.get("tool_input") or {}).get("command", ""))
+    actions = gov.classify(command)
+    if not actions:
+        return None
+    cwd = Path(str(payload.get("cwd") or os.getcwd()))
+    policy, paths = gov.load_policy(kb_root(), cwd)
+    need = next((x for x in actions if gov.needs_confirmation(policy, x["action"])), None)
+    if not need:
+        return None
+    session = os.environ.get("KB_SESSION_ID", "").strip()
+    if session:
+        if gov.take_grant(os.environ.get("KB_CREW_DIR"), session, command):
+            return None
+        return {"permissionDecision": "deny", "permissionDecisionReason": gov.confirmation_reason(need["action"], paths)}
+    return {"permissionDecision": "ask", "permissionDecisionReason": gov.confirmation_reason(need["action"], paths)}
+
+
+def audit_tool(payload: dict, ok: bool) -> None:
+    """Shell commands that changed something outside the KB go in the audit log. kb's own commands log themselves."""
+    if payload.get("tool_name") != "Bash":
+        return
+    import kb_governance as gov
+    command = str((payload.get("tool_input") or {}).get("command", ""))
+    for x in gov.classify(command):
+        if x["via"] != "kb":
+            gov.append(kb_root(), x["action"], x["target"], via=x["via"], ok=ok, detail=command[:300],
+                       session=os.environ.get("KB_SESSION_ID", "").strip() or "claude:" + str(payload.get("session_id", ""))[:8])
+
+
 def hook_pre_tool(payload: dict) -> None:
-    """In a session the MindWheel app runs, a project's skill that starts Claude sessions itself starts them through
-    the app instead, so they show under the session that started them."""
+    """The policy's confirmations first. Then, in a session the MindWheel app runs, a project's skill that starts
+    Claude sessions itself starts them through the app instead, so they show under the session that started them."""
+    if payload.get("tool_name") == "Bash":
+        decision = policy_decision(payload)
+        if decision:
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", **decision}}))
+            return
     if not os.environ.get("KB_SESSION_ID", "").strip() or payload.get("tool_name") != "Bash":
         return
     command = str((payload.get("tool_input") or {}).get("command", ""))
@@ -1762,7 +1808,10 @@ WAITING_ON = ("me", "others", "nobody")
 
 
 def cmd_context(a) -> int:
-    print(build_context(kb_root(), Path(a.cwd or os.getcwd())))
+    scope = getattr(a, "project", None)
+    if scope and scope not in {p["id"] for p in load_registry(kb_root())}:
+        sys.exit(f"kb: unknown scope {scope}")
+    print(build_context(kb_root(), Path(a.cwd or os.getcwd()), scope))
     return 0
 
 
@@ -1785,8 +1834,7 @@ def entry_row(e: Entry) -> str:
 
 def cmd_list(a) -> int:
     root = kb_root()
-    pid = a.project or current_project_id(root)
-    entries = all_entries(root) if a.all_projects else scope_entries(root, pid)
+    entries = all_entries(root) if a.all_projects else scope_entries(root, a.project or current_project_id(root))
     if a.section:
         entries = [e for e in entries if e.section == a.section]
     else:
@@ -3196,9 +3244,9 @@ TOOL_CHOICES = {area: [k for k, v in TOOL_HOW.items() if area in v] for area in 
 TRACKER_HOW = {
     "azure-devops": "Azure DevOps, which MindWheel talks to directly: `kb tracker …` (and `kb pr …` for pull requests)",
     "local": "MindWheel's own tracker: `kb work …`",
-    "jira": "Jira through the Atlassian connector (its `jira`/`atlassian` tools)",
-    "github": "GitHub Issues through the GitHub connector (or `gh`)",
-    "linear": "Linear through its connector",
+    "jira": "Jira: `kb tracker …` with the user's Jira API token when MindWheel has one, else the Atlassian connector (its `jira`/`atlassian` tools)",
+    "github": "GitHub Issues: `kb tracker …` through the user's `gh`, else the GitHub connector",
+    "linear": "Linear: `kb tracker …` with the user's Linear API key when MindWheel has one, else its connector",
 }
 
 
@@ -4765,8 +4813,78 @@ def tracker_local(root: Path, sid: str, a) -> int:
     return 0
 
 
+OTHER_TRACKER_ACTIONS = ("item", "state", "task-state", "start", "resolve", "assign", "move", "note", "find", "sprints")
+
+
+def tracker_other(root: Path, a, http=None, cli=None) -> int | None:
+    """`kb tracker` on a scope that works in Jira, GitHub or Linear, with the user's own access (kb_trackers). None
+    when the scope's tracker is another kind."""
+    import kb_trackers as kt
+    if a.action not in OTHER_TRACKER_ACTIONS:
+        return None
+    sid = getattr(a, "project", None) or (resolve_project(load_registry(root), Path(os.getcwd())) or {}).get("id")
+    tracker = scope_tracker(root, sid) if sid else {}
+    if tracker.get("kind") not in ("github", "jira", "linear"):
+        return None
+    name = {"github": "GitHub", "jira": "Jira", "linear": "Linear"}[tracker["kind"]]
+    try:
+        t = kt.adapter(tracker, app_data_dir(), **({"http": http} if http else {}), **({"cli": cli} if cli else {}))
+    except kt.NotConfigured:
+        return None
+    except kt.NoAccess as e:
+        sys.exit(f"kb: {e}. Without it, use Claude's {name} connector.")
+    try:
+        ids = getattr(a, "ids", None) or ([a.id] if getattr(a, "id", None) else [])
+        if a.action == "item":
+            item = t.item(a.id)
+            if a.json:
+                print(json.dumps(item, indent=2, ensure_ascii=False))
+            else:
+                print(f"{item['id']}\t{item['type']}\t{item['state']}\t{item['title']}\t{item['assignee']}\t{item['url']}")
+        elif a.action in ("state", "task-state"):
+            for i in ids:
+                print(t.set_state(i, a.state))
+        elif a.action in ("start", "resolve"):
+            print(t.set_state(a.id, a.action))
+        elif a.action == "assign":
+            for i in ids:
+                print(t.assign(i, a.to))
+        elif a.action == "note":
+            text = sys.stdin.read() if a.text in (None, "-") else a.text
+            if left := private_refs_left(root, text, a.heading or ""):
+                sys.exit("kb: the note still names KB entries or local paths: " + ", ".join(left))
+            body = (f"### {a.heading}\n\n" if a.heading else "") + text.strip()
+            print(t.note(a.id, body, a.comment))
+        elif a.action == "find":
+            items = t.find(a.query, a.limit)
+            if a.json:
+                print(json.dumps({"kind": tracker["kind"], "items": items}, indent=2, ensure_ascii=False))
+            else:
+                for i in items:
+                    print(f"{i['id']}\t{i['type']}\t{i['state']}\t{i['title']}")
+        elif a.action == "sprints":
+            for sp in t.sprints():
+                print(f"{sp['state']}\t{sp['name']}\t{sp.get('start', '')}\t{sp['id']}")
+        elif a.action == "move":
+            sprint = None if a.backlog else a.sprint
+            if sprint in ("current", "next"):
+                rows = t.sprints()
+                pick = next((x for x in rows if x["state"] == ("active" if sprint == "current" else "future")), None)
+                if not pick:
+                    sys.exit(f"kb: {name} has no {sprint} sprint")
+                sprint = str(pick["id"])
+            print(t.move(ids, sprint))
+    except kt.NoAccess as e:
+        sys.exit(f"kb: {e}. Without it, use Claude's {name} connector.")
+    except kt.TrackerError as e:
+        sys.exit(f"kb: {name}: {e}")
+    return 0
+
+
 def cmd_tracker(a) -> int:
     root = kb_root()
+    if (code := tracker_other(root, a)) is not None:
+        return code
     if sid := tracker_local_scope(root, a):
         try:
             return tracker_local(root, sid, a)
@@ -7882,6 +8000,57 @@ def cmd_calendar(a) -> int:
 
 def cmd_lint(a) -> int:
     root = kb_root()
+    problems = lint_problems(root)
+    for team in team_folders_without_gitattributes(root):
+        print(f"note: {team} has no .gitattributes; add one with `{TEAM_GITATTRIBUTES.strip()}` so Windows "
+              "checkouts don't write CRLF into shared entries", file=sys.stderr)
+    for p in problems:
+        print(p)
+    if not problems:
+        print("ok")
+    return 1 if problems else 0
+
+
+def cmd_doctor(a) -> int:
+    import kb_doctor
+    return kb_doctor.run(a)
+
+
+def cmd_mirror(a) -> int:
+    import kb_mirror as mirror
+    root = kb_root()
+    try:
+        if a.action == "setup":
+            print(mirror.setup(root, a.remote, join=a.join))
+        elif a.action == "sync":
+            result = mirror.sync(root)
+            print(json.dumps(result) if a.json else mirror.describe(result))
+        else:
+            st = mirror.status(root)
+            if a.json:
+                print(json.dumps(st))
+            elif not st["set_up"]:
+                print("Not set up. `kb mirror setup --remote <a git repository you own>` keeps this knowledge base in "
+                      "step with your other Macs.")
+            else:
+                print(f"Mirror: {st['remote']} ({st['branch']}); last sync {st['last_sync'] or 'never'}; "
+                      f"{st['uncommitted']} changed file(s) not sent yet.")
+                for f in st["conflict_folders"]:
+                    print(f"Other Macs' versions kept from {f}: {mirror.CONFLICTS}/{f}/")
+    except mirror.MirrorError as e:
+        sys.exit(f"kb: {e}")
+    return 0
+
+
+def cmd_mcp(a) -> int:
+    import kb_mcp
+    if a.action == "config":
+        print(json.dumps(kb_mcp.config(), indent=2))
+        return 0
+    return kb_mcp.serve()
+
+
+def lint_problems(root: Path) -> list[str]:
     problems = []
     entries = all_entries(root)
     ids = {e.id for e in entries}
@@ -7929,14 +8098,7 @@ def cmd_lint(a) -> int:
             if src and "://" not in src and not src.startswith(("ado:", "session:", "daily:")) and src not in ids:
                 problems.append(f"{e.id}: source unknown {src}")
     problems += name_problems(root)
-    for team in team_folders_without_gitattributes(root):
-        print(f"note: {team} has no .gitattributes; add one with `{TEAM_GITATTRIBUTES.strip()}` so Windows "
-              "checkouts don't write CRLF into shared entries", file=sys.stderr)
-    for p in problems:
-        print(p)
-    if not problems:
-        print("ok")
-    return 1 if problems else 0
+    return problems
 
 
 def name_problems(root: Path) -> list[str]:
@@ -8387,6 +8549,7 @@ def main(argv: list[str]) -> int:
 
     c = sub.add_parser("context", help="print the session-start context")
     c.add_argument("--cwd")
+    c.add_argument("--project", "--scope", dest="project", help="this scope's context, whatever the directory")
     r = sub.add_parser("resolve", help="print the project id for a directory")
     r.add_argument("--cwd")
 
@@ -8695,7 +8858,7 @@ def main(argv: list[str]) -> int:
     trn.add_argument("--project", "--scope", dest="project", help="the scope whose tracker holds it")
     trn.add_argument("--text", help="the Markdown; - or leaving it out reads stdin")
     trn.add_argument("--heading", help="a heading over it, e.g. Research: <title>")
-    trn.add_argument("--comment", action="store_true", help="post it as a comment instead (Azure DevOps only)")
+    trn.add_argument("--comment", action="store_true", help="post it as a comment instead (not in MindWheel's own tracker)")
     trt = trs.add_parser("task-state", help="move tasks to a state, e.g. Done, In Progress or To Do")
     trt.add_argument("ids", nargs="+")
     trt.add_argument("--state", required=True)
@@ -9119,6 +9282,43 @@ def main(argv: list[str]) -> int:
 
     sub.add_parser("lint")
 
+    au = sub.add_parser("audit", help="what Claude, factories and kb did outside the KB: list, verify the log")
+    aus = au.add_subparsers(dest="action", required=True)
+    aul = aus.add_parser("list")
+    aul.add_argument("--session", help="a session id or its start")
+    aul.add_argument("--action", dest="action_name", help="e.g. git.push, pr.complete, tracker.write")
+    aul.add_argument("--since", help="YYYY-MM-DD")
+    aul.add_argument("--limit", type=int, default=0)
+    aul.add_argument("--json", action="store_true")
+    aus.add_parser("verify", help="check that no line was changed, removed or added")
+
+    po = sub.add_parser("policy", help="the instance's and the repository's mindwheel-policy.json: show, check a command")
+    pos = po.add_subparsers(dest="action", required=True)
+    pos.add_parser("show").add_argument("--cwd")
+    poc = pos.add_parser("check", help="what a shell command does outside the KB and whether the policy asks to confirm it")
+    poc.add_argument("command")
+    poc.add_argument("--cwd")
+
+    mi = sub.add_parser("mirror", help="keep this knowledge base in step with your other Macs through a git remote you own")
+    mis = mi.add_subparsers(dest="action", required=True)
+    mise = mis.add_parser("setup")
+    mise.add_argument("--remote", required=True, help="a git repository you own")
+    mise.add_argument("--join", action="store_true", help="on a Mac joining the others: take what the remote has first")
+    mis.add_parser("sync", help="send this Mac's changes and take the others'; this Mac's files win a conflict").add_argument(
+        "--json", action="store_true")
+    mis.add_parser("status").add_argument("--json", action="store_true")
+
+    mc = sub.add_parser("mcp", help="the knowledge base as a local MCP server for Claude desktop and other clients (stdio)")
+    mc.add_argument("action", nargs="?", choices=["serve", "config"], default="serve",
+                    help="serve (default): run the server; config: print the mcpServers entry for Claude desktop")
+
+    dr = sub.add_parser("doctor", help="check Claude Code, Python, the plugin, MCP, the knowledge base and git remotes, with fixes")
+    dr.add_argument("--json", action="store_true", help="the checks as JSON, for the MindWheel app")
+    dr.add_argument("--deep", action="store_true", help="also load the plugin in a real Claude session (uses a little of your plan)")
+    dr.add_argument("--offline", action="store_true", help="don't contact git remotes")
+    dr.add_argument("--bundle", nargs="?", const="", metavar="ZIP",
+                    help="write a redacted diagnostics file to attach to an issue yourself (default: on the Desktop)")
+
     rg = sub.add_parser("register")
     rg.add_argument("--id", required=True)
     rg.add_argument("--title")
@@ -9188,15 +9388,78 @@ def main(argv: list[str]) -> int:
     a = ap.parse_args(argv)
     if a.cmd == "hook":
         return run_hook(a.event)
-    return {
+    command = {
         "context": cmd_context, "resolve": cmd_resolve, "list": cmd_list, "search": cmd_search,
-        "show": cmd_show, "new": cmd_new, "artifact": cmd_artifact, "supersede": cmd_supersede, "lint": cmd_lint,
+        "show": cmd_show, "new": cmd_new, "artifact": cmd_artifact, "supersede": cmd_supersede, "lint": cmd_lint, "doctor": cmd_doctor, "mcp": cmd_mcp, "mirror": cmd_mirror,
         "register": cmd_register, "open": cmd_open, "commit": cmd_commit, "inbox": cmd_inbox,
         "backlog": cmd_backlog, "tracker": cmd_tracker, "sprint": cmd_sprint, "work": cmd_work, "layout": cmd_layout, "followup": cmd_followup, "settings": cmd_settings, "tools": cmd_tools, "today": cmd_today,
         "sources": cmd_sources, "delete": cmd_delete, "move": cmd_move, "calendar": cmd_calendar,
         "reminder": cmd_reminder, "email": cmd_email, "goal": cmd_goal, "scopes": cmd_scopes, "tags": cmd_tags, "scope": cmd_scope, "project": cmd_project, "fact": cmd_fact, "crew": cmd_crew, "sync": cmd_sync, "share": cmd_share, "repos": cmd_repos, "factory": cmd_factory, "test": cmd_test, "scan": cmd_scan,
         "strategy": cmd_strategy, "people": cmd_people, "pr": cmd_pr, "discussion": cmd_discussion, "idea": cmd_idea, "note": cmd_note, "research": cmd_research, "docs": cmd_docs,
-    }[a.cmd](a)
+        "audit": cmd_audit, "policy": cmd_policy,
+    }[a.cmd]
+    return audited(a, command)
+
+
+def audited(a, command) -> int:
+    """Runs a kb command; one that changes something outside the KB goes in the audit log, done or not."""
+    import kb_governance as gov
+    action = gov.KB_ACTIONS.get((a.cmd, getattr(a, "action", None)))
+    if not action:
+        return command(a)
+    def flat(v):
+        return " ".join(map(str, v)) if isinstance(v, (list, tuple)) else str(v)
+    target = " ".join(flat(getattr(a, k)) for k in ("id", "ids", "pr", "item", "items", "repo") if getattr(a, k, None))
+    detail = " ".join(f"{k}={getattr(a, k)}" for k in ("vote", "state", "sprint", "to", "status") if getattr(a, k, None))
+    try:
+        code = command(a)
+    except SystemExit as e:
+        gov.append(kb_root(), action, target, via=f"kb {a.cmd} {a.action}", ok=e.code in (0, None),
+                   detail=(detail + " " + str(e.code if isinstance(e.code, str) else "")).strip())
+        raise
+    gov.append(kb_root(), action, target, via=f"kb {a.cmd} {a.action}", ok=code == 0, detail=detail)
+    return code
+
+
+def cmd_audit(a) -> int:
+    import kb_governance as gov
+    root = kb_root()
+    if a.action == "verify":
+        problems = gov.verify(root)
+        for p in problems:
+            print(p)
+        if not problems:
+            print(f"The audit log is whole ({len(gov.records(root))} records).")
+        return 1 if problems else 0
+    rows = gov.records(root)
+    if a.session:
+        rows = [r for r in rows if str(r.get("session", "")).startswith(a.session)]
+    if a.action_name:
+        rows = [r for r in rows if r.get("action") == a.action_name]
+    if a.since:
+        rows = [r for r in rows if str(r.get("at", "")) >= a.since]
+    rows = rows[-a.limit:] if a.limit else rows
+    if a.json:
+        print(json.dumps(rows, indent=2, ensure_ascii=False))
+        return 0
+    for r in rows:
+        mark = "" if r.get("ok", True) else " (failed)"
+        who = r.get("session", "")[:8] or "you"
+        print(f"{r.get('at', '')}\t{r.get('action', '')}{mark}\t{r.get('target', '')}\t{r.get('via', '')}\t{who}")
+    return 0
+
+
+def cmd_policy(a) -> int:
+    import kb_governance as gov
+    policy, paths = gov.load_policy(kb_root(), Path(a.cwd or os.getcwd()))
+    if a.action == "check":
+        actions = gov.classify(a.command)
+        for x in actions:
+            need = "confirm" if gov.needs_confirmation(policy, x["action"]) else "allowed"
+            print(f"{x['action']}\t{need}\t{x['target']}")
+        return 0
+    print(json.dumps({"files": [str(p) for p in paths], "policy": policy}, indent=2))
+    return 0
 
 
 if __name__ == "__main__":

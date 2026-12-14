@@ -57,6 +57,11 @@ extension AppModel {
 
     func repositories(of scope: String) -> ScopeRepositories { ScopeRepositories.of(scope, in: index) }
 
+    /// The instance's and the scope's repositories' `mindwheel-policy.json`, merged.
+    func policy(forScope scope: String?) -> MindWheelPolicy {
+        MindWheelPolicy.load(root: rootURL, folders: scope.map { repositories(of: $0).all.compactMap(\.checkout) } ?? [])
+    }
+
     /// Reads each repository's branch and distance from its remote; with `fetch`, asks the remotes first.
     func loadRepoStates(scope: String, fetch: Bool) {
         reposLoading = true

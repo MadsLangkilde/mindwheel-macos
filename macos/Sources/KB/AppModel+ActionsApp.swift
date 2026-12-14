@@ -67,9 +67,9 @@ extension AppModel {
                                             attendees: [], root: rootURL).id
                 reload()
             }
-            let transcribe = p["transcribe"]?.bool ?? true
             let c = meetingController(for: id)
             c.load()
+            let transcribe = (p["transcribe"]?.bool ?? true) && c.transcriptionRefusal == nil
             c.startFromAction(transcribe: transcribe)
             NSApp.activate(ignoringOtherApps: true)
             openMeeting(id)
@@ -89,6 +89,7 @@ extension AppModel {
         a.register("meeting.mac.transcribe") { [unowned self] p in
             let c = try macMeeting(p, live: true)
             let on = p["on"]?.bool ?? true
+            if on, let why = c.transcriptionRefusal { throw ActionError(why) }
             if on { c.beginTranscription() } else { c.stopTranscription() }
             return ActionResult(on ? "Transcribing." : "Stopped transcribing.", data: ["transcribing": .bool(on)])
         }

@@ -95,6 +95,7 @@ public final class SessionHub {
     @ObservationIgnored var crewWritten = Date.distantPast
     @ObservationIgnored var crewLastState: CrewState?
     @ObservationIgnored var tickTask: Task<Void, Never>?
+    @ObservationIgnored var lastSweep = Date.distantPast
     @ObservationIgnored var lastMCPConfig: String?
     /// Sessions the platform's notifier was told about while they wait on the user.
     @ObservationIgnored var waitingNotified: Set<String> = []
@@ -519,6 +520,8 @@ public final class SessionHub {
     public func allowDenied(in s: WorkSession) {
         let patterns = s.chat.denials.map(Self.allowPattern)
         guard !patterns.isEmpty else { return }
+        // A command the policy wanted confirmed runs once more because the user allowed it here.
+        PolicyGrants.add(PolicyGrants.commands(in: s.chat.denials), session: s.id, crewDirectory: crewDirectory)
         s.extraTools = Array(Set(s.extraTools + patterns)).sorted()
         s.chat.stop()
         send("I allowed \(patterns.joined(separator: ", ")) for this session. Try again.", in: s)

@@ -731,6 +731,13 @@ public struct FactoryRun: Codable, Equatable, Sendable {
     public var heldSessions: [String]?
     /// Work items the user put back in Up next, with what to do differently when one starts again.
     public var restarts: [FactoryRestart]?
+    /// What its sessions have used this run (Claude Code's estimate, in US dollars), for the policy's budget.
+    public var spentUSD: Double?
+    /// Each session's last reading, so a session that restarts from zero still adds up.
+    public var spendSeen: [String: Double]?
+    /// The budget paused it; resuming then lets it go on past the budget for the rest of the run.
+    public var budgetPaused: Bool?
+    public var pastBudget: Bool?
 
     public init(started: Date = Date(), endsAt: Date?, status: Status = .running) {
         self.started = started
@@ -739,6 +746,32 @@ public struct FactoryRun: Codable, Equatable, Sendable {
     }
 
     public var activeTasks: [FactoryTask] { tasks.filter(\.isActive) }
+
+    /// Adds what each session used since the last reading (`observed`: session id → its conversation's total).
+    /// Returns whether anything changed.
+    @discardableResult
+    public mutating func account(_ observed: [String: Double]) -> Bool {
+        var seen = spendSeen ?? [:]
+        var spent = spentUSD ?? 0
+        var changed = false
+        for (id, now) in observed where now.isFinite && now >= 0 {
+            let before = seen[id] ?? 0
+            let delta = now >= before ? now - before : now
+            if delta > 0 { spent += delta; changed = true }
+            if seen[id] != now { seen[id] = now; changed = true }
+        }
+        if changed {
+            spentUSD = spent
+            spendSeen = seen
+        }
+        return changed
+    }
+
+    /// Over `budget`, and the user hasn't let it go past it this run.
+    public func overBudget(_ budget: Double?) -> Bool {
+        guard let budget, pastBudget != true else { return false }
+        return (spentUSD ?? 0) >= budget
+    }
 
     public var isPaused: Bool { status == .running && paused == true }
 

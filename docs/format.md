@@ -479,8 +479,14 @@ again. No secrets: credentials stay where the user keeps them (for Azure DevOps,
 }
 ```
 
-`tracker.kind` is `azure-devops`, `local` (MindWheel's own tracker, `kb work`), `jira` (through Claude's Jira
-connector, not the CLI), `github` or `none`. A scope
+`tracker.kind` is `azure-devops`, `local` (MindWheel's own tracker, `kb work`), `jira`, `github`, `linear` or
+`none`. For Jira, GitHub and Linear, `kb tracker item|state|start|resolve|assign|note|find|sprints|move` work with the
+user's own access on this machine, else Claude's connector does it: Jira needs `site` (`you.atlassian.net`),
+`project` (its key) and, for sprints, `board` (its number), with the user's email and API token; GitHub needs `repo`
+(`owner/name`) and the signed-in `gh`, and `project` (a GitHub Project's number) for a Status field and sprints from
+its iteration field; Linear needs `team` (its key) and the user's API key. The tokens come from `KB_JIRA_EMAIL`,
+`KB_JIRA_TOKEN` and `KB_LINEAR_KEY`, or from MindWheel's secrets file (Settings → Connections → Tracker access on
+this Mac), never from the KB. A scope
 without a tracker of its own (no `tracker`, or `none`) works in its project's Overview tracker, the wide scope's,
 when that has one: one board for the whole project, with MindWheel's own tracker in the Overview's `work.json`. `tracker.backlog_iteration` (optional) is where "Move to backlog" puts an
 Azure DevOps item; without it, `iteration_root`, else the project's root iteration.
@@ -716,3 +722,49 @@ A goal may have `## Proposed progress` above `## Progress`, in the same `- YYYY-
 coach or the morning routine saw the user do (`kb goal propose <id> "<text>" [--date]`), for the user to add to
 Progress or dismiss. `progress_scanned` in the frontmatter is the last day anyone looked (`kb goal scanned <id>`).
 
+
+## mindwheel-policy.json
+
+A policy for the sessions, factories and meetings of an instance or a team. The instance's file is
+`<root>/mindwheel-policy.json` (or `<root>/shared/mindwheel-policy.json`); a team commits one as
+`knowledgebase/mindwheel-policy.json` in a repository, and it counts for work in that repository. Every file found
+counts, and the stricter value wins: a tool is allowed only if every file allowing tools names it, refused and
+confirmed lists add up, a meeting feature is off if any file turns it off, and the shortest retention and smallest
+budget apply. Anything left out keeps MindWheel's usual behaviour.
+
+```json
+{
+  "tools": {"allow": ["Read", "Grep"], "deny": ["WebFetch"]},
+  "confirm": ["git.push", "pr.complete", "pr.vote", "tracker.write"],
+  "meetings": {"transcription": true, "screenReading": false},
+  "retention": {"transcriptsDays": 90, "pastedImagesDays": 30},
+  "factories": {"budgetUSD": 25}
+}
+```
+
+- `tools.allow`: tools every session may use without asking (added to `--allowedTools`); `tools.deny`: tools no
+  session gets (`--disallowedTools`).
+- `confirm`: outside actions that need the user's go-ahead, from `git.push`, `git.merge`, `git.branch.delete`,
+  `pr.vote`, `pr.comment`, `pr.complete`, `pr.close`, `tracker.write`, or `*` for all. The plugin's PreToolUse hook
+  recognises them in shell commands (`git`, `gh`, `glab`, `az repos`/`az boards` and `kb`'s own pr, tracker and
+  backlog commands). In a MindWheel session the command is refused with the reason, and the user's **Allow** lets
+  that exact command through once (`<crew dir>/policy-grants.json`, for 30 minutes); in Claude Code elsewhere it asks
+  the user. `kb policy check "<command>"` shows what a command counts as.
+- `meetings.transcription` / `meetings.screenReading`: `false` keeps meetings in that project from transcribing or
+  reading the screen. Both still ask the user to tell the attendees first, unless they turned that reminder off.
+- `retention`: days to keep meeting transcripts (`<meeting>.files/transcript.md`) and images pasted into sessions;
+  older ones are deleted once an hour while MindWheel runs. Only the instance's file counts for these.
+- `factories.budgetUSD`: a factory pauses when its sessions have used this much this run, by Claude Code's own cost
+  estimate (`total_cost_usd`; on a subscription that's what the same use would cost on the API). Resuming lets it go
+  on past the budget for the rest of that run.
+
+`kb policy show` prints the files that count and the merged policy.
+
+## Audit log
+
+`<root>/audit/<YYYY-MM>-<machine>.jsonl` (a file per Mac, so `kb mirror` never has to merge one): what Claude,
+factories and `kb` did outside the knowledge base, one JSON object per line, never rewritten: `at`, `action` (the names above), `target` (a PR, work item, remote and branch), `via` (`git`,
+`gh`, `az`, `glab`, or `kb pr vote` and so on), `ok`, `session` (the MindWheel session id, or `claude:<id>` outside
+MindWheel), `scope`, `detail`, and `prev`, the SHA-256 of the line before it in that file. Shell commands are logged by the
+plugin's PostToolUse hooks, `kb`'s own commands by `kb` itself. `kb audit list [--session] [--action] [--since]`
+reads it; `kb audit verify` checks that no line was changed, removed or added.

@@ -42,18 +42,26 @@ public struct ReleaseFeed: Decodable, Equatable, Sendable {
     public struct Download: Decodable, Equatable, Sendable {
         public var url: URL?
         public var store: URL?
+        /// The file's SHA-256, lower-case hex: the app checks a download against it before it opens it. Anything but
+        /// 64 hex digits counts as none.
+        public var sha256: String?
+        public var size: Int?
 
-        public init(url: URL? = nil, store: URL? = nil) {
+        public init(url: URL? = nil, store: URL? = nil, sha256: String? = nil, size: Int? = nil) {
             self.url = url
             self.store = store
+            self.sha256 = sha256.flatMap(ReleaseFeed.sha256)
+            self.size = size
         }
 
-        enum CodingKeys: String, CodingKey { case url, store }
+        enum CodingKeys: String, CodingKey { case url, store, sha256, size }
 
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             url = ReleaseFeed.webURL(try? c.decodeIfPresent(String.self, forKey: .url))
             store = ReleaseFeed.webURL(try? c.decodeIfPresent(String.self, forKey: .store))
+            sha256 = (try? c.decodeIfPresent(String.self, forKey: .sha256)).flatMap(ReleaseFeed.sha256)
+            size = (try? c.decodeIfPresent(Int.self, forKey: .size)).flatMap { $0 > 0 ? $0 : nil }
         }
     }
 
@@ -91,6 +99,11 @@ public struct ReleaseFeed: Decodable, Equatable, Sendable {
             return (r, v)
         }
         .sorted { $0.version > $1.version }
+    }
+
+    static func sha256(_ text: String) -> String? {
+        let t = text.trimmingCharacters(in: .whitespaces).lowercased()
+        return t.count == 64 && t.allSatisfy(\.isHexDigit) ? t : nil
     }
 
     static func nonEmpty(_ s: String) -> String? {
@@ -157,6 +170,9 @@ public struct UpdateOffer: Equatable, Sendable, Identifiable {
     public let releases: [ReleaseFeed.Release]
     /// The offered release's download for the platform, or the product page when it has none.
     public let downloadURL: URL?
+    /// The download's SHA-256 from the feed. With one, the app downloads the file itself and checks it before opening
+    /// it; without one, the download opens in the browser.
+    public let sha256: String?
 
     public var newest: ReleaseFeed.Release { releases[0] }
     public var id: String { newest.version }
@@ -167,7 +183,15 @@ public struct UpdateOffer: Equatable, Sendable, Identifiable {
         guard let newest = newer.first else { return nil }
         self.running = running.description
         releases = newer
-        downloadURL = newest.platforms[platform]?.url ?? feed.page
+        let download = newest.platforms[platform]
+        downloadURL = download?.url ?? feed.page
+        sha256 = download?.url != nil ? download?.sha256 : nil
+    }
+
+    /// The downloaded file's name: the last part of the download's address.
+    public var fileName: String {
+        let last = downloadURL?.lastPathComponent ?? ""
+        return last.isEmpty || last == "/" ? "MindWheel-\(newest.version).dmg" : last
     }
 
     /// The user chose Skip This Version for this release (`skipped` is what they skipped), so the check at launch
@@ -220,6 +244,32 @@ public enum UpdateCheckFailure: Error, Equatable, Sendable {
 public enum UpdateCheck {
     public static let feedURL = URL(string: "https://software.guldfisklabs.com/mindwheel/releases.json")!
     public static let productPage = URL(string: "https://software.guldfisklabs.com/mindwheel/")!
+    /// A team that builds MindWheel itself can point it at its own static `releases.json` (Settings → About).
+    public static let customFeedKey = "updateFeedURL"
+
+    /// The feed to read: the one the user set, when it is a web address, else MindWheel's own.
+    public static func feed(custom: String?) -> URL {
+        ReleaseFeed.webURL(custom) ?? feedURL
+    }
+
+    /// Whether a downloaded file is the one the feed describes.
+    public static func matches(file: URL, sha256 expected: String) -> Bool {
+        guard let data = try? Data(contentsOf: file, options: .mappedIfSafe) else { return false }
+        return Digest.sha256Hex(data) == expected.lowercased()
+    }
+
+    /// Where a download goes in `folder`: its own name, or "name 2.dmg" and so on when that is taken.
+    public static func destination(for name: String, in folder: URL, exists: (String) -> Bool = FileManager.default.fileExists) -> URL {
+        let first = folder.appendingPathComponent(name)
+        guard exists(first.path) else { return first }
+        let ext = (name as NSString).pathExtension
+        let stem = (name as NSString).deletingPathExtension
+        for n in 2...999 {
+            let candidate = folder.appendingPathComponent(ext.isEmpty ? "\(stem) \(n)" : "\(stem) \(n).\(ext)")
+            if !exists(candidate.path) { return candidate }
+        }
+        return folder.appendingPathComponent(UUID().uuidString + (ext.isEmpty ? "" : ".\(ext)"))
+    }
 
     /// A plain User-Agent: the app and its version, nothing about the person or the Mac.
     public static func userAgent(version: String?) -> String {

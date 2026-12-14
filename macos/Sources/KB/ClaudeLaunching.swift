@@ -66,6 +66,7 @@ enum AppSettingsKeys {
     static let transcriptMicrophone = "transcriptMicrophone"
     static let transcriptComputerAudio = "transcriptComputerAudio"
     static let transcriptConsentAcknowledged = "transcriptConsentAcknowledged"
+    static let screenConsentAcknowledged = "screenConsentAcknowledged"
     static let pluginRoot = "pluginRoot"
     static let liveModel = "liveModel"
     static let defaultModel = "defaultModel"

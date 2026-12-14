@@ -64,3 +64,17 @@ import Testing
     }
     #endif
 }
+
+@Suite struct LidAwakeDisclosureTests {
+    /// What the user reads before the password prompt names everything the install command puts on the Mac.
+    @Test func namesEveryFileTheInstallWrites() {
+        let said = LidAwake.whatItInstalls.joined(separator: "\n")
+        let install = LidAwake.installCommand(script: "/tmp/s", plist: "/tmp/p")
+        for path in [LidAwake.scriptPath, LidAwake.plistPath] {
+            #expect(install.contains(path))
+            #expect(said.contains(path))
+        }
+        #expect(said.contains("battery"))
+        #expect(said.contains("Remove Helper"))
+    }
+}

@@ -83,6 +83,19 @@ final class MeetingController {
     private(set) var transcriptFlags: [Int: [LiveReply.Flag]] = [:]
     private(set) var pendingBatches: Set<Int> = []
     var showTranscriptConsent = false
+    /// The window or screen the user picked, waiting for them to confirm that its text may be read.
+    var pendingScreen: ScreenWatcher.Window?
+
+    var policy: MindWheelPolicy { model?.policy(forScope: id.project) ?? MindWheelPolicy() }
+
+    /// Why the policy doesn't allow transcribing here; nil when it does.
+    var transcriptionRefusal: String? {
+        policy.transcription ? nil : "The policy (mindwheel-policy.json) doesn't allow transcribing meetings in this project."
+    }
+
+    var screenReadingRefusal: String? {
+        policy.screenReading ? nil : "The policy (mindwheel-policy.json) doesn't allow reading the screen in this project."
+    }
     @ObservationIgnored private var unsentTranscript: [Int] = []
     @ObservationIgnored private var transcriptTimer: Timer?
     @ObservationIgnored private var transcriptSaveTask: Task<Void, Never>?
@@ -596,7 +609,7 @@ final class MeetingController {
     func startFromAction(transcribe: Bool) {
         appeared = true
         if stage != .live { startMeeting() }
-        if transcribe { beginTranscription() }
+        if transcribe, transcriptionRefusal == nil { beginTranscription() }
     }
 
     private func resumeLive() {
@@ -740,6 +753,10 @@ final class MeetingController {
 
     /// Asks the user to tell the attendees first, unless they turned that reminder off.
     func startTranscription() {
+        if let why = transcriptionRefusal {
+            notice = why
+            return
+        }
         if UserDefaults.standard.bool(forKey: AppSettingsKeys.transcriptConsentAcknowledged) {
             beginTranscription()
         } else {
@@ -748,7 +765,7 @@ final class MeetingController {
     }
 
     func beginTranscription() {
-        guard !transcriber.isOn else { return }
+        guard !transcriber.isOn, transcriptionRefusal == nil else { return }
         let d = UserDefaults.standard
         let mic = d.object(forKey: AppSettingsKeys.transcriptMicrophone) as? Bool ?? true
         let computer = d.object(forKey: AppSettingsKeys.transcriptComputerAudio) as? Bool ?? true
@@ -777,7 +794,22 @@ final class MeetingController {
 
     // MARK: Screen
 
+    /// Asks first: the attendees should know their shared screen is read.
     func watchScreen(_ window: ScreenWatcher.Window) {
+        if let why = screenReadingRefusal {
+            notice = why
+            return
+        }
+        if UserDefaults.standard.bool(forKey: AppSettingsKeys.screenConsentAcknowledged) {
+            beginWatchingScreen(window)
+        } else {
+            pendingScreen = window
+        }
+    }
+
+    func beginWatchingScreen(_ window: ScreenWatcher.Window) {
+        pendingScreen = nil
+        guard screenReadingRefusal == nil else { return }
         screen.onText = { [weak self] text, _ in self?.addLine(time: Date(), speaker: Self.screenSpeaker, text: text) }
         screen.onPicture = { [weak self] image, w in self?.sendPicture(image, name: w.name, automatic: true) }
         screen.watch(window)

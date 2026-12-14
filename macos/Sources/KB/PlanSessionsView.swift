@@ -331,6 +331,7 @@ struct PlanSessionSections: View {
                         }
                     }
                     Button("Continue in Terminal") { model.openSessionInTerminal(s) }
+            if model.canOpenInClaudeDesktop { Button("Open in Claude Desktop") { model.openSessionInClaudeDesktop(s) } }
                     if !s.isResearchSession, !s.isAssistant { Button("Move to Build") { model.moveToBuild(s) } }
                     Divider()
                     archiveButton(item)

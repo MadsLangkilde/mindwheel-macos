@@ -248,6 +248,7 @@ private struct AssistantStep: View {
     @Environment(AppModel.self) private var model
     @State private var checking = false
     @State private var showTasks = false
+    @State private var showCheck = false
 
     private var provider: AIProvider { model.aiSetup.brainProvider }
 
@@ -287,6 +288,12 @@ private struct AssistantStep: View {
                     }
                 }
                 .onAppear { model.checkClaudePlugin() }
+            }
+            if model.pythonFound {
+                FoldingDisclosure("Check everything (setup check)", isExpanded: $showCheck) {
+                    SetupCheckSection().padding(.top, 6)
+                }
+                .font(.callout)
             }
         }
     }

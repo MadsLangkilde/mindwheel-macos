@@ -1,6 +1,14 @@
 #!/bin/bash
 # Builds MindWheel.app into macos/build. With --release, also packs it into build/MindWheel-<version>.dmg to hand out;
 # with --install, also copies it to ~/Applications. The two can be combined.
+#
+# Signing and notarizing, driven by the environment (all optional):
+#   MINDWHEEL_SIGN_IDENTITY   a "Developer ID Application: …" certificate in the keychain (KB_SIGN_IDENTITY works too).
+#                             Signs with the hardened runtime. Without it the app is signed ad hoc, as before.
+#   MINDWHEEL_NOTARY_PROFILE  with --release: a notarytool keychain profile, made once with
+#                             `xcrun notarytool store-credentials <name> --apple-id <id> --team-id <team>`. The app and
+#                             the disk image are notarized by Apple and stapled, so macOS opens them without asking.
+#   MINDWHEEL_NO_PYTHON=1     leave out the bundled Python (the app then uses the Mac's own python3).
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -40,6 +48,58 @@ for part in .claude-plugin scripts skills hooks bin strategies docs README.md; d
 done
 find "$PLUGIN" -name __pycache__ -type d -prune -exec rm -rf {} +
 find "$PLUGIN" -name .DS_Store -delete
+
+# Python 3 for the kb command line, so a new Mac needs no Python of its own: a pinned python-build-standalone build,
+# checked against its SHA-256, trimmed, and tried with kb before it goes in. Any failure leaves it out with a warning;
+# the app then uses the Mac's python3 as before.
+PY_RELEASE=20261211
+PY_VERSION=3.13.18
+case "$(uname -m)" in
+  arm64) PY_ARCH=aarch64; PY_SHA256=20f92cc152f5aa46ea47acace237833feb7c1b2a538e7845cca186aa69f99041 ;;
+  x86_64) PY_ARCH=x86_64; PY_SHA256=55b6910ea46be6277d7076bae8a837f941907af146cba5327076a6d3e22d63ae ;;
+  *) PY_ARCH= ;;
+esac
+bundle_python() {
+  local name="cpython-$PY_VERSION+$PY_RELEASE-$PY_ARCH-apple-darwin-install_only_stripped.tar.gz"
+  local cache="build/cache/$name"
+  mkdir -p build/cache
+  if [ ! -f "$cache" ] || [ "$(shasum -a 256 "$cache" | cut -d' ' -f1)" != "$PY_SHA256" ]; then
+    rm -f "$cache"
+    curl -fsSL --retry 2 -o "$cache.part" \
+      "https://github.com/astral-sh/python-build-standalone/releases/download/$PY_RELEASE/$name" || { rm -f "$cache.part"; return 1; }
+    mv "$cache.part" "$cache"
+  fi
+  if [ "$(shasum -a 256 "$cache" | cut -d' ' -f1)" != "$PY_SHA256" ]; then
+    echo "warning: $name doesn't match its SHA-256" >&2
+    rm -f "$cache"
+    return 1
+  fi
+  local dest="$APP/Contents/Resources/python"
+  rm -rf "$dest" build/python-unpack
+  mkdir -p build/python-unpack
+  tar -xzf "$cache" -C build/python-unpack || return 1
+  mv build/python-unpack/python "$dest"
+  rm -rf build/python-unpack
+  local lib="$dest/lib/python${PY_VERSION%.*}"
+  rm -rf "$dest/include" "$dest/share" "$lib/test" "$lib/idlelib" "$lib/tkinter" "$lib/turtledemo" "$lib/ensurepip" \
+         "$lib/lib2to3" "$lib/pydoc_data" "$lib/site-packages"/pip* "$lib/config-"*
+  rm -f "$lib/lib-dynload"/_tkinter* "$lib/lib-dynload"/*_test*
+  find "$dest" -name __pycache__ -type d -prune -exec rm -rf {} +
+  # What kb needs: the standard library it imports, HTTPS with macOS's certificates, and the CLI itself.
+  SSL_CERT_FILE=/etc/ssl/cert.pem "$dest/bin/python3" -I -c '
+import argparse, json, re, ssl, subprocess, urllib.request, zipfile, hashlib, sqlite3
+assert ssl.create_default_context().cert_store_stats()["x509_ca"] > 0, "no CA certificates"
+' || return 1
+  KB_ROOT="$(mktemp -d)" "$dest/bin/python3" "$PLUGIN/scripts/kb.py" --help >/dev/null || return 1
+}
+if [ "${MINDWHEEL_NO_PYTHON:-}" != 1 ] && [ -n "$PY_ARCH" ]; then
+  if bundle_python; then
+    echo "Bundled Python $PY_VERSION ($(du -sh "$APP/Contents/Resources/python" | cut -f1))"
+  else
+    rm -rf "$APP/Contents/Resources/python"
+    echo "warning: couldn't bundle Python $PY_VERSION; MindWheel will use the Mac's own python3" >&2
+  fi
+fi
 VERSION="$(python3 -c 'import json;print(json.load(open("../.claude-plugin/plugin.json"))["version"])' 2>/dev/null || echo 0.1.0)"
 # Every commit gets its own build number.
 BUILD="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
@@ -68,6 +128,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSMicrophoneUsageDescription</key><string>MindWheel transcribes a meeting on this Mac when you turn on Transcribe. The audio is never stored or sent anywhere.</string>
   <key>NSLocalNetworkUsageDescription</key><string>MindWheel lets your phones and other people's MindWheels on this network find and reach this Mac, as you allow in Settings → Remote and Network.</string>
   <key>NSBonjourServices</key><array><string>_mindwheel._tcp</string></array>
+  <key>NSAppleEventsUsageDescription</key><string>MindWheel opens Terminal for you when you sign in or install a tool, and asks macOS for your password when you install its lid helper.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>MindWheel turns meeting audio into text on this Mac, without sending it anywhere.</string>
   <key>UTExportedTypeDeclarations</key>
   <array>
@@ -92,35 +153,89 @@ PLIST
 # designated requirement. An ad-hoc signature's default one is the build's hash, so every rebuild looked like a new
 # app and lost them while System Settings still showed the app as allowed. Naming the bundle id keeps them across builds.
 # KB_SIGN_IDENTITY signs with a real certificate instead.
-if [ -n "${KB_SIGN_IDENTITY:-}" ]; then
-  codesign -s "$KB_SIGN_IDENTITY" --force --deep "$APP"
+IDENTITY="${MINDWHEEL_SIGN_IDENTITY:-${KB_SIGN_IDENTITY:-}}"
+NOTARY="${MINDWHEEL_NOTARY_PROFILE:-}"
+if [ -n "$NOTARY" ] && [ "$RELEASE" = 1 ] && [[ "$IDENTITY" != "Developer ID Application:"* ]]; then
+  echo "MINDWHEEL_NOTARY_PROFILE needs MINDWHEEL_SIGN_IDENTITY to be a \"Developer ID Application: …\" certificate." >&2
+  echo "Apple notarizes only apps signed with one (Apple Development certificates can't be notarized)." >&2
+  exit 1
+fi
+if [ -n "$IDENTITY" ]; then
+  # Inside out: every Mach-O file in the bundled Python, then the app. The hardened runtime is what notarization asks
+  # for; the entitlements keep the microphone and Apple events (Terminal, the lid helper's password prompt) working.
+  if [ -d "$APP/Contents/Resources/python" ]; then
+    find "$APP/Contents/Resources/python" -type f -print0 | while IFS= read -r -d '' f; do
+      case "$(file -b "$f")" in
+        *Mach-O*) codesign -s "$IDENTITY" --force --options runtime --timestamp "$f" ;;
+      esac
+    done
+  fi
+  codesign -s "$IDENTITY" --force --options runtime --timestamp --entitlements MindWheel.entitlements "$APP"
+  codesign --verify --strict --verbose=1 "$APP"
 else
   codesign -s - --force --deep -r='designated => identifier "dk.langkilde.kb"' "$APP"
 fi
 echo "Built $(pwd)/$APP ($VERSION, build $BUILD)"
 
-# The disk image to send someone: the app, a link to Applications, and how to open it the first time. The app isn't
-# notarized, so macOS asks the user to allow it once.
+# Sends `$1` to Apple's notary service with the keychain profile and waits for the answer; then staples the ticket,
+# so macOS needs no network to check it.
+notarize() {
+  local target="$1" upload="$1"
+  if [ -d "$target" ]; then
+    upload="build/notarize-$(basename "$target").zip"
+    rm -f "$upload"
+    ditto -c -k --keepParent "$target" "$upload"
+  fi
+  xcrun notarytool submit "$upload" --keychain-profile "$NOTARY" --wait
+  if [ "$upload" != "$target" ]; then rm -f "$upload"; fi
+  xcrun stapler staple "$target"
+}
+
+# The disk image to send someone: the app, a link to Applications, and how to open it the first time. Unless it is
+# notarized, macOS asks the user to allow it once.
 if [ "$RELEASE" = 1 ]; then
+  if [ -n "$NOTARY" ]; then notarize "$APP"; fi
   STAGE=build/dmg
   DMG="build/MindWheel-$VERSION.dmg"
   rm -rf "$STAGE" "$DMG"
   mkdir -p "$STAGE"
   cp -R "$APP" "$STAGE/"
   ln -s /Applications "$STAGE/Applications"
+  if [ -n "$NOTARY" ]; then
+    OPEN_STEP="2. Open MindWheel."
+  else
+    OPEN_STEP="2. Open MindWheel. The first time, macOS says it can't check it: open System Settings → Privacy & Security,
+   scroll down and click Open Anyway next to MindWheel."
+  fi
   cat > "$STAGE/Read Me First.txt" <<TXT
 MindWheel $VERSION
 
 1. Drag MindWheel to Applications.
-2. Open MindWheel. The first time, macOS says it can't check it: open System Settings → Privacy & Security,
-   scroll down and click Open Anyway next to MindWheel.
+$OPEN_STEP
 3. MindWheel walks you through the rest: Claude Code, signing in, where your knowledge base lives, and your tools.
 
 MindWheel needs macOS 14 or later.
 TXT
   hdiutil create -volname "MindWheel $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
   rm -rf "$STAGE"
+  if [ -n "$IDENTITY" ]; then codesign -s "$IDENTITY" --force --timestamp "$DMG"; fi
+  if [ -n "$NOTARY" ]; then
+    notarize "$DMG"
+    spctl -a -t open --context context:primary-signature -v "$DMG"
+  fi
+  # The feed entry's checksum: MindWheel checks the DMG against it before it offers to open it.
+  SHA256="$(shasum -a 256 "$DMG" | cut -d' ' -f1)"
+  SIZE="$(stat -f %z "$DMG")"
+  cat > build/release-entry.json <<JSON
+{
+  "version": "$VERSION",
+  "platforms": {
+    "macos": {"url": "https://<where you upload it>/MindWheel-$VERSION.dmg", "sha256": "$SHA256", "size": $SIZE}
+  }
+}
+JSON
   echo "Packed $(pwd)/$DMG"
+  echo "SHA-256 $SHA256 (the feed entry is in $(pwd)/build/release-entry.json)"
 fi
 
 if [ "$INSTALL" = 1 ]; then

@@ -371,6 +371,7 @@ struct SessionView: View {
         }
         Menu {
             Button("Continue in Terminal") { model.openSessionInTerminal(session) }
+            if model.canOpenInClaudeDesktop { Button("Open in Claude Desktop") { model.openSessionInClaudeDesktop(session) } }
             Button("Reconnect Tools") { model.reconnectSession(session) }
                 .disabled(session.chat.isBusy || session.claudeSessionID == nil)
                 .help("Start \(Brain.name) again on this conversation, for when a tool such as the doc connector dropped out")

@@ -223,7 +223,8 @@ extension AppModel {
             run = "\(quote(exe.path)) attach \(quote(b.id))"
         } else {
             s.chat.stop()
-            run = "\(quote(exe.path)) --resume \(sid) --plugin-dir \(quote(KBConfig.expandTilde(pluginRootPath)))"
+            let plugin = engine.claudeCapabilities?.offers("--plugin-dir") ?? true
+            run = "\(quote(exe.path)) --resume \(sid)" + (plugin ? " --plugin-dir \(quote(KBConfig.expandTilde(pluginRootPath)))" : "")
         }
         let script = """
         #!/bin/zsh -il
@@ -245,6 +246,48 @@ extension AppModel {
             return
         }
         NSWorkspace.shared.open(url)
+    }
+
+    /// Claude Code here can hand a session to Claude desktop (`--desktop`).
+    var canOpenInClaudeDesktop: Bool { engine.claudeCapabilities?.options.contains("--desktop") == true }
+
+    /// Hands the session to Claude desktop with `claude --resume <id> --desktop`, in its folder and with its KB.
+    func openSessionInClaudeDesktop(_ s: WorkSession) {
+        guard case .found(let exe) = claudeAvailability, let sid = s.claudeSessionID,
+              let args = ClaudeDesktopLink.handoffArguments(sessionID: sid, capabilities: engine.claudeCapabilities) else {
+            errorMessage = s.claudeSessionID == nil ? "Send a message first; there is no \(Brain.name) session yet."
+                : "This version of Claude Code can't open a session in Claude desktop."
+            return
+        }
+        s.chat.stop()
+        notice = "Opening the session in Claude desktop…"
+        var env = claudeEnvironment()
+        env["KB_CREW_DIR"] = engine.sessions.crewDirectory.path
+        env["KB_SCANS_DIR"] = engine.scans.directory.path
+        let process = Process()
+        process.executableURL = exe
+        process.arguments = args
+        process.currentDirectoryURL = s.workingDirectory
+        process.environment = env
+        let err = Pipe()
+        process.standardError = err
+        process.standardOutput = FileHandle.nullDevice
+        process.standardInput = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            errorMessage = "Couldn't start \(exe.lastPathComponent): \(error.localizedDescription)"
+            return
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(8))
+            if process.isRunning { return }
+            if process.terminationStatus != 0 {
+                let why = String(data: err.fileHandleForReading.availableData, encoding: .utf8)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                errorMessage = "Claude desktop didn't take the session" + (why.isEmpty ? " (exit \(process.terminationStatus))." : ":\n\n" + String(why.suffix(500)))
+            }
+        }
     }
 
     /// Skills to suggest after `/` before the session has reported its own list.

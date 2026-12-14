@@ -88,6 +88,16 @@ public enum LidAwake {
         "do shell script \(appleScriptString(command)) with prompt \(appleScriptString(prompt)) with administrator privileges"
     }
 
+    /// What installing the helper does, said before macOS asks for the password: each point one line.
+    public static var whatItInstalls: [String] {
+        [
+            "A short script, \(scriptPath), that every \(interval) seconds turns lid sleep off (`pmset disablesleep 1`) only while the Mac is plugged in, MindWheel is open and this switch is on, and turns it back on otherwise.",
+            "A launchd daemon, \(plistPath), that runs that script as an administrator, because only an administrator can change lid sleep.",
+            "Nothing else: it doesn't read your files or go on the network, and it never keeps a Mac awake on battery.",
+            "Remove Helper… takes both out again and turns lid sleep back on.",
+        ]
+    }
+
     /// The installed script's version; nil when there is none.
     public static func installedVersion(scriptText: String?) -> Int? {
         guard let scriptText else { return nil }

@@ -1,0 +1,8 @@
+{
+  "cwd": "/tmp/contract-probe/work",
+  "hook_event_name": "UserPromptSubmit",
+  "permission_mode": "default",
+  "prompt": "What is the code word from your session context? Reply with the word only.",
+  "prompt_id": "4848c765-3237-4c2c-92a7-c858aa78e76f",
+  "session_id": "00000000-0000-4000-8000-000000000001"
+}

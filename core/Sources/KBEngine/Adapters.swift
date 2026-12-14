@@ -146,10 +146,13 @@ public protocol ToolLocating: Sendable {
 }
 
 public struct SystemTools: ToolLocating {
-    public init() {}
+    /// The Python that comes with the app (`BundledPython`), used before the user's.
+    public var bundledPython: URL?
+
+    public init(bundledPython: URL? = nil) { self.bundledPython = bundledPython }
 
     public func resolve() -> LoginShell.Resolved {
-        Self.overriding(LoginShell.resolve(), environment: ProcessInfo.processInfo.environment)
+        Self.overriding(BundledPython.preferring(bundledPython, in: LoginShell.resolve()), environment: ProcessInfo.processInfo.environment)
     }
 
     /// `MINDWHEEL_CLAUDE` points the engine at another `claude` (tests use a stub; the engine host's `--claude`).

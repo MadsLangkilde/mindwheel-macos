@@ -1,0 +1,17 @@
+Checking MCP server health…
+
+claude.ai Connector 1: https://connector-1.example.com/mcp - ✔ Connected
+claude.ai Connector 2: https://connector-2.example.com/mcp - ! Needs authentication
+claude.ai Connector 3: https://connector-3.example.com/mcp - ✔ Connected
+claude.ai Connector 4: https://connector-4.example.com/mcp - ✔ Connected
+claude.ai Connector 5: https://connector-5.example.com/mcp - ✔ Connected
+claude.ai Connector 6: https://connector-6.example.com/mcp - ✔ Connected
+claude.ai Connector 7: https://connector-7.example.com/mcp - ! Needs authentication
+claude.ai Connector 8: https://connector-8.example.com/mcp - ! Needs authentication
+claude.ai Connector 9: https://connector-9.example.com/mcp - ✔ Connected
+claude.ai Connector 10: https://connector-10.example.com/mcp - ✔ Connected
+claude.ai Connector 11: https://connector-11.example.com/mcp - ! Needs authentication
+claude.ai Connector 12: https://connector-12.example.com/mcp - ✔ Connected
+claude.ai Connector 13: https://connector-13.example.com/mcp - ✔ Connected
+claude.ai Connector 14: https://connector-14.example.com/mcp (HTTP) - ! Needs authentication
+claude.ai Connector 15: https://connector-15.example.com/mcp (HTTP) - ✔ Connected

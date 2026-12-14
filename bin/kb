@@ -1,9 +1,12 @@
 #!/bin/sh
 # Runs scripts/kb.py with Python 3: `python3` on a Mac or Linux. On Windows (Git Bash, which Claude Code uses there)
 # `python3` is often missing or the Microsoft Store stub, so it falls back to `python`, then the `py -3` launcher.
-# KB_PYTHON overrides the choice.
+# KB_PYTHON overrides the choice. Inside MindWheel.app, the Python bundled beside the plugin comes first.
 script="$(dirname "$0")/../scripts/kb.py"
 if [ -n "${KB_PYTHON:-}" ]; then exec "$KB_PYTHON" "$script" "$@"; fi
+# The plugin inside MindWheel.app: the Python that comes with the app, when it is there.
+bundled="$(dirname "$0")/../../python/bin/python3"
+if [ -x "$bundled" ]; then exec "$bundled" "$script" "$@"; fi
 case "$(uname -s 2>/dev/null)" in
   MINGW*|MSYS*|CYGWIN*)
     for py in python3 python; do

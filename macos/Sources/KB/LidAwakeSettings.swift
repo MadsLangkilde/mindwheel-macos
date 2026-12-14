@@ -74,6 +74,8 @@ struct LidAwakeSettings: View {
     @State private var busy = false
     @State private var error: String?
     @State private var checked = 0
+    /// The user pressed Install Helper… and reads what it installs before macOS asks for the password.
+    @State private var confirming = false
 
     var body: some View {
         let _ = checked
@@ -94,12 +96,13 @@ struct LidAwakeSettings: View {
                         .font(.callout).fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     HStack(spacing: 6) {
-                        Button(version == nil ? "Install Helper…" : "Update Helper…") { run { await model.installLidHelper() } }
+                        Button(version == nil ? "Install Helper…" : "Update Helper…") { confirming = true }
                         if busy { ProgressView().controlSize(.small) }
                     }
                     .fixedSize()
-                    .disabled(busy)
+                    .disabled(busy || confirming)
                 }
+                if confirming { confirmation(update: version != nil) }
             }
         }
         if version != nil {
@@ -110,6 +113,32 @@ struct LidAwakeSettings: View {
         if let error, !error.isEmpty {
             Text(error).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    /// What the helper is, in the layout, before anything is installed. Only Install and Ask for My Password goes on.
+    private func confirmation(update: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(update ? "Updating the helper replaces these two files:" : "Installing the helper adds two files to this Mac:")
+                .font(.callout.weight(.medium))
+            ForEach(LidAwake.whatItInstalls, id: \.self) { line in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("•").foregroundStyle(.secondary)
+                    Text(.init(line)).font(.callout).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Text("Next, macOS asks for an administrator's password. MindWheel never sees it.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            ChipRow {
+                Button("Install and Ask for My Password") {
+                    confirming = false
+                    run { await model.installLidHelper() }
+                }
+                .keyboardShortcut(.defaultAction)
+                Button("Not Now") { confirming = false; stayAwake = false }
+            }
+        }
+        .padding(10)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
     }
 
     @ViewBuilder private var status: some View {

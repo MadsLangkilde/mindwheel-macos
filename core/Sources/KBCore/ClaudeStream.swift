@@ -101,6 +101,15 @@ public enum ClaudeStreamLine: Equatable, Sendable {
         }
     }
 
+    /// A `result` line's `total_cost_usd`: what the process has used so far.
+    public static func cost(_ line: String) -> Double? {
+        guard line.contains("\"total_cost_usd\""), let data = line.data(using: .utf8),
+              let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              json["type"] as? String == "result", let n = json["total_cost_usd"] as? NSNumber else { return nil }
+        let v = n.doubleValue
+        return v.isFinite && v >= 0 ? v : nil
+    }
+
     /// One stdin line: asks Claude to stop the turn under way, as Esc does in the terminal.
     public static func interrupt(id: String) -> String {
         let obj: [String: Any] = ["type": "control_request", "request_id": id, "request": ["subtype": "interrupt"]]

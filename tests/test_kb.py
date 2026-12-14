@@ -3009,3 +3009,574 @@ class WindowsPortabilityTest(KbTestCase):
         for event in hooks["hooks"].values():
             for h in event[0]["hooks"]:
                 self.assertTrue(h["command"].startswith('"${CLAUDE_PLUGIN_ROOT}/bin/kb" hook '), h)
+
+
+class ClaudeHookContractTest(KbTestCase):
+    """The hook payloads Claude Code sends, recorded from real versions by scripts/claude_contract.py: they still carry
+    what kb's hooks read, and the hooks still answer them."""
+
+    FIXTURES = Path(__file__).resolve().parent / "fixtures" / "claude"
+    NEEDS = {"SessionStart": ["session_id", "cwd", "hook_event_name"],
+             "UserPromptSubmit": ["session_id", "prompt", "hook_event_name"],
+             "PreToolUse": ["session_id", "tool_name", "tool_input", "hook_event_name"],
+             "PostToolUse": ["session_id", "tool_name", "tool_input", "hook_event_name"]}
+
+    def versions(self):
+        return sorted(p for p in self.FIXTURES.iterdir() if (p / "hooks").is_dir())
+
+    def payload(self, version, event):
+        p = json.loads((version / "hooks" / f"{event}.json").read_text())
+        if "cwd" in p:
+            p["cwd"] = str(self.repo_a)
+        return p
+
+    def test_a_version_is_recorded(self):
+        self.assertTrue(self.versions())
+
+    def test_payloads_carry_what_kb_reads(self):
+        for version in self.versions():
+            for event, keys in self.NEEDS.items():
+                p = self.payload(version, event)
+                for k in keys:
+                    self.assertIn(k, p, f"{version.name} {event} has no {k}")
+                self.assertEqual(p["hook_event_name"], event)
+            for event in ("PreToolUse", "PostToolUse"):
+                tool = self.payload(version, event)
+                self.assertIsInstance(tool["tool_input"], dict)
+                if tool["tool_name"] in ("Write", "Edit", "Read"):
+                    self.assertIn("file_path", tool["tool_input"], f"{version.name} {event}")
+
+    def test_the_hooks_answer_the_recorded_payloads(self):
+        for version in self.versions():
+            context = self.hook("session-start", self.payload(version, "SessionStart"))
+            self.assertIn("App A", context, version.name)
+            self.assertEqual(self.hook("prompt", self.payload(version, "UserPromptSubmit")), "")
+            for event, name in (("PreToolUse", "pre-tool"), ("PostToolUse", "post-tool")):
+                r = self.cli("hook", name, stdin=json.dumps(self.payload(version, event)))
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(r.stderr, "", f"{version.name} {name}")
+
+
+class DoctorTest(KbTestCase):
+    """`kb doctor` against a stub `claude` and a temporary knowledge base."""
+
+    def setUp(self):
+        super().setUp()
+        import kb_doctor
+        self.doctor = kb_doctor
+        version = sorted((PLUGIN / "core" / "Tests" / "KBCoreTests" / "Fixtures" / "claude").iterdir())[-1]
+        self.help = version / "help.txt"
+        self.stub = self.tmp / "claude"
+        self.write_stub(logged_in=True)
+        os.environ["MINDWHEEL_CLAUDE"] = str(self.stub)
+        self.addCleanup(os.environ.pop, "MINDWHEEL_CLAUDE", None)
+        self.data = self.tmp / "appdata"
+        self.data.mkdir()
+        original = kb.app_data_dir
+        kb.app_data_dir = lambda: self.data
+        self.addCleanup(setattr, kb, "app_data_dir", original)
+
+    def write_stub(self, logged_in=True, version="2.1.346"):
+        self.stub.write_text(f"""#!/bin/sh
+case "$1" in
+  --version) echo "{version} (Claude Code)";;
+  --help) cat "{self.help}";;
+  auth) echo '{{"loggedIn": {str(logged_in).lower()}, "authMethod": "claude.ai", "email": "someone@acme.com"}}';;
+  plugin) echo "Installed plugins:";;
+  mcp) printf 'Checking MCP server health\\n\\nclaude.ai Acme Corp Tools: https://x.acme.com/mcp - ! Needs authentication\\nfigma: https://mcp.figma.com/mcp (HTTP) - \\342\\234\\224 Connected\\n';;
+esac
+""")
+        self.stub.chmod(0o755)
+
+    def by_id(self, found):
+        return {c.id: c for c in found}
+
+    def test_the_tested_version_matches_kbcore(self):
+        swift = (PLUGIN / "core" / "Sources" / "KBCore" / "ClaudeBridge.swift").read_text()
+        self.assertIn("tested = [" + self.doctor.TESTED_CLAUDE.replace(".", ", ") + "]", swift)
+
+    def test_a_good_setup(self):
+        found = self.by_id(self.doctor.checks(offline=True))
+        self.assertEqual(found["claude"].status, "ok")
+        self.assertEqual(found["claude.options"].status, "ok")
+        self.assertEqual(found["claude.auth"].status, "ok")
+        self.assertNotIn("someone@acme.com", found["claude.auth"].detail)
+        self.assertEqual(found["plugin"].status, "ok")
+        self.assertEqual(found["kb"].status, "ok")
+        self.assertIn("3 scopes", found["kb"].detail)
+        self.assertEqual(found["mcp"].detail, "1 of 2 connected")
+        self.assertEqual(found["mcp.claude.ai Acme Corp Tools"].status, "warn")
+
+    def test_signed_out_and_old_versions_say_how_to_fix(self):
+        self.write_stub(logged_in=False, version="2.0.1")
+        found = self.by_id(self.doctor.checks(offline=True))
+        self.assertEqual(found["claude.auth"].status, "fail")
+        self.assertIn("claude auth login", found["claude.auth"].fix)
+        self.assertEqual(found["claude"].status, "warn")
+        self.assertIn("claude update", found["claude"].fix)
+
+    def test_missing_claude(self):
+        os.environ["MINDWHEEL_CLAUDE"] = str(self.tmp / "nowhere")
+        found = self.by_id(self.doctor.checks(offline=True))
+        self.assertEqual(found["claude"].status, "fail")
+
+    def test_a_broken_registry(self):
+        (self.root / "kb.json").write_text("{not json")
+        found = self.by_id(self.doctor.checks(offline=True))
+        self.assertEqual(found["kb"].status, "fail")
+
+    def test_problems_the_app_saw_show(self):
+        (self.data / "claude-bridge.json").write_text(json.dumps({"problems": [
+            {"kind": "stream.init.mcp_servers", "version": "9.0", "text": "Claude Code 9.0 no longer reports connector status."}]}))
+        found = self.by_id(self.doctor.checks(offline=True))
+        self.assertIn("no longer reports", found["bridge.stream.init.mcp_servers"].detail)
+
+    def test_json_for_the_app(self):
+        r = self.cli("doctor", "--json", "--offline")
+        out = json.loads(r.stdout)
+        self.assertTrue(out["ok"])
+        self.assertIn({"id", "title", "status", "detail", "fix"}, [set(c) for c in out["checks"]])
+
+    def test_the_bundle_leaves_out_what_identifies_the_user(self):
+        import zipfile
+        (self.root / "projects" / "app-a" / "facts" / "secret.md").write_text("---\ntitle: Ask anna@acme.com\nsource: nowhere\n---\n")
+        r = self.cli("doctor", "--bundle", str(self.tmp))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        zips = list(self.tmp.glob("MindWheel-diagnostics-*.zip"))
+        self.assertEqual(len(zips), 1)
+        with zipfile.ZipFile(zips[0]) as z:
+            names = z.namelist()
+            text = "\n".join(z.read(n).decode() for n in names)
+        self.assertIn("MindWheel-diagnostics/README.txt", names)
+        for leak in ("App A", "app-a", "Acme Corp", "acme.com", str(Path.home()), "anna"):
+            self.assertNotIn(leak, text)
+        self.assertIn("Connector 1", text)
+
+    def test_the_redactor(self):
+        r = self.doctor.Redactor()
+        s = r.text(f"{Path.home()}/x token=abc123 sk-abcdefghijklmnop https://dev.azure.com/acme ghp_{'a' * 30} me@x.io")
+        self.assertEqual(s, "~/x token=<secret> <secret> <url> <secret> <email>")
+
+
+class BundledPythonTest(unittest.TestCase):
+    """Inside MindWheel.app, bin/kb runs on the Python bundled beside the plugin; KB_PYTHON still comes first."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        res = self.tmp / "MindWheel.app" / "Contents" / "Resources"
+        (res / "plugin" / "bin").mkdir(parents=True)
+        (res / "plugin" / "scripts").mkdir()
+        shutil.copy(PLUGIN / "bin" / "kb", res / "plugin" / "bin" / "kb")
+        (res / "plugin" / "scripts" / "kb.py").write_text("")
+        self.python = res / "python" / "bin" / "python3"
+        self.python.parent.mkdir(parents=True)
+        self.python.write_text("#!/bin/sh\necho bundled\n")
+        self.python.chmod(0o755)
+        self.kb = res / "plugin" / "bin" / "kb"
+
+    def run_kb(self, **env):
+        e = {k: v for k, v in os.environ.items() if k != "KB_PYTHON"}
+        return subprocess.run([str(self.kb)], capture_output=True, text=True, env={**e, **env}).stdout.strip()
+
+    def test_the_bundled_python_runs_it(self):
+        self.assertEqual(self.run_kb(), "bundled")
+
+    def test_kb_python_comes_first(self):
+        other = self.tmp / "other"
+        other.write_text("#!/bin/sh\necho other\n")
+        other.chmod(0o755)
+        self.assertEqual(self.run_kb(KB_PYTHON=str(other)), "other")
+
+    def test_without_it_the_users_python_does(self):
+        self.python.unlink()
+        r = subprocess.run([str(self.kb)], capture_output=True, text=True)
+        self.assertNotEqual(r.stdout.strip(), "bundled")
+
+
+class McpServerTest(KbTestCase):
+    """`kb mcp`: reads the KB over MCP's stdio transport; writes only proposals to the inbox."""
+
+    def talk(self, *messages):
+        lines = "".join(json.dumps(m) + "\n" for m in messages)
+        r = self.cli("mcp", stdin=lines, cwd=self.tmp)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return {m["id"]: m for m in map(json.loads, r.stdout.splitlines())}
+
+    def call(self, name, **arguments):
+        replies = self.talk({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                             "params": {"protocolVersion": "2025-06-18", "clientInfo": {"name": "Claude Desktop"}}},
+                            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                            {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": name, "arguments": arguments}})
+        res = replies[2]["result"]
+        return res["content"][0]["text"], res["isError"]
+
+    def test_handshake_and_tools(self):
+        replies = self.talk({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2099-01-01"}},
+                            {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+                            {"jsonrpc": "2.0", "id": 3, "method": "nope"})
+        self.assertEqual(replies[1]["result"]["protocolVersion"], "2025-06-18")
+        self.assertIn("tools", replies[1]["result"]["capabilities"])
+        names = {t["name"] for t in replies[2]["result"]["tools"]}
+        self.assertEqual(names, {"kb_scopes", "kb_brief", "kb_search", "kb_show", "kb_list", "kb_followups", "kb_inbox",
+                                 "kb_decide", "kb_propose"})
+        self.assertEqual(replies[3]["error"]["code"], -32601)
+
+    def test_reads(self):
+        self.cli("new", "decision", "--title", "Use Postgres", "--summary", "for the orders", "--project", "app-a")
+        self.cli("new", "followup", "--title", "Ask Bo about sizes", "--project", "app-a")
+        out, err = self.call("kb_search", query="postgres")
+        self.assertFalse(err)
+        self.assertIn("app-a/decisions/", out)
+        entry = out.split("\t")[0]
+        self.assertIn("for the orders", self.call("kb_show", id=entry)[0])
+        self.assertIn("Use Postgres", self.call("kb_brief", scope="app-a")[0])
+        self.assertIn("Ask Bo", self.call("kb_followups")[0])
+        self.assertIn("app-b", self.call("kb_scopes")[0])
+        self.assertTrue(self.call("kb_brief", scope="nope")[1])
+
+    def test_decide_only_proposes(self):
+        out, err = self.call("kb_decide", scope="app-b", title="Ship weekly", summary="Releases go out each Monday",
+                             body="Because the store review takes days.")
+        self.assertFalse(err, out)
+        self.assertIn("inbox", out)
+        self.assertEqual(list((self.root / "projects" / "app-b" / "decisions").glob("*.md")), [])
+        inbox = list((self.root / "projects" / "app-b" / "inbox").glob("*.md"))
+        self.assertEqual(len(inbox), 1)
+        text = inbox[0].read_text()
+        self.assertIn("mcp:claude-desktop", text)
+        self.assertIn("store review", text)
+        self.assertIn("Ship weekly", self.call("kb_inbox", scope="app-b")[0])
+
+    def test_proposals_need_a_scope_and_a_known_section(self):
+        self.assertTrue(self.call("kb_propose", section="facts", title="x", summary="y")[1])
+        self.assertTrue(self.call("kb_propose", scope="app-a", section="meetings", title="x", summary="y")[1])
+
+    def test_config_points_at_this_cli(self):
+        r = self.cli("mcp", "config")
+        entry = json.loads(r.stdout)["mcpServers"]["mindwheel"]
+        self.assertEqual(entry["args"][-1], "mcp")
+        self.assertTrue(entry["args"][0].endswith("kb.py"))
+
+
+import kb_governance as gov  # noqa: E402
+
+
+class GovernanceTest(KbTestCase):
+    """The audit log, the policy file and the confirmations it asks for."""
+
+    def test_classifies_outside_actions(self):
+        found = gov.classify("cd app && FOO=1 git -C . push origin feature; git push origin --delete old && "
+                             "git branch -D tmp | cat; git merge --abort; gh pr merge 7 --squash; "
+                             "az repos pr update --id 9 --status completed; az boards work-item update --id 3 --state Done; "
+                             "kb pr vote 4 --vote approve; git status")
+        self.assertEqual([x["action"] for x in found], ["git.push", "git.branch.delete", "git.branch.delete",
+                                                        "pr.complete", "pr.complete", "tracker.write", "pr.vote"])
+        self.assertEqual(found[0]["target"], "origin feature")
+        self.assertEqual(found[-1]["via"], "kb")
+        self.assertEqual(gov.classify("git log && ls"), [])
+
+    def test_the_log_is_a_chain(self):
+        for i in range(3):
+            gov.append(self.root, "git.push", f"origin b{i}", via="git", session="s1")
+        self.assertEqual(gov.verify(self.root), [])
+        rows = gov.records(self.root)
+        self.assertEqual([r["target"] for r in rows], ["origin b0", "origin b1", "origin b2"])
+        self.assertEqual(rows[0]["prev"], "")
+        path = next((self.root / "audit").glob("*.jsonl"))
+        lines = path.read_text().splitlines()
+        path.write_text("\n".join([lines[0], lines[2]]) + "\n")
+        self.assertTrue(gov.verify(self.root))
+        path.write_text("\n".join([lines[0], lines[1].replace("b1", "bX"), lines[2]]) + "\n")
+        self.assertTrue(gov.verify(self.root))
+
+    def test_kb_commands_log_themselves(self):
+        a = kb.argparse.Namespace(cmd="pr", action="vote", id="12", vote="approve")
+        self.assertEqual(kb.audited(a, lambda _: 0), 0)
+        with self.assertRaises(SystemExit):
+            kb.audited(a, lambda _: sys.exit("kb: no such pull request"))
+        rows = gov.records(self.root)
+        self.assertEqual([(r["action"], r["target"], r["ok"]) for r in rows], [("pr.vote", "12", True), ("pr.vote", "12", False)])
+        self.assertEqual(rows[0]["detail"], "vote=approve")
+        # Commands that stay in the KB aren't logged.
+        kb.audited(kb.argparse.Namespace(cmd="list", action=None), lambda _: 0)
+        self.assertEqual(len(gov.records(self.root)), 2)
+
+    def test_the_stricter_policy_wins(self):
+        merged = gov.merge([
+            {"tools": {"allow": ["Read", "Bash(git:*)"], "deny": ["WebFetch"]}, "confirm": ["git.push", "bogus"],
+             "meetings": {"transcription": True}, "retention": {"transcriptsDays": 90}, "factories": {"budgetUSD": 50}},
+            {"tools": {"allow": ["Read"]}, "confirm": ["pr.complete"], "meetings": {"screenReading": False},
+             "retention": {"transcriptsDays": 30, "pastedImagesDays": 7}, "factories": {"budgetUSD": "lots"}},
+        ])
+        self.assertEqual(merged["tools"], {"allow": ["Read"], "deny": ["WebFetch"]})
+        self.assertEqual(merged["confirm"], ["git.push", "pr.complete"])
+        self.assertEqual(merged["meetings"], {"transcription": True, "screenReading": False})
+        self.assertEqual(merged["retention"], {"transcriptsDays": 30, "pastedImagesDays": 7})
+        self.assertEqual(merged["factories"]["budgetUSD"], 50)
+        self.assertEqual(gov.merge([])["confirm"], [])
+
+    def test_the_repository_policy_counts(self):
+        subprocess.run(["git", "init", "-q", str(self.repo_b)], check=True)
+        (self.repo_b / "knowledgebase").mkdir()
+        (self.repo_b / "knowledgebase" / gov.POLICY_FILE).write_text(json.dumps({"confirm": ["git.push"]}))
+        policy, paths = gov.load_policy(self.root, self.repo_b)
+        self.assertTrue(gov.needs_confirmation(policy, "git.push"))
+        self.assertEqual(len(paths), 1)
+        self.assertFalse(gov.needs_confirmation(gov.load_policy(self.root, self.tmp)[0], "git.push"))
+
+    def pre_tool(self, command, env=None, cwd=None):
+        e = {**self.env, **(env or {})}
+        r = subprocess.run([sys.executable, str(PLUGIN / "scripts" / "kb.py"), "hook", "pre-tool"], cwd=self.tmp, env=e,
+                           input=json.dumps({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd or self.tmp)}),
+                           capture_output=True, text=True)
+        return json.loads(r.stdout)["hookSpecificOutput"] if r.stdout.strip() else None
+
+    def test_confirmation_in_and_outside_mindwheel(self):
+        (self.root / gov.POLICY_FILE).write_text(json.dumps({"confirm": ["git.push"]}))
+        self.assertIsNone(self.pre_tool("git status"))
+        self.assertEqual(self.pre_tool("git push origin main")["permissionDecision"], "ask")
+        crew = self.tmp / "crew"
+        crew.mkdir()
+        env = {"KB_SESSION_ID": "s1", "KB_CREW_DIR": str(crew)}
+        out = self.pre_tool("git push origin main", env)
+        self.assertEqual(out["permissionDecision"], "deny")
+        self.assertIn("confirm", out["permissionDecisionReason"])
+        now = gov.dt.datetime.now(gov.dt.timezone.utc).isoformat()
+        (crew / "policy-grants.json").write_text(json.dumps([{"session": "s1", "command": "git push origin main", "at": now}]))
+        self.assertIsNone(self.pre_tool("git push origin main", env))
+        self.assertEqual(self.pre_tool("git push origin main", env)["permissionDecision"], "deny")
+
+    def test_post_tool_logs_shell_actions(self):
+        payload = {"tool_name": "Bash", "tool_input": {"command": "git push origin x && kb pr vote 3 --vote approve"},
+                   "session_id": "abcdef123456"}
+        r = subprocess.run([sys.executable, str(PLUGIN / "scripts" / "kb.py"), "hook", "post-tool"], cwd=self.tmp,
+                           env={**self.env, "KB_SESSION_ID": "s9"}, input=json.dumps(payload), capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rows = gov.records(self.root)
+        self.assertEqual([(x["action"], x["session"]) for x in rows], [("git.push", "s9")])
+
+
+import kb_mirror as mirror  # noqa: E402
+
+
+class MirrorTest(unittest.TestCase):
+    """`kb mirror`: two Macs and a remote they own, all in a temporary folder."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.remote = self.tmp / "remote.git"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.remote)], check=True)
+        self.a = self.tmp / "mac-a"
+        self.b = self.tmp / "mac-b"
+        for m in (self.a, self.b):
+            (m / "shared").mkdir(parents=True)
+        self.env = {"GIT_CONFIG_GLOBAL": str(self.tmp / "gitconfig"), "GIT_CONFIG_NOSYSTEM": "1"}
+        os.environ.update(self.env)
+        self.addCleanup(lambda: [os.environ.pop(k, None) for k in self.env])
+
+    def write(self, mac, path, text):
+        p = mac / path
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+
+    def test_two_macs_stay_in_step(self):
+        self.write(self.a, "shared/kb.json", '{"version": 2}\n')
+        self.write(self.a, "app/facts/stack.md", "Swift\n")
+        mirror.setup(self.a, str(self.remote))
+        r = mirror.sync(self.a)
+        self.assertTrue(r["pushed"])
+        self.assertEqual(r["committed"], 3)  # the two files and .gitignore
+
+        self.write(self.b, "shared/kb.json", '{"version": 1}\n')
+        self.write(self.b, "app/notes/b-only.md", "From B\n")
+        out = mirror.setup(self.b, str(self.remote), join=True)
+        self.assertIn("Joined", out)
+        self.assertEqual((self.b / "shared/kb.json").read_text(), '{"version": 2}\n')
+        kept = list((self.b / mirror.CONFLICTS).glob("*/shared/kb.json"))
+        self.assertEqual(kept[0].read_text(), '{"version": 1}\n')
+        mirror.sync(self.b)
+        r = mirror.sync(self.a)
+        self.assertEqual((self.a / "app/notes/b-only.md").read_text(), "From B\n")
+        self.assertEqual(r["conflicts"], [])
+
+    def test_this_macs_disk_wins_a_conflict(self):
+        self.write(self.a, "app/facts/stack.md", "one\n")
+        mirror.setup(self.a, str(self.remote))
+        mirror.sync(self.a)
+        mirror.setup(self.b, str(self.remote), join=True)
+        self.write(self.a, "app/facts/stack.md", "from A\n")
+        self.write(self.b, "app/facts/stack.md", "from B\n")
+        mirror.sync(self.b)
+        r = mirror.sync(self.a)
+        self.assertEqual(r["conflicts"], ["app/facts/stack.md"])
+        self.assertEqual((self.a / "app/facts/stack.md").read_text(), "from A\n")
+        saved = list((self.a / mirror.CONFLICTS).glob("*/app/facts/stack.md"))
+        self.assertEqual(saved[0].read_text(), "from B\n")
+        self.assertIn(mirror.CONFLICTS, mirror.describe(r))
+        # The conflict folder never travels.
+        mirror.sync(self.b)
+        self.assertFalse((self.b / mirror.CONFLICTS).exists() and list((self.b / mirror.CONFLICTS).glob("*/app/facts/stack.md")))
+        self.assertEqual((self.b / "app/facts/stack.md").read_text(), "from A\n")
+
+    def test_a_deletion_on_this_mac_stays(self):
+        self.write(self.a, "app/facts/old.md", "x\n")
+        mirror.setup(self.a, str(self.remote))
+        mirror.sync(self.a)
+        mirror.setup(self.b, str(self.remote), join=True)
+        (self.a / "app/facts/old.md").unlink()
+        self.write(self.b, "app/facts/old.md", "changed on B\n")
+        mirror.sync(self.b)
+        r = mirror.sync(self.a)
+        self.assertFalse((self.a / "app/facts/old.md").exists())
+        self.assertEqual(r["conflicts"], ["app/facts/old.md"])
+
+    def test_nothing_happens_without_setup(self):
+        with self.assertRaises(mirror.MirrorError):
+            mirror.sync(self.a)
+        self.assertFalse(mirror.status(self.a)["set_up"])
+        self.assertFalse((self.a / ".git").exists())
+
+
+import kb_trackers as kt  # noqa: E402
+
+
+class FakeHTTP:
+    """Recorded answers by (method, URL part); remembers what was sent."""
+
+    def __init__(self, answers):
+        self.answers = answers
+        self.sent = []
+
+    def __call__(self, method, url, headers, body=None):
+        self.sent.append((method, url, body))
+        for (m, part), answer in self.answers.items():
+            if m == method and part in url + (json.dumps(body) if body else ""):
+                return answer(body) if callable(answer) else answer
+        raise AssertionError(f"no answer for {method} {url} {body}")
+
+
+class OtherTrackersTest(KbTestCase):
+    def setUp(self):
+        super().setUp()
+        self.env_keys = {"KB_JIRA_EMAIL": "me@example.com", "KB_JIRA_TOKEN": "t0k", "KB_LINEAR_KEY": "lin_key"}
+        os.environ.update(self.env_keys)
+        self.addCleanup(lambda: [os.environ.pop(k, None) for k in self.env_keys])
+
+    def set_tracker(self, scope, tracker):
+        (self.root / "projects" / scope / "settings.json").write_text(json.dumps({"tracker": tracker}))
+
+    def run_tracker(self, argv, **fakes):
+        args = self.parse(argv)
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = kb.tracker_other(self.root, args, **fakes)
+        return code, out.getvalue()
+
+    def parse(self, argv):
+        """The arguments kb's own parser makes of `kb tracker <argv>`, without running the command."""
+        captured = {}
+        real = kb.cmd_tracker
+        kb.cmd_tracker = lambda a: captured.setdefault("a", a) and 0
+        try:
+            kb.main(["tracker", *argv])
+        finally:
+            kb.cmd_tracker = real
+        return captured["a"]
+
+    def test_jira_state_assign_note_and_sprints(self):
+        self.set_tracker("app-a", {"kind": "jira", "site": "acme.atlassian.net", "project": "APP", "board": 7})
+        http = FakeHTTP({
+            ("GET", "/transitions"): {"transitions": [
+                {"id": "11", "name": "Start work", "to": {"name": "In Progress", "statusCategory": {"key": "indeterminate"}}},
+                {"id": "31", "name": "Finish", "to": {"name": "Done", "statusCategory": {"key": "done"}}}]},
+            ("POST", "/transitions"): {},
+            ("GET", "/myself"): {"accountId": "acc-1"},
+            ("PUT", "/assignee"): {},
+            ("POST", "/comment"): {},
+            ("GET", "/board/7/sprint"): {"values": [{"id": 1, "name": "S1", "state": "closed"},
+                                                     {"id": 2, "name": "S2", "state": "active"},
+                                                     {"id": 3, "name": "S3", "state": "future"}]},
+            ("POST", "/sprint/3/issue"): {},
+            ("POST", "/backlog/issue"): {},
+        })
+        self.assertIn("APP-5 is now In Progress", self.run_tracker(["start", "5", "--scope", "app-a"], http=http)[1])
+        self.assertEqual(http.sent[-1][2], {"transition": {"id": "11"}})
+        self.assertIn("is now Done", self.run_tracker(["state", "APP-5", "--state", "done", "--scope", "app-a"], http=http)[1])
+        self.run_tracker(["assign", "5", "--to", "me", "--scope", "app-a"], http=http)
+        self.assertEqual(http.sent[-1][2], {"accountId": "acc-1"})
+        self.run_tracker(["note", "5", "--text", "First.\n\nSecond.", "--comment", "--scope", "app-a"], http=http)
+        self.assertEqual(len(http.sent[-1][2]["body"]["content"]), 2)
+        self.assertIn("active\tS2", self.run_tracker(["sprints", "--scope", "app-a"], http=http)[1])
+        self.assertIn("to S3", self.run_tracker(["move", "5", "6", "--sprint", "next", "--scope", "app-a"], http=http)[1])
+        self.assertEqual(http.sent[-1][2], {"issues": ["APP-5", "APP-6"]})
+        self.assertIn("backlog", self.run_tracker(["move", "5", "--backlog", "--scope", "app-a"], http=http)[1])
+        self.assertTrue(all("acme.atlassian.net" in url for _, url, _ in http.sent))
+
+    def test_jira_without_a_token_points_at_the_connector(self):
+        os.environ.pop("KB_JIRA_TOKEN")
+        self.set_tracker("app-a", {"kind": "jira", "site": "acme.atlassian.net", "project": "APP"})
+        with self.assertRaises(SystemExit) as e:
+            self.run_tracker(["item", "5", "--scope", "app-a"], http=FakeHTTP({}))
+        self.assertIn("connector", str(e.exception))
+
+    def test_linear_state_and_cycles(self):
+        self.set_tracker("app-b", {"kind": "linear", "team": "ENG"})
+        issue = {"issue": {"id": "uuid-1", "identifier": "ENG-12", "title": "Fix login", "url": "https://linear.app/x/ENG-12",
+                           "description": "", "state": {"name": "Todo", "type": "unstarted"}, "assignee": None, "cycle": None}}
+        http = FakeHTTP({
+            ("POST", "issue(id"): {"data": issue},
+            ("POST", "teams(filter"): {"data": {"teams": {"nodes": [{"id": "team-1"}]}}},
+            ("POST", "states {"): {"data": {"team": {"states": {"nodes": [
+                {"id": "s1", "name": "Todo", "type": "unstarted"}, {"id": "s2", "name": "In Progress", "type": "started"},
+                {"id": "s3", "name": "Done", "type": "completed"}]}}}},
+            ("POST", "issueUpdate"): {"data": {"issueUpdate": {"success": True}}},
+            ("POST", "cycles(first"): {"data": {"team": {"cycles": {"nodes": [
+                {"id": "c1", "number": 4, "name": None, "startsAt": "2026-12-01", "isActive": True},
+                {"id": "c2", "number": 5, "name": None, "startsAt": "2026-12-15", "isFuture": True}]}}}},
+        })
+        self.assertIn("ENG-12 is now Done", self.run_tracker(["resolve", "12", "--scope", "app-b"], http=http)[1])
+        self.assertEqual(http.sent[-1][2]["variables"], {"id": "uuid-1", "s": "s3"})
+        out = self.run_tracker(["move", "12", "--sprint", "next", "--scope", "app-b"], http=http)[1]
+        self.assertIn("Cycle 5", out)
+        self.assertEqual(http.sent[-1][2]["variables"]["c"], "c2")
+        self.assertEqual(http.sent[0][1], kt.Linear.URL)
+
+    def test_github_through_gh(self):
+        self.set_tracker("app-a", {"kind": "github", "repo": "me/app"})
+        calls = []
+
+        def cli(args, stdin=None):
+            calls.append((args, stdin))
+            if args[1:3] == ["issue", "view"]:
+                return json.dumps({"number": 3, "title": "Crash", "state": "OPEN", "assignees": [], "url": "u", "body": "Old"})
+            return ""
+        self.assertIn("closed", self.run_tracker(["resolve", "3", "--scope", "app-a"], cli=cli)[1])
+        self.assertEqual(calls[-1][0], ["gh", "issue", "close", "3", "--repo", "me/app", "--reason", "completed"])
+        self.run_tracker(["note", "3", "--text", "New", "--scope", "app-a"], cli=cli)
+        self.assertEqual(calls[-1][1], "Old\n\nNew")
+        self.run_tracker(["assign", "3", "--to", "me", "--scope", "app-a"], cli=cli)
+        self.assertIn("@me", calls[-1][0])
+        with self.assertRaises(SystemExit) as e:
+            self.run_tracker(["sprints", "--scope", "app-a"], cli=cli)
+        self.assertIn("tracker.project", str(e.exception))
+
+    def test_other_kinds_are_left_alone(self):
+        self.set_tracker("app-a", {"kind": "azure-devops", "organization": "o", "project": "p"})
+        self.assertIsNone(self.run_tracker(["item", "5", "--scope", "app-a"], http=FakeHTTP({}))[0])
+
+
+class TrackerSecretsTest(unittest.TestCase):
+    def test_reads_the_apps_secrets_file_after_the_environment(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        (tmp / "secrets").mkdir()
+        (tmp / "secrets" / "secrets.json").write_text(json.dumps({"secrets": {"tracker/linear-key": "from-file"}, "settled": []}))
+        saved = os.environ.pop("KB_LINEAR_KEY", None)
+        self.addCleanup(lambda: saved and os.environ.__setitem__("KB_LINEAR_KEY", saved))
+        self.assertEqual(kt.secret("linear-key", tmp), "from-file")
+        os.environ["KB_LINEAR_KEY"] = "from-env"
+        self.assertEqual(kt.secret("linear-key", tmp), "from-env")
+        os.environ.pop("KB_LINEAR_KEY")
+        self.assertEqual(kt.secret("jira-token", tmp), "")

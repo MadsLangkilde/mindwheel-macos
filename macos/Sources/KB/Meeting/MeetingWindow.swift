@@ -611,6 +611,17 @@ struct LiveStage: View {
         } message: {
             Text("MindWheel turns the meeting's audio into text on this Mac, and reads the text of a window you pick to read along with. The audio is never stored or sent anywhere; the text is saved in the meeting file and read by \(Brain.name). Let the attendees know before you start.")
         }
+        .alert("Tell everyone their screen is read", isPresented: Binding(get: { c.pendingScreen != nil }, set: { if !$0 { c.pendingScreen = nil } }),
+               presenting: c.pendingScreen) { window in
+            Button("Start Reading") { c.beginWatchingScreen(window) }
+            Button("Start, and Don't Remind Me Again") {
+                UserDefaults.standard.set(true, forKey: AppSettingsKeys.screenConsentAcknowledged)
+                c.beginWatchingScreen(window)
+            }
+            Button("Cancel", role: .cancel) { c.pendingScreen = nil }
+        } message: { window in
+            Text("MindWheel reads the text in “\(window.name)” on this Mac while you follow it, and \(Brain.name) gets that text and, now and then, a picture of it, which is deleted once read. Let the attendees know before you start.")
+        }
     }
 
     private var liveSplit: some View {

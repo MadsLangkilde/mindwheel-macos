@@ -39,6 +39,10 @@ public struct ClaudeLaunch: Equatable, Sendable {
     public var name: String?
     /// `--permission-mode`: nil leaves it to the user's Claude Code settings.
     public var permissionMode: String?
+    /// What the installed `claude` offers; options it lacks are left out. nil passes everything.
+    public var capabilities: ClaudeCapabilities?
+    /// The instance's and the repository's `mindwheel-policy.json`: its tools are added to the allowed and refused ones.
+    public var policy = MindWheelPolicy()
 
     public init(executable: URL, pluginRoot: String, systemPrompt: String, sessionID: String, resume: Bool = false,
                 model: String = "", workingDirectory: URL, allowedTools: [String] = ClaudeLaunch.bridgeTools,
@@ -55,21 +59,23 @@ public struct ClaudeLaunch: Equatable, Sendable {
     }
 
     public var arguments: [String] {
+        let has = { (option: String) in capabilities?.offers(option) ?? true }
         var args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
         args += resume ? ["--resume", sessionID] : ["--session-id", sessionID]
-        if resume && fork { args.append("--fork-session") }
-        if !persist { args.append("--no-session-persistence") }
-        args += ["--plugin-dir", KBConfig.expandTilde(pluginRoot)]
+        if resume && fork && has("--fork-session") { args.append("--fork-session") }
+        if !persist && has("--no-session-persistence") { args.append("--no-session-persistence") }
+        if has("--plugin-dir") { args += ["--plugin-dir", KBConfig.expandTilde(pluginRoot)] }
         let m = model.trimmingCharacters(in: .whitespaces)
         if !m.isEmpty { args += ["--model", m] }
         args += ["--append-system-prompt", systemPrompt]
-        args += ["--allowedTools", allowedTools.joined(separator: " ")]
-        if !disallowedTools.isEmpty { args += ["--disallowedTools", disallowedTools.joined(separator: " ")] }
-        if !additionalDirectories.isEmpty { args += ["--add-dir"] + additionalDirectories.map(\.path) }
-        if let mcpConfig { args += ["--mcp-config", mcpConfig] }
-        if partialMessages { args.append("--include-partial-messages") }
-        if let permissionMode { args += ["--permission-mode", permissionMode] }
-        if let name, !name.isEmpty { args += ["-n", name] }
+        args += ["--allowedTools", (allowedTools + policy.allowTools.filter { !allowedTools.contains($0) }).joined(separator: " ")]
+        let denied = disallowedTools + policy.denyTools.filter { !disallowedTools.contains($0) }
+        if !denied.isEmpty && has("--disallowedTools") { args += ["--disallowedTools", denied.joined(separator: " ")] }
+        if !additionalDirectories.isEmpty && has("--add-dir") { args += ["--add-dir"] + additionalDirectories.map(\.path) }
+        if let mcpConfig, has("--mcp-config") { args += ["--mcp-config", mcpConfig] }
+        if partialMessages && has("--include-partial-messages") { args.append("--include-partial-messages") }
+        if let permissionMode, has("--permission-mode") { args += ["--permission-mode", permissionMode] }
+        if let name, !name.isEmpty, has("--name") { args += ["-n", name] }
         return args
     }
 

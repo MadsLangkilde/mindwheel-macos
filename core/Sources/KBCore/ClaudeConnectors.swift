@@ -28,8 +28,23 @@ public enum ClaudeConnectors {
         }
     }
 
-    /// `name: target [(HTTP)] - ✔ Connected` lines; anything else is skipped.
-    public static func parse(_ output: String) -> [Server] {
+    /// `name: target [(HTTP)] - ✔ Connected` lines; anything else is skipped. Output with lines but none of those
+    /// means `claude mcp list` changed its format: `bridge` is told.
+    public static func parse(_ output: String, bridge: ClaudeBridge? = .shared) -> [Server] {
+        let servers = parseLines(output)
+        if servers.isEmpty, let bridge, listsSomething(output) {
+            bridge.reportDrift(kind: "mcp.list", what: "its tools in a form MindWheel reads (claude mcp list), so Connections can't tell which are connected")
+        }
+        return servers
+    }
+
+    static func listsSomething(_ output: String) -> Bool {
+        output.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.contains { line in
+            !line.isEmpty && !line.lowercased().hasPrefix("checking mcp server") && !line.lowercased().hasPrefix("no mcp servers")
+        }
+    }
+
+    static func parseLines(_ output: String) -> [Server] {
         output.split(separator: "\n").compactMap { raw in
             let line = String(raw).trimmingCharacters(in: .whitespaces)
             guard let colon = line.range(of: ": "), let dash = line.range(of: " - ", options: .backwards),

@@ -171,6 +171,14 @@ struct GeneralSettingsView: View {
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Section("In the Background") { BackgroundSettings() }
+            Section {
+                MirrorSettings()
+            } header: {
+                Text("Your other Macs")
+            } footer: {
+                Text("Keeps this knowledge base the same on each of your Macs through a git repository you own; nothing else is involved. When both Macs changed the same file, the Mac that syncs keeps its own version and saves the other one beside it.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Finding things") {
                 Text("⌘F searches where you are: Plan's search field (type words, or describe what you remember and press Ask \(Brain.name) to find it), the conversation of the session in front in Build, or the session list.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -198,6 +206,7 @@ struct MeetingSettingsView: View {
     @AppStorage(AppSettingsKeys.transcriptMicrophone) private var microphone = true
     @AppStorage(AppSettingsKeys.transcriptComputerAudio) private var computerAudio = true
     @AppStorage(AppSettingsKeys.transcriptConsentAcknowledged) private var consentAcknowledged = false
+    @AppStorage(AppSettingsKeys.screenConsentAcknowledged) private var screenConsentAcknowledged = false
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -209,6 +218,7 @@ struct MeetingSettingsView: View {
                 Toggle("Your microphone", isOn: $microphone)
                 Toggle("The call (computer audio)", isOn: $computerAudio)
                 Toggle("Don't remind me to tell the attendees", isOn: $consentAcknowledged)
+                Toggle("Don't remind me before reading the screen", isOn: $screenConsentAcknowledged)
                 Text("Audio is turned into text on this Mac and never stored or sent anywhere.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -314,6 +324,21 @@ enum KBShortcuts {
     ])
 }
 
+/// Where Check for Updates… looks: MindWheel's own feed, or a team's own static `releases.json`.
+private struct UpdateFeedSetting: View {
+    @AppStorage(UpdateCheck.customFeedKey) private var custom = ""
+
+    var body: some View {
+        TextField("Update information", text: $custom, prompt: Text(UpdateCheck.feedURL.absoluteString))
+            .textFieldStyle(.roundedBorder)
+        Text(custom.isEmpty ? "MindWheel looks for new versions here. A team that builds MindWheel itself can put the address of its own releases.json here."
+             : UpdateCheck.feed(custom: custom) == UpdateCheck.feedURL ? "That isn't a web address, so MindWheel uses its own."
+             : "MindWheel looks for new versions here instead of its own.")
+            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        if !custom.isEmpty { Button("Use MindWheel's Own") { custom = "" } }
+    }
+}
+
 struct AboutSettingsView: View {
     @Environment(AppModel.self) private var model
 
@@ -335,6 +360,12 @@ struct AboutSettingsView: View {
                 }
                 Text("Your knowledge base, meetings, work items and \(Brain.name) sessions in one place. Plan is for knowing and deciding; Build is for getting it done.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Section("Setup check") {
+                SetupCheckSection()
+            }
+            Section("Updates") {
+                UpdateFeedSetting()
             }
             Section("Where things are") {
                 pathRow("Knowledge base", model.rootURL.path)

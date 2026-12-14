@@ -1,0 +1,20 @@
+{
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "cwd": "/tmp/contract-probe/work",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PreToolUse",
+  "model": "claude-haiku-5-5",
+  "permission_mode": "default",
+  "prompt_id": "39042e02-5f0b-4426-9b42-766a7069d609",
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "tool_input": {
+    "content": "x",
+    "file_path": "/tmp/contract-probe/work/denied.txt"
+  },
+  "tool_name": "Write",
+  "tool_use_id": "toolu_016p9Pg7fek4g7dWUpuQjxhm"
+}

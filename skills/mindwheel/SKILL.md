@@ -39,6 +39,11 @@ The CLI is `kb` (or `"${CLAUDE_PLUGIN_ROOT}/bin/kb"`). Format: `${CLAUDE_PLUGIN_
 | an entry's scopes (the parts of a project it belongs to) | `kb scopes <id>`; `kb scopes <id> --add <scope>` when it holds details for another scope; `kb new … --scopes a,b` when writing it |
 | projects and scopes | `kb project list\|add`, `kb scope list\|add\|move` |
 | to check consistency | `kb lint` |
+| when MindWheel, Claude Code, a tool or a repo isn't working | `kb doctor` (each problem with its fix; `--offline` skips git remotes) |
+| the user wants the KB the same on their other Macs | `kb mirror status`; set up with `kb mirror setup --remote <their repo>` (`--join` on the others), then `kb mirror sync` |
+| what did Claude or a factory push, merge, vote or change in the tracker | `kb audit list [--session <id>] [--action git.push]`; `kb audit verify` |
+| a command was refused because the policy asks for confirmation | tell the user what and why, and wait for them to allow it; `kb policy show` |
+| the user wants the KB in Claude desktop or another MCP app | Settings → AI → Claude desktop in MindWheel, or `kb mcp config` for the entry |
 | to commit | only when asked: `kb commit -m "<message>"` |
 
 Projects stay separate: write into the session's project unless the user says otherwise, and then pass

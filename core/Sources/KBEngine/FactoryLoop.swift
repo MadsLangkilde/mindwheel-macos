@@ -355,9 +355,23 @@ public final class FactoryLoop {
         return working.count
     }
 
+    /// The policy's budget for a factory: the instance's file and its scopes' repositories'.
+    func budget(for f: Factory) -> Double? {
+        let folders = f.rules.scopes.flatMap { ScopeRepositories.of($0, in: engine.index).all.compactMap(\.checkout) }
+        return MindWheelPolicy.load(root: engine.rootURL, folders: folders).factoryBudgetUSD
+    }
+
+    static func dollars(_ v: Double) -> String { String(format: "$%.2f", v) }
+
     /// Takes new work again; sessions the pause stopped mid-step carry on, and the rest get what waited for them.
     public func resume(_ id: String) {
         guard let run = factory(id)?.run, run.isPaused else { return }
+        if run.budgetPaused == true {
+            change(id) { f in
+                f.run?.budgetPaused = nil
+                f.run?.pastBudget = true
+            }
+        }
         let working = Set(run.pausedSessions ?? [])
         let idle = Set(run.heldSessions ?? [])
         for s in taskSessions(run) {
@@ -482,7 +496,16 @@ public final class FactoryLoop {
             run.log("Stopped.", kind: .run)
         }
         noticeFactChanges(f, &run)
+        run.account(Dictionary(taskSessions(run).map { ($0.id, $0.chat.spentUSD) }, uniquingKeysWith: max))
         if run != before { change(id) { $0.run = run } }
+        if run.status == .running, !run.isPaused, let budget = budget(for: f), run.overBudget(budget) {
+            pause(id)
+            change(id) { f in
+                f.run?.budgetPaused = true
+                f.run?.log("Paused at its budget: its sessions used about \(FactoryLoop.dollars(run.spentUSD ?? 0)) of the \(FactoryLoop.dollars(budget)) the policy (mindwheel-policy.json) allows. Resume it to carry on past the budget for this run.", kind: .run)
+            }
+            return
+        }
         // At a usage limit a new session would stop at once; the work waits for the reset.
         if run.takesNewWork, !engine.usage.isLimited { pickNext(id) }
     }

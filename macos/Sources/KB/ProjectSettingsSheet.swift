@@ -577,6 +577,65 @@ private func pluginStatus(_ l: (path: String, source: PluginLocation.Source)) ->
     }
 }
 
+/// Adds `kb mcp` to Claude desktop's config, so it sees the same knowledge base.
+private struct ClaudeDesktopLinkSettings: View {
+    @Environment(AppModel.self) private var model
+    @State private var linked = ClaudeDesktopLink.isLinked(try? Data(contentsOf: ClaudeDesktopLink.configURL()))
+    @State private var message: String?
+    @State private var failed = false
+
+    var body: some View {
+        if linked {
+            Label("Claude desktop can use this knowledge base.", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.green).font(.callout).fixedSize(horizontal: false, vertical: true)
+        }
+        ChipRow {
+            Button(linked ? "Update in Claude Desktop" : "Add to Claude Desktop") { add() }
+                .help("Adds MindWheel's knowledge base server to Claude desktop's settings file, keeping everything else in it")
+            Button("Copy Setup for Other Apps") { copy() }
+                .help("Copies the mcpServers entry, for any app that takes MCP servers")
+        }
+        if let message {
+            Text(message).font(.caption).foregroundStyle(failed ? .red : .secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var entry: [String: Any]? {
+        guard let python = model.shell?.python3?.path else { return nil }
+        return ClaudeDesktopLink.entry(python: python, pluginRoot: KBConfig.expandTilde(model.pluginRootPath), kbRoot: model.rootURL.path)
+    }
+
+    private func add() {
+        guard let entry else { failed = true; message = "MindWheel hasn't found Python yet. Settings → About → Check Setup says why."; return }
+        let url = ClaudeDesktopLink.configURL()
+        do {
+            let data = try ClaudeDesktopLink.merged(try? Data(contentsOf: url), entry: entry)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+            linked = true
+            failed = false
+            message = "Added. Quit and reopen Claude desktop to load it; its tools start with kb_."
+        } catch ClaudeDesktopLink.MergeError.unreadable {
+            failed = true
+            message = "Claude desktop's settings file isn't valid JSON, so MindWheel left it alone. Fix it or use Copy Setup."
+        } catch {
+            failed = true
+            message = "Couldn't write Claude desktop's settings: \(error.localizedDescription)"
+        }
+    }
+
+    private func copy() {
+        guard let entry, let data = try? JSONSerialization.data(withJSONObject: ["mcpServers": [ClaudeDesktopLink.serverName: entry]],
+                                                                options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) else {
+            failed = true; message = "MindWheel hasn't found Python yet."; return
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(String(decoding: data, as: UTF8.self), forType: .string)
+        failed = false
+        message = "Copied. Paste it into the app's MCP settings."
+    }
+}
+
 struct ClaudeSettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage(AppSettingsKeys.pluginRoot) private var pluginRoot = ""
@@ -594,6 +653,14 @@ struct ClaudeSettingsView: View {
                 Text("Plugin")
             } footer: {
                 Text("MindWheel comes with its plugin. Choose a folder only to run your own copy, such as a checkout you edit.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
+                ClaudeDesktopLinkSettings()
+            } header: {
+                Text("Claude desktop")
+            } footer: {
+                Text("Claude desktop, Cowork and other MCP apps can then search this knowledge base, read briefs and follow-ups, and propose decisions. Everything they propose waits in the inbox for you; nothing goes in unapproved. It runs on this Mac only.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {

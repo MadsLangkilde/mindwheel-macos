@@ -113,3 +113,28 @@ with the tool added to `--allowedTools`).
 
 The app runs the CLI as `python3 <plugin root>/scripts/kb.py <args>`. Its exit code and stderr are what to
 show on failure.
+
+## When Claude Code changes
+
+Everything MindWheel relies on from the CLI is checked in one place, `ClaudeBridge.swift` in KBCore:
+
+- **Capabilities.** When the engine finds `claude`, it reads `claude --version` and `claude --help` (`ClaudeCapabilities`).
+  `ClaudeLaunch` and `ClaudeOneShot` pass only the options that version lists. Required ones (`--print`, `--input-format`,
+  `--output-format`, `--verbose`, `--session-id`, `--resume`, `--append-system-prompt`, `--allowedTools`) are always
+  passed; when one is missing, the notice bar says MindWheel can't run sessions with that version. Optional ones
+  (`--plugin-dir`, `--include-partial-messages`, `--no-session-persistence`, `--fork-session`, `--add-dir`, `--mcp-config`,
+  `--permission-mode`, `--disallowedTools`, `--name`) are left out, and the notice says which feature is off. A help
+  MindWheel can't read (fewer than 15 options in it) counts as offering everything.
+- **Drift.** Each session checks its output (`ClaudeStreamCheck`): an `init` without `session_id`, `mcp_servers` or
+  `slash_commands`, an assistant message without `content`, a result without `subtype` or reply text, a
+  `rate_limit_event` MindWheel can't read. `claude mcp list` output with lines but no servers MindWheel can read counts
+  too. Each is said once per version in the notice bar. Unknown event types are only counted.
+- **State.** `ClaudeBridge` keeps the capabilities and problems in `claude-bridge.json` in the data folder; `kb doctor`
+  shows them and `kb doctor --bundle` puts them in the diagnostics file.
+- **Contract tests.** `scripts/claude_contract.py record` runs a probe session (haiku, four turns, nothing kept by
+  Claude Code, an empty `KB_ROOT`) with a test plugin whose hooks record their input and whose SessionStart hook adds a
+  code word. It writes the redacted output as fixtures. `ClaudeContractTests` (Swift) and `ClaudeHookContractTest`
+  (Python) check every recorded version: the options, the init line, `--plugin-dir`'s skill in `slash_commands`, a
+  Read tool step, a refused Write in `permission_denials`, usage, the warm-up's `OK`, the hook's context reaching the
+  session, and the hook payloads `kb hook` reads. `ClaudeCapabilities.tested` (and `TESTED_CLAUDE` in
+  `scripts/kb_doctor.py`) name the newest recorded version.

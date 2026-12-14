@@ -666,6 +666,7 @@ struct CrewContextMenu: ViewModifier {
                 }
             }
             Button("Continue in Terminal") { model.openSessionInTerminal(session) }
+            if model.canOpenInClaudeDesktop { Button("Open in Claude Desktop") { model.openSessionInClaudeDesktop(session) } }
             if session.role != .overseer, let pr = model.linkedPR(session) {
                 Divider()
                 PRActionItems(pr: pr, session: session)

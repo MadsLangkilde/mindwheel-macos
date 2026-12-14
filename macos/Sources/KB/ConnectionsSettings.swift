@@ -57,8 +57,11 @@ struct ConnectionsSettingsView: View {
                         }
                     }
                 }
-                Text("Azure DevOps works directly. Jira goes through Claude's Atlassian connector. MindWheel's own tracker needs nothing: features, PBIs, bugs and tasks with a board and optional sprints, kept in the knowledge base.")
+                Text("Azure DevOps works directly. Jira, GitHub and Linear work directly with your access below, else through Claude's connector. MindWheel's own tracker needs nothing: features, PBIs, bugs and tasks with a board and optional sprints, kept in the knowledge base.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Section("Tracker access on this Mac") {
+                TrackerKeysSettings()
             }
             Section("Calendar") {
                 calendarPicker
