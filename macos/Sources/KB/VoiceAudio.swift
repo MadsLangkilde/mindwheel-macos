@@ -33,9 +33,9 @@ final class SpeechListener {
 
     static func authorize() async -> String? {
         let speech = await withCheckedContinuation { c in SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) } }
-        guard speech == .authorized else { return "Mindmill isn't allowed to recognise speech. Allow it in System Settings → Privacy & Security → Speech Recognition." }
+        guard speech == .authorized else { return "MindWheel isn't allowed to recognise speech. Allow it in System Settings → Privacy & Security → Speech Recognition." }
         let mic = await AVCaptureDevice.requestAccess(for: .audio)
-        guard mic else { return "Mindmill isn't allowed to use the microphone. Allow it in System Settings → Privacy & Security → Microphone." }
+        guard mic else { return "MindWheel isn't allowed to use the microphone. Allow it in System Settings → Privacy & Security → Microphone." }
         return nil
     }
 

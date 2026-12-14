@@ -5,7 +5,7 @@ import Observation
 import SwiftUI
 
 /// One Ask conversation for one project, kept alive for follow-ups until "New Conversation". It is saved as it goes
-/// (`AskRecord`), so it can be read and continued after Mindmill restarts, unless it is incognito.
+/// (`AskRecord`), so it can be read and continued after MindWheel restarts, unless it is incognito.
 @MainActor
 @Observable
 final class AskConversation {
@@ -320,7 +320,7 @@ struct SourceChips: View {
                 }
                 Button {
                     model.projectSettingsRequest = ProjectSettingsRequest(project: project.id, tab: .sources)
-                    NSApp.windows.first { $0.title.hasPrefix("Mindmill") }?.makeKeyAndOrderFront(nil)
+                    NSApp.windows.first { $0.title.hasPrefix("MindWheel") }?.makeKeyAndOrderFront(nil)
                 } label: {
                     Image(systemName: "plus.circle")
                 }
@@ -494,7 +494,7 @@ enum CitationOpener {
         case .entry(let id):
             if id.project != model.projectID { model.notice = "Switched to \(model.index.project(id.project)?.title ?? id.project)." }
             model.openLink(id.rawValue)
-            NSApp.windows.first { $0.title.hasPrefix("Mindmill") }?.makeKeyAndOrderFront(nil)
+            NSApp.windows.first { $0.title.hasPrefix("MindWheel") }?.makeKeyAndOrderFront(nil)
         case .url(let u):
             NSWorkspace.shared.open(u)
         case .file(let path):

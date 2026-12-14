@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import KBCore
 
-/// Runs the launcher script for real, with stand-in commands for starting, stopping and finding Mindmill.
+/// Runs the launcher script for real, with stand-in commands for starting, stopping and finding MindWheel.
 @Suite(.serialized) struct LauncherScriptTests {
     let dir: URL
     let keys: URL
@@ -63,13 +63,13 @@ import Testing
         #expect(try ask("START").greeting.hasPrefix("MINDMILL 2 "))
     }
 
-    @Test func startOpensMindmillOnlyWhenItIsntRunning() throws {
+    @Test func startOpensMindWheelOnlyWhenItIsntRunning() throws {
         #expect(try ask("START").answer == "OK started")
         #expect(try ask("START").answer == "OK running")
         #expect(log == ["start"])
     }
 
-    @Test func restartStopsARunningMindmillAndOpensItAgain() throws {
+    @Test func restartStopsARunningMindWheelAndOpensItAgain() throws {
         try setRunning()
         #expect(try ask("RESTART").answer == "OK restarted")
         #expect(log == ["stop", "start"])

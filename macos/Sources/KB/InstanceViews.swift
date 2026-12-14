@@ -3,14 +3,14 @@ import KBCore
 import KBEngine
 import SwiftUI
 
-/// Instances on the Mac: the list in kb's config, a new one, and switching, which restarts Mindmill on the other one
+/// Instances on the Mac: the list in kb's config, a new one, and switching, which restarts MindWheel on the other one
 /// so every part of the app (sessions, factories, tests, scans) reads that instance's own data from the start.
 extension AppModel {
-    var instance: MindmillInstance { engine.instance ?? instances.open }
+    var instance: MindWheelInstance { engine.instance ?? instances.open }
 
     func reloadInstances() { instances = engine.instanceList() }
 
-    func createInstance(name: String, folder: URL) throws -> MindmillInstance {
+    func createInstance(name: String, folder: URL) throws -> MindWheelInstance {
         let made = try engine.createInstance(name: name, folder: folder)
         reloadInstances()
         return made
@@ -31,14 +31,14 @@ extension AppModel {
         reloadInstances()
     }
 
-    /// Restarts Mindmill on `target`. Asks first, saying which sessions stop, unless the phone asked (it asks there).
-    func switchInstance(to target: MindmillInstance, askFirst: Bool = true) {
+    /// Restarts MindWheel on `target`. Asks first, saying which sessions stop, unless the phone asked (it asks there).
+    func switchInstance(to target: MindWheelInstance, askFirst: Bool = true) {
         guard target.id != instance.id else { return }
         if askFirst {
             let busy = engine.sessions.list.filter { $0.chat.isBusy }.count
             let alert = NSAlert()
             alert.messageText = "Switch to \(target.name)?"
-            alert.informativeText = "Mindmill restarts on \(target.name): its knowledge base, sessions and factories."
+            alert.informativeText = "MindWheel restarts on \(target.name): its knowledge base, sessions and factories."
                 + (busy > 0 ? " \(busy == 1 ? "A session is" : "\(busy) sessions are") working now and will stop; continue \(busy == 1 ? "it" : "them") when you switch back." : "")
             alert.addButton(withTitle: "Switch")
             alert.addButton(withTitle: "Cancel")
@@ -49,14 +49,14 @@ extension AppModel {
         NSApp.terminate(nil)
     }
 
-    /// Quits Mindmill and opens it again as it was: with its window, or in the background when none was open. Asks
+    /// Quits MindWheel and opens it again as it was: with its window, or in the background when none was open. Asks
     /// first when sessions are working, since they stop.
     func restartApp(askFirst: Bool = true) {
         if askFirst {
             let busy = engine.sessions.list.filter { $0.chat.isBusy }.count
             if busy > 0 {
                 let alert = NSAlert()
-                alert.messageText = "Restart Mindmill?"
+                alert.messageText = "Restart MindWheel?"
                 alert.informativeText = "\(busy == 1 ? "A session is" : "\(busy) sessions are") working now and will stop; send \(busy == 1 ? "it" : "them") a message to carry on."
                 alert.addButton(withTitle: "Restart")
                 alert.addButton(withTitle: "Cancel")
@@ -79,7 +79,7 @@ extension AppModel {
         return nil
     }
 
-    /// At quit after a switch or a restart: records the other instance as open and opens Mindmill again once this
+    /// At quit after a switch or a restart: records the other instance as open and opens MindWheel again once this
     /// one has gone.
     func relaunchIfAsked() {
         if let target = pendingInstance {
@@ -106,9 +106,9 @@ extension AppModel {
 struct InstancesSection: View {
     @Environment(AppModel.self) private var model
     @State private var creating = false
-    @State private var renaming: MindmillInstance?
+    @State private var renaming: MindWheelInstance?
     @State private var newName = ""
-    @State private var forgetting: MindmillInstance?
+    @State private var forgetting: MindWheelInstance?
     @State private var problem: String?
 
     var body: some View {
@@ -138,7 +138,7 @@ struct InstancesSection: View {
                             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([i.rootURL]) }
                             if i.id != model.instance.id {
                                 Divider()
-                                Button("Remove from Mindmill…") { forgetting = i }
+                                Button("Remove from MindWheel…") { forgetting = i }
                             }
                         }
                         .menuStyle(.borderlessButton)
@@ -158,7 +158,7 @@ struct InstancesSection: View {
         } header: {
             Text("Instances")
         } footer: {
-            Text("Each instance is a knowledge base of its own, with its own projects, scopes, sessions and factories. One is open at a time; switching restarts Mindmill on the other one. Your phone pairing and settings are shared.")
+            Text("Each instance is a knowledge base of its own, with its own projects, scopes, sessions and factories. One is open at a time; switching restarts MindWheel on the other one. Your phone pairing and settings are shared.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .sheet(isPresented: $creating) { NewInstanceSheet() }
@@ -170,7 +170,7 @@ struct InstancesSection: View {
             }
             Button("Cancel", role: .cancel) {}
         }
-        .confirmationDialog("Remove \(forgetting?.name ?? "") from Mindmill?", isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } })) {
+        .confirmationDialog("Remove \(forgetting?.name ?? "") from MindWheel?", isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } })) {
             Button("Remove", role: .destructive) {
                 guard let i = forgetting else { return }
                 do { try model.forgetInstance(i.id); problem = nil } catch { problem = error.localizedDescription }
@@ -182,7 +182,7 @@ struct InstancesSection: View {
     }
 }
 
-/// A new instance: a name and a folder, new or empty (Mindmill starts a knowledge base there) or one already.
+/// A new instance: a name and a folder, new or empty (MindWheel starts a knowledge base there) or one already.
 struct NewInstanceSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -190,7 +190,7 @@ struct NewInstanceSheet: View {
     @State private var path = ""
     @State private var problem: String?
 
-    private var suggested: String { "~/Mindmill/" + Slug.make(name.isEmpty ? "instance" : name, maxLength: 40) }
+    private var suggested: String { "~/MindWheel/" + Slug.make(name.isEmpty ? "instance" : name, maxLength: 40) }
     private var folder: URL { KBConfig.rootURL(for: path.trimmingCharacters(in: .whitespaces).isEmpty ? suggested : path) }
     private var state: KnowledgeBaseFolder { KnowledgeBaseFolder.check(folder) }
 

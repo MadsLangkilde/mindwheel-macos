@@ -1,12 +1,12 @@
 import Foundation
 
-/// Another person's Mindmill this one connects to: found nearby (Bonjour) or from an invite link, and kept so it
+/// Another person's MindWheel this one connects to: found nearby (Bonjour) or from an invite link, and kept so it
 /// reconnects. `fingerprint` is the certificate to pin.
-public struct MindmillLink: Codable, Equatable, Hashable, Sendable, Identifiable {
+public struct MindWheelLink: Codable, Equatable, Hashable, Sendable, Identifiable {
     public var id: String
     /// The machine's name ("Anna's MacBook").
     public var name: String
-    /// The owner's name, as their Mindmill says it.
+    /// The owner's name, as their MindWheel says it.
     public var owner: String
     /// The Bonjour service name, when found nearby.
     public var service: String?
@@ -28,29 +28,29 @@ public struct MindmillLink: Codable, Equatable, Hashable, Sendable, Identifiable
         self.invite = invite
     }
 
-    /// The id of a link to the Mindmill with this certificate: the same Mindmill keeps its id however it was found.
+    /// The id of a link to the MindWheel with this certificate: the same MindWheel keeps its id however it was found.
     public static func id(fingerprint: String) -> String { String(fingerprint.lowercased().prefix(16)) }
 
     /// `mindmill://join?v=1&hosts=…&port=…&fp=…&invite=…&name=…&owner=…`; nil when it isn't one.
-    public static func parse(invite url: String) -> MindmillLink? {
+    public static func parse(invite url: String) -> MindWheelLink? {
         guard let c = URLComponents(string: url.trimmingCharacters(in: .whitespacesAndNewlines)), c.scheme == "mindmill",
               c.host == "join" else { return nil }
         func q(_ n: String) -> String? { c.queryItems?.first { $0.name == n }?.value.flatMap { $0.isEmpty ? nil : $0 } }
         guard let fp = q("fp"), fp.count >= 16 else { return nil }
         let hosts = (q("hosts") ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         guard !hosts.isEmpty else { return nil }
-        return MindmillLink(id: id(fingerprint: fp), name: q("name") ?? "Mindmill", owner: q("owner") ?? "", hosts: hosts,
+        return MindWheelLink(id: id(fingerprint: fp), name: q("name") ?? "MindWheel", owner: q("owner") ?? "", hosts: hosts,
                             port: q("port").flatMap(Int.init) ?? 7878, fingerprint: fp, invite: q("invite"))
     }
 
-    /// A Mindmill found nearby, from its Bonjour name and TXT record; nil without a fingerprint.
-    public static func nearby(service: String, txt: [String: String]) -> MindmillLink? {
+    /// A MindWheel found nearby, from its Bonjour name and TXT record; nil without a fingerprint.
+    public static func nearby(service: String, txt: [String: String]) -> MindWheelLink? {
         guard let fp = txt["fp"], fp.count >= 16 else { return nil }
-        return MindmillLink(id: id(fingerprint: fp), name: service, owner: txt["owner"] ?? "", service: service, fingerprint: fp)
+        return MindWheelLink(id: id(fingerprint: fp), name: service, owner: txt["owner"] ?? "", service: service, fingerprint: fp)
     }
 
     /// What was saved, updated with how it was just found (a new address, a new name).
-    public func merged(with found: MindmillLink) -> MindmillLink {
+    public func merged(with found: MindWheelLink) -> MindWheelLink {
         var m = self
         m.name = found.name
         if !found.owner.isEmpty { m.owner = found.owner }
@@ -61,7 +61,7 @@ public struct MindmillLink: Codable, Equatable, Hashable, Sendable, Identifiable
     }
 }
 
-/// What a guest's Mindmill knows of a factory shared with it (`factories.shared`).
+/// What a guest's MindWheel knows of a factory shared with it (`factories.shared`).
 public struct SharedFactory: Equatable, Sendable, Identifiable {
     public struct Question: Equatable, Sendable, Identifiable {
         public var id: String
@@ -92,7 +92,7 @@ public struct SharedFactory: Equatable, Sendable, Identifiable {
     public var maxParallel: Int?
     public var tasks: [Task]
     public var questions: [Question]
-    /// Empty from a Mindmill too old to say.
+    /// Empty from a MindWheel too old to say.
     public var scopes: [Scope] = []
 
     public var isPaused: Bool { status == "paused" }
@@ -138,7 +138,7 @@ public struct FactoryCoupling: Codable, Equatable, Sendable, Identifiable {
     }
 
     public var id: String
-    /// The partner's Mindmill (`MindmillLink.id`) and its name, and the partner factory.
+    /// The partner's MindWheel (`MindWheelLink.id`) and its name, and the partner factory.
     public var mindmill: String
     public var mindmillName: String
     public var owner: String
@@ -236,7 +236,7 @@ public enum CouplingDecisions {
     }
 }
 
-/// A computer on the user's tailnet (`tailscale status --json`) where another Mindmill may run. Bonjour doesn't cross
+/// A computer on the user's tailnet (`tailscale status --json`) where another MindWheel may run. Bonjour doesn't cross
 /// Tailscale, so these are asked one by one instead.
 public struct TailnetPeer: Equatable, Sendable {
     public var name: String
@@ -276,10 +276,10 @@ public struct TailnetPeer: Equatable, Sendable {
     }
 }
 
-extension MindmillLink {
-    /// A Mindmill asked directly at `hosts` (not announced): its certificate and what its `join.challenge` said.
-    public static func asked(fingerprint: String, challenge: JSONValue?, hosts: [String], port: Int, fallbackName: String) -> MindmillLink {
-        MindmillLink(id: id(fingerprint: fingerprint), name: challenge?["name"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? fallbackName,
+extension MindWheelLink {
+    /// A MindWheel asked directly at `hosts` (not announced): its certificate and what its `join.challenge` said.
+    public static func asked(fingerprint: String, challenge: JSONValue?, hosts: [String], port: Int, fallbackName: String) -> MindWheelLink {
+        MindWheelLink(id: id(fingerprint: fingerprint), name: challenge?["name"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? fallbackName,
                      owner: challenge?["owner"]?["name"]?.string ?? "", hosts: hosts, port: port, fingerprint: fingerprint)
     }
 }

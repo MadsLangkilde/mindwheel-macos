@@ -2,11 +2,11 @@ import Foundation
 import KBCore
 import Observation
 
-/// One connection to someone else's Mindmill, as a guest (docs/remote-api.md, "Other people's Mindmills"): it joins
-/// with this Mindmill's key, keeps the factories shared with it, and reconnects while it is wanted.
+/// One connection to someone else's MindWheel, as a guest (docs/remote-api.md, "Other people's MindWheels"): it joins
+/// with this MindWheel's key, keeps the factories shared with it, and reconnects while it is wanted.
 @MainActor
 @Observable
-public final class RemoteMindmill {
+public final class RemoteMindWheel {
     public enum State: Equatable, Sendable {
         case idle, connecting
         /// Waiting for the owner to let us in; the words to compare.
@@ -28,7 +28,7 @@ public final class RemoteMindmill {
     }
 
     public var id: String { link.id }
-    public private(set) var link: MindmillLink
+    public private(set) var link: MindWheelLink
     public private(set) var state: State = .idle
     public private(set) var ownerName = ""
     public private(set) var ownerEmail = ""
@@ -38,9 +38,9 @@ public final class RemoteMindmill {
     public private(set) var factories: [SharedFactory] = []
     /// `factory.board` data by factory id.
     public private(set) var boards: [String: JSONValue] = [:]
-    /// The owner's own Mindmill only: its projects and scopes, without entries.
+    /// The owner's own MindWheel only: its projects and scopes, without entries.
     public private(set) var remoteIndex: KBIndex?
-    /// The owner's own Mindmill only: its sessions, archived ones left out.
+    /// The owner's own MindWheel only: its sessions, archived ones left out.
     public private(set) var sessions: [RemoteSession] = []
     /// Counts `session.changed` events by session, so an open transcript loads what's new at once.
     public private(set) var sessionChanges: [String: Int] = [:]
@@ -54,15 +54,15 @@ public final class RemoteMindmill {
     @ObservationIgnored private var attempt = 0
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var polling: Task<Void, Never>?
-    /// How often the owner's own Mindmill is asked again: one from before 2026-12-03 sends it no events.
+    /// How often the owner's own MindWheel is asked again: one from before 2026-12-03 sends it no events.
     static let pollSeconds = 8.0
 
-    init(link: MindmillLink, links: NetworkLinks) {
+    init(link: MindWheelLink, links: NetworkLinks) {
         self.link = link
         self.links = links
     }
 
-    func update(_ l: MindmillLink) { link = l }
+    func update(_ l: MindWheelLink) { link = l }
 
     public var displayOwner: String { ownerName.isEmpty ? link.owner : ownerName }
 
@@ -100,7 +100,7 @@ public final class RemoteMindmill {
 
     private func open(_ mine: Int) async {
         guard let dialer = links.engine.platform.dialer else {
-            state = .failed("This computer can't connect to other Mindmills yet.")
+            state = .failed("This computer can't connect to other MindWheels yet.")
             return
         }
         for target in targets() {
@@ -146,10 +146,10 @@ public final class RemoteMindmill {
 
     private func join(_ challenge: JSONValue) async throws {
         #if canImport(CryptoKit)
-        guard let me = links.engine.network.me else { throw RemoteError.unavailable("This Mindmill has no key yet.") }
+        guard let me = links.engine.network.me else { throw RemoteError.unavailable("This MindWheel has no key yet.") }
         guard challenge["joining"]?.bool != false else {
             wanted = false
-            state = .denied("\(challenge["owner"]?["name"]?.string ?? link.name) doesn't take other people's Mindmills now.")
+            state = .denied("\(challenge["owner"]?["name"]?.string ?? link.name) doesn't take other people's MindWheels now.")
             return
         }
         let nonce = challenge["nonce"]?.string ?? ""
@@ -162,7 +162,7 @@ public final class RemoteMindmill {
         let answer = try await call("join", .object(p), timeout: 15)
         apply(answer)
         #else
-        throw RemoteError.unavailable("This computer can't make a Mindmill key yet.")
+        throw RemoteError.unavailable("This computer can't make a MindWheel key yet.")
         #endif
     }
 
@@ -327,44 +327,44 @@ public final class RemoteMindmill {
     public func factory(_ id: String) -> SharedFactory? { factories.first { $0.id == id } }
 }
 
-/// Other people's Mindmills this one knows: found nearby or from an invite link, the connections to them, and the
+/// Other people's MindWheels this one knows: found nearby or from an invite link, the connections to them, and the
 /// couplings between my factories and theirs.
 @MainActor
 @Observable
 public final class NetworkLinks {
-    /// Announced nearby (Bonjour) or found on the tailnet; one entry per Mindmill.
-    public private(set) var nearby: [MindmillLink] = []
+    /// Announced nearby (Bonjour) or found on the tailnet; one entry per MindWheel.
+    public private(set) var nearby: [MindWheelLink] = []
     /// The ones found on the tailnet, by asking each computer there.
-    public private(set) var tailnet: [MindmillLink] = []
-    /// Whether each found Mindmill says it takes other Mindmills, by id; missing when it didn't say.
+    public private(set) var tailnet: [MindWheelLink] = []
+    /// Whether each found MindWheel says it takes other MindWheels, by id; missing when it didn't say.
     public private(set) var takesOthers: [String: Bool] = [:]
     /// The computers online on the tailnet at the last look (this one left out), for phones to ask themselves.
     public private(set) var tailnetComputers: [TailnetPeer] = []
     /// The phones that took this Mac's pairing offer while its code shows, by the name they go by.
     public private(set) var offeredTo: [String] = []
     @ObservationIgnored private var offering: Task<Void, Never>?
-    @ObservationIgnored private var bonjour: [MindmillLink] = []
+    @ObservationIgnored private var bonjour: [MindWheelLink] = []
     @ObservationIgnored private var tailnetScannedAt: Date?
     @ObservationIgnored private var scanning: Task<Void, Never>?
-    public private(set) var saved: [MindmillLink]
-    public private(set) var mindmills: [String: RemoteMindmill] = [:]
+    public private(set) var saved: [MindWheelLink]
+    public private(set) var mindmills: [String: RemoteMindWheel] = [:]
     /// What each coupling's partner factory works on now, by coupling id.
     public private(set) var partnerTaken: [String: Set<Int>] = [:]
     /// When each coupling's partner was last heard from.
     public private(set) var partnerSeen: [String: Date] = [:]
 
-    @ObservationIgnored unowned let engine: MindmillEngine
+    @ObservationIgnored unowned let engine: MindWheelEngine
     @ObservationIgnored let url: URL
     @ObservationIgnored private var started = false
     @ObservationIgnored private var lastCouplingSync: Date?
 
-    init(engine: MindmillEngine, folder: URL) {
+    init(engine: MindWheelEngine, folder: URL) {
         self.engine = engine
         url = folder.appendingPathComponent("links.json")
-        saved = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode([MindmillLink].self, from: $0) } ?? []
+        saved = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode([MindWheelLink].self, from: $0) } ?? []
     }
 
-    /// Starts looking for Mindmills nearby and reconnects to the ones joined before.
+    /// Starts looking for MindWheels nearby and reconnects to the ones joined before.
     public func start() {
         guard !started, let dialer = engine.platform.dialer else { return }
         started = true
@@ -380,15 +380,15 @@ public final class NetworkLinks {
 
     private func found(_ services: [NearbyService]) {
         let own = engine.remote.fingerprint.lowercased()
-        bonjour = services.compactMap { s -> MindmillLink? in
-            guard let l = MindmillLink.nearby(service: s.name, txt: s.txt), l.fingerprint != own else { return nil }
+        bonjour = services.compactMap { s -> MindWheelLink? in
+            guard let l = MindWheelLink.nearby(service: s.name, txt: s.txt), l.fingerprint != own else { return nil }
             if let j = s.txt["joining"] { takesOthers[l.id] = j != NetworkJoining.off.rawValue }
             return l
         }
         updateNearby()
     }
 
-    /// Asks every computer on the tailnet whether a Mindmill runs there, unless that was done within `maxAge` seconds.
+    /// Asks every computer on the tailnet whether a MindWheel runs there, unless that was done within `maxAge` seconds.
     public func scanTailnet(maxAge: TimeInterval = 30) async {
         if let t = scanning { return await t.value }
         if let at = tailnetScannedAt, Date().timeIntervalSince(at) < maxAge { return }
@@ -398,8 +398,8 @@ public final class NetworkLinks {
             let json = await tailscaleStatus()
             let peers = json.map { TailnetPeer.computers(statusJSON: $0) } ?? []
             tailnetComputers = peers
-            var found: [(MindmillLink, Bool?)] = []
-            await withTaskGroup(of: (MindmillLink, Bool?)?.self) { g in
+            var found: [(MindWheelLink, Bool?)] = []
+            await withTaskGroup(of: (MindWheelLink, Bool?)?.self) { g in
                 for p in peers.prefix(32) { g.addTask { @MainActor in await Self.ask(p, dialer) } }
                 for await r in g { if let r { found.append(r) } }
             }
@@ -454,13 +454,13 @@ public final class NetworkLinks {
         }
     }
 
-    /// One tailnet computer: its certificate and `join.challenge`, or nil when no Mindmill answers there.
-    private static func ask(_ peer: TailnetPeer, _ dialer: CompanionDialing) async -> (MindmillLink, Bool?)? {
+    /// One tailnet computer: its certificate and `join.challenge`, or nil when no MindWheel answers there.
+    private static func ask(_ peer: TailnetPeer, _ dialer: CompanionDialing) async -> (MindWheelLink, Bool?)? {
         let port = RemoteServer.defaultPort
         for host in peer.hosts {
             guard let fp = await dialer.fingerprint(host: host, port: port) else { continue }
             let challenge = await oneCall(dialer, .host(host, port: port), fingerprint: fp, method: "join.challenge")
-            let l = MindmillLink.asked(fingerprint: fp, challenge: challenge, hosts: peer.hosts, port: port, fallbackName: peer.name)
+            let l = MindWheelLink.asked(fingerprint: fp, challenge: challenge, hosts: peer.hosts, port: port, fallbackName: peer.name)
             return (l, challenge?["joining"]?.bool)
         }
         return nil
@@ -490,9 +490,9 @@ public final class NetworkLinks {
         return result
     }
 
-    /// Bonjour finds and tailnet finds as one list: an announced Mindmill also found on the tailnet gets its addresses.
+    /// Bonjour finds and tailnet finds as one list: an announced MindWheel also found on the tailnet gets its addresses.
     private func updateNearby() {
-        var list = bonjour.map { b -> MindmillLink in
+        var list = bonjour.map { b -> MindWheelLink in
             guard let t = tailnet.first(where: { $0.id == b.id }) else { return b }
             var x = b
             x.hosts = t.hosts
@@ -511,35 +511,35 @@ public final class NetworkLinks {
         }
     }
 
-    /// Every Mindmill to list: the ones joined before, then new ones nearby.
-    public var all: [MindmillLink] {
+    /// Every MindWheel to list: the ones joined before, then new ones nearby.
+    public var all: [MindWheelLink] {
         saved + nearby.filter { n in !saved.contains { $0.id == n.id } }
     }
 
     public func isSaved(_ id: String) -> Bool { saved.contains { $0.id == id } }
 
-    public func mindmill(_ link: MindmillLink) -> RemoteMindmill {
+    public func mindmill(_ link: MindWheelLink) -> RemoteMindWheel {
         if let m = mindmills[link.id] { return m }
-        let m = RemoteMindmill(link: link, links: self)
+        let m = RemoteMindWheel(link: link, links: self)
         mindmills[link.id] = m
         return m
     }
 
-    public func mindmill(id: String) -> RemoteMindmill? {
+    public func mindmill(id: String) -> RemoteMindWheel? {
         if let m = mindmills[id] { return m }
         return all.first { $0.id == id }.map(mindmill)
     }
 
-    public func connect(_ link: MindmillLink) {
+    public func connect(_ link: MindWheelLink) {
         save(link)
         mindmill(saved.first { $0.id == link.id } ?? link).connect()
     }
 
     /// An invite link pasted or opened: kept and connected.
     @discardableResult
-    public func open(invite: String) throws -> MindmillLink {
-        guard let link = MindmillLink.parse(invite: invite) else {
-            throw RemoteError.badParams("That isn't a Mindmill invite link. It starts with mindmill://join.")
+    public func open(invite: String) throws -> MindWheelLink {
+        guard let link = MindWheelLink.parse(invite: invite) else {
+            throw RemoteError.badParams("That isn't a MindWheel invite link. It starts with mindmill://join.")
         }
         let merged = saved.first { $0.id == link.id }.map { $0.merged(with: link) } ?? link
         mindmills[merged.id]?.update(merged)
@@ -547,7 +547,7 @@ public final class NetworkLinks {
         return merged
     }
 
-    func save(_ link: MindmillLink) {
+    func save(_ link: MindWheelLink) {
         if let i = saved.firstIndex(where: { $0.id == link.id }) { saved[i] = saved[i].merged(with: link); saved[i].invite = link.invite } else { saved.append(link) }
         mindmills[link.id]?.update(saved.first { $0.id == link.id } ?? link)
         persist()
@@ -568,8 +568,8 @@ public final class NetworkLinks {
 
     // MARK: Coupling
 
-    /// Factories shared with me that I may couple mine with, by Mindmill.
-    public func couplable() -> [(RemoteMindmill, SharedFactory)] {
+    /// Factories shared with me that I may couple mine with, by MindWheel.
+    public func couplable() -> [(RemoteMindWheel, SharedFactory)] {
         mindmills.values.filter { $0.state == .admitted }.flatMap { m in
             m.factories.filter { $0.can.contains(.couple) }.map { (m, $0) }
         }

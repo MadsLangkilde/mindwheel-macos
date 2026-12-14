@@ -36,13 +36,13 @@ final class ScriptedClaude: ClaudeProcess, @unchecked Sendable {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("kb-queue-\(UUID().uuidString)")
     let defaults = UserDefaults(suiteName: "kb-queue-\(UUID().uuidString)")!
 
-    func makeEngine() throws -> MindmillEngine {
+    func makeEngine() throws -> MindWheelEngine {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try #"{"version": 1, "projects": [{"id": "alpha", "title": "Alpha", "paths": []}]}"#
             .write(to: root.appendingPathComponent("kb.json"), atomically: true, encoding: .utf8)
         let platform = EnginePlatform(name: "Windows", machineWord: "PC", secrets: MemorySecretStore(), transport: FakeTransport(),
                                       defaults: defaults, pluginRoot: { "/nonexistent" })
-        let engine = MindmillEngine(rootPath: root.path, platform: platform, remoteFolder: root.appendingPathComponent("remote"))
+        let engine = MindWheelEngine(rootPath: root.path, platform: platform, remoteFolder: root.appendingPathComponent("remote"))
         engine.isolate(in: root.appendingPathComponent("data"))
         engine.reload()
         return engine
@@ -51,7 +51,7 @@ final class ScriptedClaude: ClaudeProcess, @unchecked Sendable {
     func client() -> RemoteClient { RemoteClient(FakeConnection()) }
 
     /// A session whose Claude runs on `claude`, with its warm-up answered.
-    func running(_ engine: MindmillEngine, _ claude: ScriptedClaude, space: SessionSpace = .plan) async throws -> WorkSession {
+    func running(_ engine: MindWheelEngine, _ claude: ScriptedClaude, space: SessionSpace = .plan) async throws -> WorkSession {
         let s = engine.sessions.newSession(title: "Work", project: "alpha", show: false, space: space)
         try s.chat.start(process: claude, mode: "session")
         s.claudeSessionID = "c1"
@@ -130,14 +130,14 @@ final class ScriptedClaude: ClaudeProcess, @unchecked Sendable {
     }
 
     @Test func itemsSayWhoTheyAreFrom() {
-        let crew = MindmillEngine.itemJSON(.init(role: .user, text: "✉ Login (lead)\nAdd tests"))
+        let crew = MindWheelEngine.itemJSON(.init(role: .user, text: "✉ Login (lead)\nAdd tests"))
         #expect(crew["from"]?["kind"]?.string == "session" && crew["from"]?["name"]?.string == "Session “Login” (lead)")
         #expect(crew["body"]?.string == "Add tests" && crew["text"]?.string == "✉ Login (lead)\nAdd tests")
-        let voice = MindmillEngine.itemJSON(.init(role: .voice, text: "On it.", spoken: true))
+        let voice = MindWheelEngine.itemJSON(.init(role: .voice, text: "On it.", spoken: true))
         #expect(voice["role"]?.string == "assistant" && voice["from"]?["kind"]?.string == "voice" && voice["spoken"]?.bool == true)
-        let handed = MindmillEngine.itemJSON(.init(role: .user, text: "Fix login", from: ChatSender.voice, spoken: true))
+        let handed = MindWheelEngine.itemJSON(.init(role: .user, text: "Fix login", from: ChatSender.voice, spoken: true))
         #expect(handed["from"]?["name"]?.string == "Voice")
-        let mine = MindmillEngine.itemJSON(.init(role: .user, text: "Hi"))
+        let mine = MindWheelEngine.itemJSON(.init(role: .user, text: "Hi"))
         #expect(mine["from"] == nil && mine["spoken"] == nil)
     }
 
@@ -223,13 +223,13 @@ final class ScriptedClaude: ClaudeProcess, @unchecked Sendable {
         #expect(kill(pid, 0) != 0, "the background child is gone")
     }
 
-    @Test func aBuildThatWasCutOffIsFailedWhenMindmillStartsAgain() throws {
+    @Test func aBuildThatWasCutOffIsFailedWhenMindWheelStartsAgain() throws {
         let folder = root.appendingPathComponent("deliveries")
         let first = TestCenter(root: folder, storeURL: root.appendingPathComponent("testing.json"))
         first.update(TestDelivery(scope: "alpha", target: "t", kind: .apk, title: "App"))
         let again = TestCenter(root: folder, storeURL: root.appendingPathComponent("testing.json"))
         #expect(again.deliveries.first?.state == .failed)
-        #expect(again.deliveries.first?.diagnosis?.title == "Mindmill closed during the build")
+        #expect(again.deliveries.first?.diagnosis?.title == "MindWheel closed during the build")
     }
 
     @Test func restartingAsksTheHostAndSaysWhyNot() async throws {

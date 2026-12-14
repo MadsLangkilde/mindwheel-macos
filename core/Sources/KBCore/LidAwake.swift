@@ -2,7 +2,7 @@ import Foundation
 
 /// Keeping a Mac reachable from the phone with its lid closed. macOS sleeps on lid close whatever an app asserts, and
 /// only an administrator can turn that off (`pmset disablesleep`), so a small helper runs as a launchd daemon: every
-/// few seconds it turns sleep off while the Mac is plugged in, Mindmill is open and the user's switch is on (`flag`
+/// few seconds it turns sleep off while the Mac is plugged in, MindWheel is open and the user's switch is on (`flag`
 /// exists), and back on otherwise, putting a closed Mac to sleep then as closing the lid would have.
 public enum LidAwake {
     public static let label = "dk.langkilde.kb.stayawake"
@@ -14,7 +14,7 @@ public enum LidAwake {
     public static let markPath = "/Library/Application Support/\(label)/active"
     static let interval = 10
 
-    /// The switch, as a file the helper can see: there while Mindmill wants the Mac kept awake.
+    /// The switch, as a file the helper can see: there while MindWheel wants the Mac kept awake.
     public static func flagURL(data: URL = AppPaths.data) -> URL { data.appendingPathComponent("stay-awake") }
 
     /// `text` as one argument for `/bin/sh`.
@@ -28,13 +28,13 @@ public enum LidAwake {
     public static func script(flag: String) -> String {
         """
         #!/bin/sh
-        # Mindmill's lid helper: keeps this Mac awake with the lid closed while it is plugged in, Mindmill is open and
+        # MindWheel's lid helper: keeps this Mac awake with the lid closed while it is plugged in, MindWheel is open and
         # Settings → Remote → Stay reachable with the lid closed is on. Otherwise the Mac sleeps as usual.
         # Version: \(version)
         flag=\(shellQuoted(flag))
         mark=\(shellQuoted(markPath))
         want=0
-        if [ -f "$flag" ] && /usr/bin/pgrep -xq Mindmill && /usr/bin/pmset -g ps | /usr/bin/head -n 1 | /usr/bin/grep -q "AC Power"; then
+        if [ -f "$flag" ] && /usr/bin/pgrep -xq MindWheel && /usr/bin/pmset -g ps | /usr/bin/head -n 1 | /usr/bin/grep -q "AC Power"; then
             want=1
         fi
         if [ "$want" = 1 ]; then

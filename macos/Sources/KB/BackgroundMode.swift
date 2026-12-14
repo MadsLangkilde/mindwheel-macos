@@ -3,7 +3,7 @@ import KBCore
 import KBEngine
 import SwiftUI
 
-/// Mindmill without its window: running on in the menu bar, opening at login, and starting when a paired phone asks
+/// MindWheel without its window: running on in the menu bar, opening at login, and starting when a paired phone asks
 /// (`BackgroundAgents`). Each is off until the user turns it on in Settings → General or in onboarding.
 enum BackgroundMode {
     static let keepRunningKey = "runInBackground"
@@ -19,7 +19,7 @@ enum BackgroundMode {
 
     static var appPath: String { Bundle.main.bundleURL.path }
 
-    /// Gives Mindmill its Dock icon and menus back and brings it forward.
+    /// Gives MindWheel its Dock icon and menus back and brings it forward.
     @MainActor
     static func comeForward() {
         if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
@@ -66,7 +66,7 @@ extension AppModel {
         syncBackgroundAgents()
     }
 
-    /// Starting from the phone needs Mindmill to run on without a window and the phone to reach it: it turns both on.
+    /// Starting from the phone needs MindWheel to run on without a window and the phone to reach it: it turns both on.
     func setPhoneCanStart(_ on: Bool) {
         let d = UserDefaults.standard
         d.set(on, forKey: BackgroundMode.phoneCanStartKey)
@@ -95,7 +95,7 @@ extension AppModel {
         let login = BackgroundAgents.plistURL(BackgroundAgents.loginLabel)
         if d.bool(forKey: BackgroundMode.openAtLoginKey) {
             if !Self.write(BackgroundAgents.loginPlist(app: BackgroundMode.appPath, background: BackgroundMode.keepsRunning), to: login) {
-                problems.append("Mindmill couldn't add itself to the login items.")
+                problems.append("MindWheel couldn't add itself to the login items.")
             }
         } else {
             try? fm.removeItem(at: login)
@@ -113,7 +113,7 @@ extension AppModel {
             if wroteScript || wrotePlist || !loaded {
                 if loaded { BackgroundMode.launchctl(["bootout", job]) }
                 if !BackgroundMode.launchctl(["bootstrap", BackgroundMode.domain, launcher.path]) {
-                    problems.append("macOS didn't start the launcher. Allow Mindmill under System Settings → General → Login Items & Extensions, then turn this off and on.")
+                    problems.append("macOS didn't start the launcher. Allow MindWheel under System Settings → General → Login Items & Extensions, then turn this off and on.")
                 }
             }
             engine.launcherPort = BackgroundMode.launchctl(["print", job]) ? launcherPort : nil
@@ -140,13 +140,13 @@ extension AppModel {
     }
 }
 
-/// The menu bar item while Mindmill keeps running in the background.
+/// The menu bar item while MindWheel keeps running in the background.
 struct MenuBarMenu: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button("Open Mindmill") {
+        Button("Open MindWheel") {
             BackgroundMode.comeForward()
             openWindow(id: "main")
         }
@@ -162,11 +162,11 @@ struct MenuBarMenu: View {
             Text(model.instance.name)
         }
         Text(model.remote.isRunning ? "Your phone can reach this Mac" : "Remote access is off")
-        if model.phoneCanStart { Text("Your phone can start Mindmill") }
+        if model.phoneCanStart { Text("Your phone can start MindWheel") }
         Divider()
         SettingsLink { Text("Settings…") }
-        Button("Restart Mindmill") { model.restartApp() }
-        Button("Quit Mindmill") { NSApp.terminate(nil) }
+        Button("Restart MindWheel") { model.restartApp() }
+        Button("Quit MindWheel") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
     }
 }
@@ -179,23 +179,23 @@ struct BackgroundSettings: View {
 
     var body: some View {
         Toggle("Keep running when the window is closed", isOn: Binding(get: { keepRunning }, set: { model.setKeepRunning($0) }))
-        Text("Mindmill stays in the menu bar, so your phone, sessions and factories keep working. Quit it from there.")
+        Text("MindWheel stays in the menu bar, so your phone, sessions and factories keep working. Quit it from there.")
             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        Toggle("Open Mindmill when you log in", isOn: Binding(get: { openAtLogin }, set: { model.setOpenAtLogin($0) }))
+        Toggle("Open MindWheel when you log in", isOn: Binding(get: { openAtLogin }, set: { model.setOpenAtLogin($0) }))
         Text(keepRunning ? "It opens in the menu bar, without its window." : "It opens with its window.")
             .font(.caption).foregroundStyle(.secondary)
         PhoneStartSetting()
     }
 }
 
-/// The switch for starting Mindmill from a paired phone, in General and in Remote.
+/// The switch for starting MindWheel from a paired phone, in General and in Remote.
 struct PhoneStartSetting: View {
     @Environment(AppModel.self) private var model
     @AppStorage(BackgroundMode.phoneCanStartKey) private var phoneCanStart = false
 
     var body: some View {
-        Toggle("Let a paired phone start Mindmill", isOn: Binding(get: { phoneCanStart }, set: { model.setPhoneCanStart($0) }))
-        Text("A small launcher on port \(model.launcherPort) opens Mindmill in the menu bar when a phone paired under Remote asks, even after you quit it. Only paired phones can, and only while this Mac is awake. Turning it on also keeps Mindmill running in the background and turns on remote access.")
+        Toggle("Let a paired phone start MindWheel", isOn: Binding(get: { phoneCanStart }, set: { model.setPhoneCanStart($0) }))
+        Text("A small launcher on port \(model.launcherPort) opens MindWheel in the menu bar when a phone paired under Remote asks, even after you quit it. Only paired phones can, and only while this Mac is awake. Turning it on also keeps MindWheel running in the background and turns on remote access.")
             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         if let problem = model.backgroundProblem {
             Label(problem, systemImage: "exclamationmark.triangle.fill")
@@ -208,7 +208,7 @@ struct PhoneStartSetting: View {
 struct BackgroundStep: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Mindmill can keep working when its window is closed, and your phone can reach it, even start it. All of this is off unless you turn it on here or later in Settings → General.")
+            Text("MindWheel can keep working when its window is closed, and your phone can reach it, even start it. All of this is off unless you turn it on here or later in Settings → General.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Form { BackgroundSettings() }
                 .formStyle(.grouped)

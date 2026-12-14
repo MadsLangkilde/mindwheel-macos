@@ -1,7 +1,7 @@
 import Foundation
 import KBCore
 
-/// Sessions whose folder was deleted outside Mindmill. A session under a lead is archived and its lead told; any other
+/// Sessions whose folder was deleted outside MindWheel. A session under a lead is archived and its lead told; any other
 /// session counts as done, so it asks to be archived with that as the reason. Nothing is deleted, and archiving can be
 /// undone.
 extension SessionHub {

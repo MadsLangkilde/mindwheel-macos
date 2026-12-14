@@ -26,7 +26,7 @@ public enum IdeaOutcome: String, CaseIterable, Sendable, Identifiable {
         case .decision: return "A Decision"
         case .followup: return "Follow-ups"
         case .architecture: return "An Architecture Note"
-        case .project: return "A New Project in Mindmill"
+        case .project: return "A New Project in MindWheel"
         }
     }
 }

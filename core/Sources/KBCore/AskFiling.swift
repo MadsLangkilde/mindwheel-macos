@@ -1,6 +1,6 @@
 import Foundation
 
-/// Where a conversation started from Ask Mindmill belongs once the user keeps it: Build when it was about code,
+/// Where a conversation started from Ask MindWheel belongs once the user keeps it: Build when it was about code,
 /// Plan otherwise. A guess the user confirms, so it only has to be a good first choice.
 public enum AskFiling {
     /// Tools that change code.

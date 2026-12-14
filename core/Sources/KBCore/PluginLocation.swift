@@ -1,6 +1,6 @@
 import Foundation
 
-/// Where Mindmill's plugin (scripts/kb.py, the skills and hooks) is: a folder the user chose, else the copy inside Mindmill.app,
+/// Where MindWheel's plugin (scripts/kb.py, the skills and hooks) is: a folder the user chose, else the copy inside MindWheel.app,
 /// else a checkout of the repo at the usual place. A fresh Mac needs nothing but the app.
 public enum PluginLocation {
     public static let developmentPath = "~/projects/claude_plugins/kb"

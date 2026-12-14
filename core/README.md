@@ -1,4 +1,4 @@
-# core: the code Mindmill's apps share
+# core: the code MindWheel's apps share
 
 A Swift package with two libraries. The macOS app (`../macos`) links both in process; on Windows they run in the
 engine host, `mindmill-engine.exe`, which the WinUI shell talks to over [docs/engine-host.md](../docs/engine-host.md).
@@ -26,7 +26,7 @@ Portable pieces with a platform branch:
 |---|---|---|
 | `Digest.sha256Hex` | CryptoKit | `PortableSHA256` (plain Swift, checked against CryptoKit in the tests) |
 | `FileWatcher` (`FileWatching`, `FileWatchers.factory`) | `FSEventsFileWatcher` | `PollingFileWatcher`; a host can set `FileWatchers.factory` to a native watcher (Windows: `ReadDirectoryChangesW`) |
-| `AppPaths.data` | `~/Library/Application Support/KB` | `%APPDATA%\Mindmill` (Windows) |
+| `AppPaths.data` | `~/Library/Application Support/KB` | `%APPDATA%\MindWheel` (Windows) |
 | `LoginShell.resolve` (claude, Python, environment) | the login shell, `zsh -ilc` | `WindowsTools`: PATH, `%USERPROFILE%\.local\bin\claude.exe`, `python`/`py -3`/`%LOCALAPPDATA%\Programs\Python` |
 | `KBCLI.pythonArguments` | none | `["-3"]` with the `py` launcher |
 | `RemoteIdentity` (TLS identity, `NWParameters`) | Security + Network | not built; the transport adapter owns its certificate (`CertificateFingerprint.of(der:)` is shared) |
@@ -39,7 +39,7 @@ Portable pieces with a platform branch:
 
 | File | What |
 |---|---|
-| `MindmillEngine.swift` | **The engine object**: the knowledge base (root, index, reload, file watching), the current scope, the `kb` CLI, the tools, the action layer, the companion hub and the remote method registry (`RemoteMethods`). `EnginePlatform` bundles the adapters a host gives it. |
+| `MindWheelEngine.swift` | **The engine object**: the knowledge base (root, index, reload, file watching), the current scope, the `kb` CLI, the tools, the action layer, the companion hub and the remote method registry (`RemoteMethods`). `EnginePlatform` bundles the adapters a host gives it. |
 | `EngineMethods.swift` | The remote API methods the engine answers itself, `hello`, and the `desktop.*`/`settings.*` desktop methods. |
 | `EngineActions.swift` | The action handlers that need only the engine (knowledge, facts, follow-ups, meetings list/create, reminders, goals, backlog proposals, work item create, projects, `app.show`, `app.mode`, `settings.*`), and `SettingKeys`. |
 | `EngineStructure.swift` | `app.structure`: the sidebars from the knowledge base plus `StructureExtras` the host fills in (sessions, factories, PRs), section badges and icons. |
@@ -73,7 +73,7 @@ Portable pieces with a platform branch:
 
 | Protocol | Methods | macOS | Windows |
 |---|---|---|---|
-| `SecretStore` | `secret(_:)`, `setSecret(_:name:)`, `hasSecret(_:)`, `secretStamp(_:)` (has a default) | `MacSecrets` (app, `MacPlatform.swift`): a `FileSecretStore` (`secrets/secrets.json`, 0600), moving what `KeychainSecretStore` (`<group>/<name>` → service `dk.langkilde.kb.<group>`) held in earlier builds | `CredentialSecretStore` (host): Credential Manager, target `Mindmill/<name>` |
+| `SecretStore` | `secret(_:)`, `setSecret(_:name:)`, `hasSecret(_:)`, `secretStamp(_:)` (has a default) | `MacSecrets` (app, `MacPlatform.swift`): a `FileSecretStore` (`secrets/secrets.json`, 0600), moving what `KeychainSecretStore` (`<group>/<name>` → service `dk.langkilde.kb.<group>`) held in earlier builds | `CredentialSecretStore` (host): Credential Manager, target `MindWheel/<name>` |
 | `ToolLocating` | `resolve() -> LoginShell.Resolved` | `SystemTools` (login shell) | `SystemTools` (`WindowsTools`) |
 | `CompanionTransport` | `listen(port:folder:) -> CompanionListening`, `watchNetwork(_:)`, `stopWatchingNetwork()`, `addresses()`, `machineName` | `MacCompanionTransport` (app): `NWListener` + TLS from `RemoteIdentity`, `NWPathMonitor`, Tailscale CLI | `ForwardedPhoneTransport` (host): the shell terminates TLS and forwards phones to `/phone` (engine-host.md, "Phones on Windows") |
 | `CompanionListening` | `fingerprint`, `onState`, `onConnection`, `start()`, `cancel()` | `NWCompanionListener` | host |
@@ -93,7 +93,7 @@ Portable pieces with a platform branch:
 ```swift
 let platform = EnginePlatform(name: "Windows", machineWord: "PC", secrets: CredentialSecretStore(),
                               transport: ForwardedPhoneTransport(), defaults: .standard, pluginRoot: { … })
-let engine = MindmillEngine(rootPath: root, platform: platform)
+let engine = MindWheelEngine(rootPath: root, platform: platform)
 engine.platform.presenter = …; engine.platform.actionEndpoint = …     // weak: the host keeps them
 engine.reload(); engine.startWatching(); engine.resolveTools()
 engine.remote.acceptLocal(connection)          // a desktop shell's socket; phones come through the transport

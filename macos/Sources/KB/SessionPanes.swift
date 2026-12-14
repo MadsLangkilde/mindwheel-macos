@@ -11,7 +11,7 @@ extension UTType {
 }
 
 extension NSItemProvider {
-    /// What dragging a session carries: only its id, under Mindmill's own type, so a text field never takes it.
+    /// What dragging a session carries: only its id, under MindWheel's own type, so a text field never takes it.
     static func session(_ id: String) -> NSItemProvider {
         let p = NSItemProvider()
         p.registerDataRepresentation(forTypeIdentifier: UTType.mindmillSession.identifier, visibility: .ownProcess) { done in
@@ -627,7 +627,7 @@ extension View {
     func pulsingBorder(_ sessionID: String) -> some View { modifier(PulsingBorder(id: sessionID)) }
 }
 
-/// Behind a pane's bar: dragging it carries the session; let go outside Mindmill's windows and the session opens in
+/// Behind a pane's bar: dragging it carries the session; let go outside MindWheel's windows and the session opens in
 /// a window of its own (`outside`). SwiftUI can't tell where a drag ended, so AppKit does the dragging here.
 private struct PaneDragArea: NSViewRepresentable {
     let id: String
@@ -734,7 +734,7 @@ struct RestoreAlert: ViewModifier {
             Button("Cancel", role: .cancel) {}
         } message: { ask in
             Text(ask.way == .reseed
-                 ? "It goes back with your sessions and opens. \(Brain.name) no longer has its conversation, so it carries on from the messages Mindmill kept."
+                 ? "It goes back with your sessions and opens. \(Brain.name) no longer has its conversation, so it carries on from the messages MindWheel kept."
                  : "It goes back with your sessions and opens.")
         }
     }

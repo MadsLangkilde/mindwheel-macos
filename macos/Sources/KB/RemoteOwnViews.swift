@@ -6,9 +6,9 @@ import SwiftUI
 extension AppModel {
     static let remoteSessionPrefix = "session:"
 
-    var selectedRemote: RemoteMindmill? { selectedMindmill.flatMap { links.mindmills[$0] } }
+    var selectedRemote: RemoteMindWheel? { selectedMindWheel.flatMap { links.mindmills[$0] } }
 
-    /// The session open in Build on another Mindmill of mine.
+    /// The session open in Build on another MindWheel of mine.
     var remoteSessionSelection: String? {
         guard let f = remoteSelection?.factory, f.hasPrefix(Self.remoteSessionPrefix) else { return nil }
         return String(f.dropFirst(Self.remoteSessionPrefix.count))
@@ -18,14 +18,14 @@ extension AppModel {
         showRemote(mindmill, factory: Self.remoteSessionPrefix + session)
     }
 
-    /// The scopes whose sessions and factories show on another Mindmill; nil shows all.
-    func remoteVisibleScopes(_ m: RemoteMindmill?) -> Set<String>? {
+    /// The scopes whose sessions and factories show on another MindWheel; nil shows all.
+    func remoteVisibleScopes(_ m: RemoteMindWheel?) -> Set<String>? {
         guard let s = remoteScope else { return nil }
         return m?.remoteIndex?.visibleScopes(s) ?? [s]
     }
 
-    /// The scope Plan reads entries from on another Mindmill of mine: the chosen one, else the one showing all.
-    func remotePlanScope(_ m: RemoteMindmill) -> String? {
+    /// The scope Plan reads entries from on another MindWheel of mine: the chosen one, else the one showing all.
+    func remotePlanScope(_ m: RemoteMindWheel) -> String? {
         guard let index = m.remoteIndex else { return remoteScope }
         return remoteScope ?? ScopeChoices(index).all ?? index.projects.first?.id
     }
@@ -33,7 +33,7 @@ extension AppModel {
 
 // MARK: - Sessions
 
-/// A session on another Mindmill of mine in a list: its title, status and the factory it works for.
+/// A session on another MindWheel of mine in a list: its title, status and the factory it works for.
 struct RemoteSessionRow: View {
     let session: RemoteSession
 
@@ -61,10 +61,10 @@ struct RemoteSessionRow: View {
     }
 }
 
-/// A session on another Mindmill of mine: its transcript, kept up to date, and a reply box.
+/// A session on another MindWheel of mine: its transcript, kept up to date, and a reply box.
 struct RemoteSessionView: View {
     @Environment(AppModel.self) private var model
-    let mindmill: RemoteMindmill
+    let mindmill: RemoteMindWheel
     let sessionID: String
     @State private var transcript: RemoteTranscript?
     @State private var draft = ""
@@ -236,11 +236,11 @@ private struct RemoteItemView: View {
     }
 }
 
-/// Starts a session on another Mindmill of mine.
+/// Starts a session on another MindWheel of mine.
 struct NewRemoteSessionSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    let mindmill: RemoteMindmill
+    let mindmill: RemoteMindWheel
     let space: String
     let started: (String) -> Void
     @State private var scope = ""
@@ -299,7 +299,7 @@ struct NewRemoteSessionSheet: View {
 
 // MARK: - My Work
 
-/// Build's My Work panel while another Mindmill is chosen: on my own one, what waits on me there.
+/// Build's My Work panel while another MindWheel is chosen: on my own one, what waits on me there.
 struct RemoteMyWorkPanel: View {
     @Environment(AppModel.self) private var model
     let id: String
@@ -358,7 +358,7 @@ struct RemoteMyWorkPanel: View {
             .task(id: (model.remoteScope ?? "") + (m.remoteIndex == nil ? "" : "+")) { await load(m) }
         } else {
             ListEmptyState(title: "My Work", systemImage: "checklist",
-                           message: "Shown for your own Mindmills: mark this one \"It's me\" on its Mac, or connect to it.")
+                           message: "Shown for your own MindWheels: mark this one \"It's me\" on its Mac, or connect to it.")
         }
     }
 
@@ -371,7 +371,7 @@ struct RemoteMyWorkPanel: View {
         }
     }
 
-    private func load(_ m: RemoteMindmill) async {
+    private func load(_ m: RemoteMindWheel) async {
         loading = true
         defer { loading = false }
         if let data = try? await m.run("prs.list") { prs = data["prs"]?.array ?? [] }
@@ -390,7 +390,7 @@ struct RemoteMyWorkPanel: View {
 
 // MARK: - Plan
 
-/// Plan while another Mindmill is chosen: on my own one its sessions and knowledge, to read and reply; on someone
+/// Plan while another MindWheel is chosen: on my own one its sessions and knowledge, to read and reply; on someone
 /// else's, that only factories are shared.
 struct RemotePlanScreen: View {
     @Environment(AppModel.self) private var model
@@ -407,7 +407,7 @@ struct RemotePlanScreen: View {
 
 private struct RemotePlanView: View {
     @Environment(AppModel.self) private var model
-    let mindmill: RemoteMindmill
+    let mindmill: RemoteMindWheel
     @State private var item: String? = "sessions"
     @State private var selected: String?
     @State private var newSession = false
@@ -458,7 +458,7 @@ private struct RemotePlanView: View {
                 RemoteEntryView(mindmill: mindmill, entryID: selected).id(selected)
             } else {
                 ListEmptyState(title: item == "sessions" ? "Choose a session" : "Choose an entry", systemImage: "network",
-                               message: "On \(mindmill.link.name), your Mindmill there.")
+                               message: "On \(mindmill.link.name), your MindWheel there.")
             }
         }
         .onChange(of: item) { _, _ in selected = nil }
@@ -472,7 +472,7 @@ private struct RemotePlanView: View {
 }
 
 private struct RemoteEntryList: View {
-    let mindmill: RemoteMindmill
+    let mindmill: RemoteMindWheel
     let scope: String?
     let section: KBSection
     @Binding var selection: String?
@@ -520,7 +520,7 @@ private struct RemoteEntryList: View {
 }
 
 private struct RemoteEntryView: View {
-    let mindmill: RemoteMindmill
+    let mindmill: RemoteMindWheel
     let entryID: String
     @State private var title = ""
     @State private var html: String?

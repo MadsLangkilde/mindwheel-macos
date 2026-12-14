@@ -2,7 +2,7 @@ import Foundation
 import KBCore
 
 /// Meeting notes on their own: every meeting with a summary or notes, by kind and date, and editing them.
-extension MindmillEngine {
+extension MindWheelEngine {
     func registerMeetingNoteMethods() {
         let m = methods
         m.register("meetings.notes") { [unowned self] _, p in

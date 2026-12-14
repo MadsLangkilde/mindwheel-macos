@@ -8,7 +8,7 @@ import Testing
         #expect(s.hasPrefix("#!/bin/sh\n"))
         #expect(s.contains("flag='/Users/a b/Library/Application Support/KB/stay-awake'"))
         #expect(LidAwake.installedVersion(scriptText: s) == LidAwake.version)
-        #expect(s.contains("pgrep -xq Mindmill"))
+        #expect(s.contains("pgrep -xq MindWheel"))
         #expect(s.contains("AC Power"))
         // It turns sleep back on only when its own mark says it turned it off, and sleeps a closed Mac then.
         #expect(s.contains("elif [ -f \"$mark\" ]; then\n    /usr/bin/pmset -a disablesleep 0"))

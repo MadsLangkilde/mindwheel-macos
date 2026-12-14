@@ -4,7 +4,7 @@ import KBCore
 /// The action handlers that need nothing but the engine: the knowledge base, the `kb` CLI and the current scope.
 /// A host registers the rest on `actions` (the Mac app: those that drive its windows, meetings, the tracker cache),
 /// and may register its own handler over one of these defaults when it does more (busy marks, navigation).
-extension MindmillEngine {
+extension MindWheelEngine {
     func registerActions() {
         let a = actions
         a.confirmsRisky = VoicePreferences.load().confirmsRisky
@@ -240,7 +240,7 @@ extension MindmillEngine {
         }
 
         a.register("app.show") { [unowned self] p in
-            guard let presenter = platform.presenter else { throw ActionError("Open Mindmill on the \(platform.machineWord) first.") }
+            guard let presenter = platform.presenter else { throw ActionError("Open MindWheel on the \(platform.machineWord) first.") }
             try presenter.show(screen: p["screen"]?.string ?? "", id: p["id"]?.string)
             return ActionResult("It's on the \(platform.machineWord)'s screen now.", data: ["screen": p["screen"] ?? .null])
         }

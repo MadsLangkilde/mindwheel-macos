@@ -19,7 +19,7 @@ struct BrainPicker: View {
                             .padding(.top, 1)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(p.name).fontWeight(.medium)
-                            Text(p.supported ? note(p) : "Mindmill can't run its sessions through \(p.shortName) yet. Its skills can already go in \(p.shortName): see Mindmill's skills below.")
+                            Text(p.supported ? note(p) : "MindWheel can't run its sessions through \(p.shortName) yet. Its skills can already go in \(p.shortName): see MindWheel's skills below.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -40,7 +40,7 @@ struct BrainPicker: View {
 
     private func note(_ p: AIProvider) -> String {
         p.id == AIProvider.claudeCode.id
-            ? "Runs sessions, questions and the background work, with Mindmill's skills and your connected tools."
+            ? "Runs sessions, questions and the background work, with MindWheel's skills and your connected tools."
             : "Runs sessions, questions and the background work."
     }
 }
@@ -86,7 +86,7 @@ struct TaskAssignments: View {
     }
 }
 
-/// Where each assistant finds Mindmill's skills: Claude Code through the plugin, Codex and Gemini CLI in
+/// Where each assistant finds MindWheel's skills: Claude Code through the plugin, Codex and Gemini CLI in
 /// `~/.agents/skills`, placed while the assistant is in use or the user asked for them there.
 struct SkillPlacesView: View {
     @Environment(AppModel.self) private var model
@@ -105,7 +105,7 @@ struct SkillPlacesView: View {
                     if AssistantSkills.folder(for: p.id) != nil {
                         Toggle("Put Them Here", isOn: binding(p.id))
                             .disabled(inUse.contains(p.id) && !(model.aiSetup.skillsIn ?? []).contains(p.id))
-                            .help("Use Mindmill's skills in \(p.shortName) directly, even when it isn't the brain")
+                            .help("Use MindWheel's skills in \(p.shortName) directly, even when it isn't the brain")
                             .fixedSize()
                     }
                 }
@@ -115,11 +115,11 @@ struct SkillPlacesView: View {
 
     private func place(_ p: AIProvider, placed: Bool) -> String {
         guard let folder = AssistantSkills.folder(for: p.id) else {
-            return "Through Mindmill's plugin, as \(AssistantSkills.invocation("notes", provider: p.id)) and the rest."
+            return "Through MindWheel's plugin, as \(AssistantSkills.invocation("notes", provider: p.id)) and the rest."
         }
         let path = KBConfig.abbreviateTilde(folder.path)
         return placed
-            ? "In \(path), as \(AssistantSkills.invocation("notes", provider: p.id)) and the rest. They follow Mindmill's updates."
+            ? "In \(path), as \(AssistantSkills.invocation("notes", provider: p.id)) and the rest. They follow MindWheel's updates."
             : "Not placed. Turned on, or once \(p.shortName) is in use, they go in \(path)."
     }
 

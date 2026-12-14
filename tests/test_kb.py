@@ -2962,8 +2962,8 @@ class WindowsPortabilityTest(KbTestCase):
             os.environ.pop("KB_CREW_DIR", None)
             kb.WINDOWS = True
             os.environ["APPDATA"] = str(self.tmp / "Roaming")
-            self.assertEqual(kb.crew_dir(), self.tmp / "Roaming" / "Mindmill" / "crew")
-            self.assertEqual(kb.scans_dir(), self.tmp / "Roaming" / "Mindmill" / "scans")
+            self.assertEqual(kb.crew_dir(), self.tmp / "Roaming" / "MindWheel" / "crew")
+            self.assertEqual(kb.scans_dir(), self.tmp / "Roaming" / "MindWheel" / "scans")
             kb.WINDOWS = False
             self.assertEqual(kb.crew_dir(), Path("~/Library/Application Support/KB/crew").expanduser())
             os.environ["KB_CREW_DIR"] = str(self.tmp / "c")

@@ -86,7 +86,7 @@ struct BuildView: View {
                     detail.frame(maxWidth: .infinity, maxHeight: .infinity)
                     PanelDivider(width: $myWorkWidth, shown: shownMyWorkWidth, range: 200...620)
                     Group {
-                        if let id = model.selectedMindmill { RemoteMyWorkPanel(id: id) } else { MyWorkView() }
+                        if let id = model.selectedMindWheel { RemoteMyWorkPanel(id: id) } else { MyWorkView() }
                     }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .sidePanel()
@@ -133,15 +133,15 @@ struct BuildView: View {
             }
     }
 
-    /// The panes; another Mindmill shows only its own screen.
+    /// The panes; another MindWheel shows only its own screen.
     @ViewBuilder private var panes: some View {
-        if let id = model.selectedMindmill {
+        if let id = model.selectedMindWheel {
             if let s = model.remoteSessionSelection, let m = model.links.mindmills[id] {
                 RemoteSessionView(mindmill: m, sessionID: s).id(id + "/" + s)
             } else if let f = model.remoteSelection?.factory {
                 RemoteFactoryView(mindmillID: id, factoryID: f).id(id + "/" + f)
             } else {
-                RemoteMindmillView(id: id).id(id)
+                RemoteMindWheelView(id: id).id(id)
             }
         } else {
             PaneGrid(layout: model.buildLayout, activated: { model.buildSelection = $0 }) { pane in
@@ -314,7 +314,7 @@ struct BuildSidebar: View {
     }
 
     var body: some View {
-        if let id = model.selectedMindmill {
+        if let id = model.selectedMindWheel {
             RemoteBuildSidebar(id: id)
         } else {
             local
@@ -417,7 +417,7 @@ struct BuildSidebar: View {
                             }
                         } header: {
                             Text("Questions · \(questions.count)")
-                                .help("Sessions started with Ask Mindmill or a question, apart from the work")
+                                .help("Sessions started with Ask MindWheel or a question, apart from the work")
                         }
                     }
                     if !archived.isEmpty {
@@ -764,7 +764,7 @@ struct NewLeadSheet: View {
             if parent == nil {
                 VStack(alignment: .leading, spacing: 2) {
                     Toggle(isOn: $request.incognito) { Label("Incognito", systemImage: "eye.slash") }
-                    Text("Never saved, nothing from it goes into the knowledge base, and it's gone when you close Mindmill.")
+                    Text("Never saved, nothing from it goes into the knowledge base, and it's gone when you close MindWheel.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }

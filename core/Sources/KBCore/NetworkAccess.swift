@@ -1,7 +1,7 @@
 import Foundation
 
-// Sharing factories with other people's Mindmills (docs/remote-api.md, "Other people's Mindmills"). A person is a
-// key pair their Mindmill made; nothing depends on an outside account. This Mindmill trusts a key because its owner
+// Sharing factories with other people's MindWheels (docs/remote-api.md, "Other people's MindWheels"). A person is a
+// key pair their MindWheel made; nothing depends on an outside account. This MindWheel trusts a key because its owner
 // approved it, it came with an invite, or it is on a project's team list in the project's own repository.
 
 /// What someone else may do with one factory. Everything but `see` also lets them see and view it.
@@ -96,11 +96,11 @@ public enum FactoryRole: String, Codable, CaseIterable, Sendable, Identifiable {
 public enum AccessAudience: Codable, Hashable, Sendable {
     /// One person, by their key id.
     case person(String)
-    /// Someone by email, before or after they joined. Only counts for a person this Mindmill trusts.
+    /// Someone by email, before or after they joined. Only counts for a person this MindWheel trusts.
     case email(String)
     /// The people on a project's team list (the project's id).
     case team(String)
-    /// Everyone this Mindmill trusts: approved, invited, or on a team list.
+    /// Everyone this MindWheel trusts: approved, invited, or on a team list.
     case trusted
     /// Everyone who may connect, including guests the owner let in without knowing them.
     case everyone
@@ -189,7 +189,7 @@ public struct FactorySharing: Codable, Equatable, Sendable {
     public enum Visibility: String, Codable, CaseIterable, Sendable, Identifiable {
         /// Only the owner and the people its rules name.
         case `private`
-        /// Listed for everyone who may connect; this Mindmill's defaults apply on top of its own rules.
+        /// Listed for everyone who may connect; this MindWheel's defaults apply on top of its own rules.
         case network
 
         public var id: String { rawValue }
@@ -204,14 +204,14 @@ public struct FactorySharing: Codable, Equatable, Sendable {
         public var summary: String {
             switch self {
             case .private: "Only you and the people you name below."
-            case .network: "Listed for everyone who may connect to this Mindmill. Your defaults for others apply, plus the rules below."
+            case .network: "Listed for everyone who may connect to this MindWheel. Your defaults for others apply, plus the rules below."
             }
         }
     }
 
     public var visibility: Visibility = .private
     public var rules: [AccessRule] = []
-    /// The rule keys (`FactoryConfig`) people with `edit` may change. Nil: this Mindmill's default list.
+    /// The rule keys (`FactoryConfig`) people with `edit` may change. Nil: this MindWheel's default list.
     public var editable: [String]?
 
     public init(visibility: Visibility = .private, rules: [AccessRule] = [], editable: [String]? = nil) {
@@ -260,7 +260,7 @@ public enum FactoryEditable {
     ]
 }
 
-/// Who may connect to this Mindmill at all. What they may then do is per factory.
+/// Who may connect to this MindWheel at all. What they may then do is per factory.
 public enum NetworkJoining: String, Codable, CaseIterable, Sendable, Identifiable {
     /// Nobody but the owner's paired phones.
     case off
@@ -270,7 +270,7 @@ public enum NetworkJoining: String, Codable, CaseIterable, Sendable, Identifiabl
     case teamOrAsk
     /// Only people on a team list, approved or invited before.
     case teamOnly
-    /// Anyone who can reach this Mindmill comes in at once, known or not.
+    /// Anyone who can reach this MindWheel comes in at once, known or not.
     case anyone
 
     public var id: String { rawValue }
@@ -286,10 +286,10 @@ public enum NetworkJoining: String, Codable, CaseIterable, Sendable, Identifiabl
     }
 }
 
-/// This Mindmill's settings for other people's Mindmills.
+/// This MindWheel's settings for other people's MindWheels.
 public struct NetworkSettings: Codable, Equatable, Sendable {
     public var joining: NetworkJoining = .off
-    /// Announce this Mindmill on the local network, so nearby Mindmills list it without a QR code.
+    /// Announce this MindWheel on the local network, so nearby MindWheels list it without a QR code.
     public var advertise = true
     /// What others may do with an open factory that names nobody else: the owner's default for everyone.
     public var defaults: [AccessRule] = [AccessRule(who: .everyone, role: .viewer)]
@@ -323,16 +323,16 @@ public struct NetworkSettings: Codable, Equatable, Sendable {
     }
 }
 
-/// Someone whose Mindmill connected to this one.
+/// Someone whose MindWheel connected to this one.
 public struct NetworkPerson: Codable, Equatable, Sendable, Identifiable {
     public enum Status: String, Codable, Sendable {
         case approved
-        /// The owner's own Mindmill on another computer: everything the owner can do.
+        /// The owner's own MindWheel on another computer: everything the owner can do.
         case owner
         case blocked
     }
 
-    /// How this Mindmill came to trust them.
+    /// How this MindWheel came to trust them.
     public enum Via: String, Codable, Sendable {
         case approved, invite, team, open
     }
@@ -365,7 +365,7 @@ public struct NetworkPerson: Codable, Equatable, Sendable, Identifiable {
     public var isTrusted: Bool { status != .blocked && via != .open }
 }
 
-/// The people this Mindmill knows, kept next to the paired phones.
+/// The people this MindWheel knows, kept next to the paired phones.
 public struct NetworkPeople: Codable, Equatable, Sendable {
     public var people: [NetworkPerson] = []
 
@@ -411,7 +411,7 @@ public struct NetworkPeople: Codable, Equatable, Sendable {
 }
 
 /// A project's team list, `knowledgebase/mindmill-team.json` in the project's repository: who is on the team, by
-/// their Mindmill key. Whoever can push to the repository can add themselves, so the repository's own access
+/// their MindWheel key. Whoever can push to the repository can add themselves, so the repository's own access
 /// (GitHub, Azure DevOps, GitLab or any other) decides who the team is.
 public struct TeamList: Codable, Equatable, Sendable {
     public struct Member: Codable, Equatable, Sendable {
@@ -535,24 +535,24 @@ public enum NetworkAccess {
         case deny(String)
     }
 
-    /// Whether someone who proved their key comes in. `known` is what this Mindmill has on them, `onTeam` whether a
+    /// Whether someone who proved their key comes in. `known` is what this MindWheel has on them, `onTeam` whether a
     /// team list has them, `invite` a valid invite they brought.
     public static func join(known: NetworkPerson?, onTeam: Bool, invite: NetworkInvite?, joining: NetworkJoining,
                             now: Date = Date()) -> JoinDecision {
-        if known?.status == .blocked { return .deny("The owner of this Mindmill doesn't let you in.") }
-        if joining == .off { return .deny("This Mindmill doesn't take connections from other people's Mindmills.") }
+        if known?.status == .blocked { return .deny("The owner of this MindWheel doesn't let you in.") }
+        if joining == .off { return .deny("This MindWheel doesn't take connections from other people's MindWheels.") }
         if let k = known, k.status == .owner || k.via != .open { return .admit(k.via) }
         if let invite, invite.isValid(at: now) { return .admit(.invite) }
         if onTeam, joining != .ask { return .admit(.team) }
         switch joining {
         case .ask, .teamOrAsk: return .ask
         case .anyone: return .admit(.open)
-        case .teamOnly: return .deny("This Mindmill only lets in its teams and the people its owner allowed. Ask them to allow you or to send you an invite.")
-        case .off: return .deny("This Mindmill doesn't take connections from other people's Mindmills.")
+        case .teamOnly: return .deny("This MindWheel only lets in its teams and the people its owner allowed. Ask them to allow you or to send you an invite.")
+        case .off: return .deny("This MindWheel doesn't take connections from other people's MindWheels.")
         }
     }
 
-    /// What `guest` may do with a factory shared like this. The owner's own Mindmills may do everything.
+    /// What `guest` may do with a factory shared like this. The owner's own MindWheels may do everything.
     public static func permissions(_ guest: NetworkGuest, sharing: FactorySharing?, settings: NetworkSettings) -> Set<FactoryPermission> {
         if guest.isOwner { return Set(FactoryPermission.allCases) }
         guard guest.status != .blocked, settings.isOn else { return [] }
@@ -612,7 +612,7 @@ public enum NetworkAccess {
 public struct NetworkSuggestion: Equatable, Sendable, Identifiable {
     public var name: String
     public var email: String
-    /// Their key id when their Mindmill is known (joined or on a team list): the rule names them by key.
+    /// Their key id when their MindWheel is known (joined or on a team list): the rule names them by key.
     public var keyID: String?
     /// `joined`, `team` or the directory's source (`ado`, `manual`…).
     public var source: String

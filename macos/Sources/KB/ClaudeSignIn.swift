@@ -165,7 +165,7 @@ extension AppModel {
         let script = """
         #!/bin/zsh -il
         clear
-        echo "Sign in to Claude for Mindmill. When it says Login successful, go back to Mindmill and press Check Again."
+        echo "Sign in to Claude for MindWheel. When it says Login successful, go back to MindWheel and press Check Again."
         echo
         \(quote(exe.path)) auth login
         """
@@ -303,7 +303,7 @@ struct ClaudeSignInSheet: View {
         case .waiting:
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text("Finish signing in in your browser. Mindmill carries on by itself when you're done.")
+                Text("Finish signing in in your browser. MindWheel carries on by itself when you're done.")
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let url = signIn.url {

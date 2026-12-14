@@ -11,7 +11,7 @@ public struct ActionArea: Equatable, Sendable {
     }
 }
 
-/// Everything in Mindmill that voice, the phone, the assistant session or a real-time voice model can do. Each one
+/// Everything in MindWheel that voice, the phone, the assistant session or a real-time voice model can do. Each one
 /// runs the same app function its button runs, so what it changes shows in the app at once.
 public enum ActionCatalog {
     static let scope = ActionParam("scope", "The project (scope) id or name; leave out for the current project.")
@@ -202,17 +202,17 @@ public enum ActionCatalog {
             ]),
         ]),
         ActionArea("Tasks", [
-            ActionSpec("tasks.list", "Tasks (and other items) in Mindmill's own tracker of a project, open ones unless asked.", params: [
+            ActionSpec("tasks.list", "Tasks (and other items) in MindWheel's own tracker of a project, open ones unless asked.", params: [
                 scope, ActionParam("kind", "task (default), pbi, bug, feature or all", choices: ["task", "pbi", "bug", "feature", "all"]),
                 ActionParam("done", .boolean, "Also the done and removed ones"),
             ]),
-            ActionSpec("task.create", "Add a task (or a PBI, bug or feature) to Mindmill's own tracker of a project.", risk: .write, params: [
+            ActionSpec("task.create", "Add a task (or a PBI, bug or feature) to MindWheel's own tracker of a project.", risk: .write, params: [
                 ActionParam("title", "A short title", required: true), scope,
                 ActionParam("kind", "task (default), pbi, bug or feature", choices: ["task", "pbi", "bug", "feature"]),
                 ActionParam("description", "More about it"),
                 ActionParam("parent", .integer, "The PBI or bug a task belongs to, or the feature a PBI or bug belongs to"),
             ]),
-            ActionSpec("task.update", "Change a task in Mindmill's own tracker: its state, title or description.", risk: .write, params: [
+            ActionSpec("task.update", "Change a task in MindWheel's own tracker: its state, title or description.", risk: .write, params: [
                 ActionParam("id", .integer, "The item's number", required: true), scope,
                 ActionParam("state", "To Do, In Progress, Done or Removed for a task; New, Approved, Committed, Done or Removed otherwise"),
                 ActionParam("title", "A new title"), ActionParam("description", "A new description"),
@@ -316,7 +316,7 @@ public enum ActionCatalog {
             ActionSpec("workitem.session", "Open a Build session for a work item without a first message: the one already on it, else a new one.", risk: .write, params: [
                 ActionParam("id", .integer, "The work item number", required: true), scope,
             ]),
-            ActionSpec("workitem.tags.align", "Write a work item's aligned Mindmill tags to the tracker.", risk: .external,
+            ActionSpec("workitem.tags.align", "Write a work item's aligned MindWheel tags to the tracker.", risk: .external,
                        params: [ActionParam("id", .integer, "The work item number", required: true), scope],
                        confirm: "Write the tags of {id} to the tracker?"),
             ActionSpec("backlog.proposed", "Backlog items proposed in the knowledge base, not yet in the tracker.", params: [scope]),
@@ -361,7 +361,7 @@ public enum ActionCatalog {
                            ActionParam("accept_suggestions", .boolean, "Also apply the suggested decision to every other item the owner filter shows"),
                            owner, scope,
                        ], confirm: "Apply these sprint decisions in the tracker?"),
-            ActionSpec("sprint.create", "Add the next sprint to Mindmill's own tracker: the same length as the last one, starting after it, unless given.",
+            ActionSpec("sprint.create", "Add the next sprint to MindWheel's own tracker: the same length as the last one, starting after it, unless given.",
                        risk: .write, params: [
                            ActionParam("name", "Its name; leave out for the next number"), ActionParam("start", "First day, YYYY-MM-DD"),
                            ActionParam("finish", "Last day, YYYY-MM-DD"), scope,
@@ -528,11 +528,11 @@ public enum ActionCatalog {
                 ActionParam("id", "The scan's id", required: true), ActionParam("findings", .strings, "Finding ids; leave out for all"),
             ]),
             ActionSpec("repos.pull", "Pull the latest of a project's repositories (fast-forward only).", risk: .write, params: [scope]),
-            ActionSpec("people.list", "People Mindmill knows: names, emails.", params: [ActionParam("query", "Only matching")]),
+            ActionSpec("people.list", "People MindWheel knows: names, emails.", params: [ActionParam("query", "Only matching")]),
             ActionSpec("people.refresh", "Read the people directory again.", risk: .write),
         ]),
         ActionArea("Settings", [
-            ActionSpec("settings.get", "Mindmill's settings: the AI brain and models, voice, meetings, calendar and general ones."),
+            ActionSpec("settings.get", "MindWheel's settings: the AI brain and models, voice, meetings, calendar and general ones."),
             ActionSpec("settings.ai", "Choose the brain or the model for a task.", risk: .write, params: [
                 ActionParam("task", "The task, or brain for the main AI", required: true, choices: ["brain"] + AITask.allCases.map(\.rawValue)),
                 ActionParam("model", "A model (opus, sonnet, haiku…); empty uses the default"),

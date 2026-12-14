@@ -61,9 +61,9 @@ public final class TestRunner {
     /// Whether a session can be started to fix a build; nil: whether this machine has Claude.
     var brainAvailable: (() -> Bool)?
 
-    unowned let engine: MindmillEngine
+    unowned let engine: MindWheelEngine
 
-    init(engine: MindmillEngine, folder: URL? = nil) {
+    init(engine: MindWheelEngine, folder: URL? = nil) {
         self.engine = engine
         center = folder.map { TestCenter(root: $0.appendingPathComponent("deliveries"), storeURL: $0.appendingPathComponent("testing.json")) }
             ?? TestCenter()
@@ -364,9 +364,9 @@ public final class TestRunner {
         if let note = CompatibilityCheck.sessionNote(plan.compatibility) { parts.append(note) }
         if plan.isSetUp {
             let how = plan.targets.compactMap { t in t.method.flatMap { t.adapter.method($0) }.map { "\(t.title): \($0.title)" } }
-            parts.append("Testing is set up in Mindmill (\(how.joined(separator: "; "))); builds are delivered to the user's phone at checkpoints, so don't set that up yourself. To suggest a change to the test set-up, run `kb test suggest --scope \(scope) --text '<what and why>'`.")
+            parts.append("Testing is set up in MindWheel (\(how.joined(separator: "; "))); builds are delivered to the user's phone at checkpoints, so don't set that up yourself. To suggest a change to the test set-up, run `kb test suggest --scope \(scope) --text '<what and why>'`.")
         }
-        parts.append("When the user asks to test or try what you built, run `kb test deliver` (`--target <name>` for one app): Mindmill builds your version, from your own copy of the code, and sends it to them as the project's testing says. Don't build or install it for them yourself. When you work in a separate copy of the code (a git worktree), tell Mindmill once with `kb crew folder me <its path>`.")
+        parts.append("When the user asks to test or try what you built, run `kb test deliver` (`--target <name>` for one app): MindWheel builds your version, from your own copy of the code, and sends it to them as the project's testing says. Don't build or install it for them yourself. When you work in a separate copy of the code (a git worktree), tell MindWheel once with `kb crew folder me <its path>`.")
         return parts.isEmpty ? "" : "\n" + parts.joined(separator: "\n")
     }
 
@@ -574,7 +574,7 @@ public final class TestRunner {
         return TestSources.sessionCopy(TestSources.checkouts(porcelain: r.output), reported: s.folders, texts: texts)
     }
 
-    /// Mindmill's own copy of `repo` at the latest commit of the remote's main branch, fetched first: a detached git
+    /// MindWheel's own copy of `repo` at the latest commit of the remote's main branch, fetched first: a detached git
     /// worktree outside the repository, so the project's folder, its branch and its uncommitted work stay as they are.
     /// The small ignored files a build needs (`local.properties`, `.env`…) are copied over from the project's folder.
     /// Nil when `repo` isn't a git repository with a remote, or its main branch can't be found: then the folder is
@@ -904,7 +904,7 @@ public final class TestRunner {
         }
     }
 
-    /// Fix testing: undoes what keeps builds failing until Mindmill restarts. Stops builds and dev servers, ends
+    /// Fix testing: undoes what keeps builds failing until MindWheel restarts. Stops builds and dev servers, ends
     /// Gradle's background processes, marks builds that never finished, reads the login shell's environment again and
     /// looks at this machine's tools again. Returns what it did, a sentence each.
     public func repair(scope: String?) async -> [String] {
@@ -1203,7 +1203,7 @@ public final class TestRunner {
         let data = statusJSON(scope: scope)
         guard plan.isSetUp else {
             return ActionResult(plan.targets.isEmpty ? "Testing isn't set up for this project yet." :
-                "Testing isn't set up yet. Mindmill found \(plan.targets.map { $0.type.title.lowercased() }.joined(separator: " and ")).", data: data)
+                "Testing isn't set up yet. MindWheel found \(plan.targets.map { $0.type.title.lowercased() }.joined(separator: " and ")).", data: data)
         }
         let ready = plan.targets.filter(ready).count
         var speech = "\(ready) of \(plan.targets.count) test target\(plan.targets.count == 1 ? " is" : "s are") ready."
@@ -1217,7 +1217,7 @@ public final class TestRunner {
     // MARK: Remote methods and actions
 
     /// Registers the testing methods and actions; `engine.tests` (and its saved state) is only read when one is called.
-    static func register(on engine: MindmillEngine) {
+    static func register(on engine: MindWheelEngine) {
         engine.methods.register(["test.status", "test.download", "test.installed", "test.send", "test.log", "test.sources", "test.fix", "test.remove",
                                  "preview.get", "review.list", "review.respond"]) { method in
             { [unowned engine] client, p in try await engine.tests.call(method, p, from: client) }
@@ -1379,14 +1379,14 @@ public final class TestRunner {
             return ["speech": "Builds aren't approved any more: test it, then tell the session what to change."]
 
         default:
-            throw RemoteError(code: "unknown_method", message: "Mindmill on this \(engine.platform.machineWord) doesn't know \(method). Update it.")
+            throw RemoteError(code: "unknown_method", message: "MindWheel on this \(engine.platform.machineWord) doesn't know \(method). Update it.")
         }
     }
 
     public func fixSpeech(_ s: WorkSession, continued: Bool) -> String {
         let title = SessionTitle.split(s.title).text
         return (continued ? "Asked “\(title)” to fix it." : "Started “\(title)” to fix it.")
-            + " When it's done, Mindmill builds it again and sends you the new version."
+            + " When it's done, MindWheel builds it again and sends you the new version."
     }
 
     /// The backend preview's "try this call": the engine makes it against the target's local service.

@@ -93,7 +93,7 @@ struct OptionalDateField: View {
                 Button("Set Due Date") { value = KBDate.today(Calendar.current.date(byAdding: .day, value: 7, to: Date()) ?? Date()) }
                     .buttonStyle(.link)
                 if !value.isEmpty {
-                    Text(value).foregroundStyle(.secondary).help("Not a date Mindmill can read; set one to replace it")
+                    Text(value).foregroundStyle(.secondary).help("Not a date MindWheel can read; set one to replace it")
                 }
             }
         }
@@ -125,7 +125,7 @@ struct MergeProposalCard: View {
                         .buttonStyle(.borderedProminent)
                         .help("Keep “\(keep.title)” with the sources, tags, due date and notes of both; the other is closed as merged")
                     Button("Not the Same") { model.dismissMerge(proposal) }
-                        .help("Keep both; Mindmill won't suggest merging these again")
+                        .help("Keep both; MindWheel won't suggest merging these again")
                 }
                 .controlSize(.small)
             }

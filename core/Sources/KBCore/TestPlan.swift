@@ -356,13 +356,13 @@ public enum TestAskText {
         case .desktopMac?, .desktopWindows?, .embedded?, .unknown?, nil:
             return once + ", and each checkpoint is built for you to try."
         case .ios?:
-            // iPhone builds install through Xcode's tools or TestFlight; Mindmill on the iPhone isn't needed.
+            // iPhone builds install through Xcode's tools or TestFlight; MindWheel on the iPhone isn't needed.
             return once + ", and builds reach your iPhone at each checkpoint."
         default:
             let phones = facts.phones(for: platform).map(\.name)
             let kind = platform == RemotePlatform.android ? "Android phone" : "phone"
             if !facts.phonePaired(platform) {
-                return once + ". No \(kind) has Mindmill paired yet; setting up shows how."
+                return once + ". No \(kind) has MindWheel paired yet; setting up shows how."
             }
             let target = phones.isEmpty ? "your \(kind)" : phones.count == 1 ? phones[0]
                 : phones.dropLast().joined(separator: ", ") + " and " + phones[phones.count - 1]

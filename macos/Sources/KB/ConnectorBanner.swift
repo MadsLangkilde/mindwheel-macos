@@ -31,7 +31,7 @@ struct ConnectorBanner: View {
                         Text("Until then the calendar isn't synced.").foregroundStyle(.secondary)
                     }
                     Text(model.connectorsChecking ? "Checking now…"
-                         : model.connectorsChecked.map { "Checked at \(MeetingController.clock($0)). Mindmill checks again by itself and syncs once it works." } ?? "")
+                         : model.connectorsChecked.map { "Checked at \(MeetingController.clock($0)). MindWheel checks again by itself and syncs once it works." } ?? "")
                         .font(.caption).foregroundStyle(.tertiary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -39,7 +39,7 @@ struct ConnectorBanner: View {
                     Button("Reconnect…") { model.fixConnector(problems.first?.server) }
                         .buttonStyle(.borderedProminent)
                         .help(problems.first?.server.fromClaudeAI ?? true
-                              ? "Opens claude.ai → Settings → Connectors. Mindmill checks again when you come back."
+                              ? "Opens claude.ai → Settings → Connectors. MindWheel checks again when you come back."
                               : "Opens Claude Code's /mcp in Terminal.")
                     if calendarAffected(problems) {
                         Button("Choose Calendar…") {
@@ -170,7 +170,7 @@ struct MeetingDayRow: View {
             Button("Work on It with \(Brain.name)…") { model.workWithClaude(.entry(entry.id, title: entry.title)) }
             Divider()
             Button("Open Meeting Window") { model.openMeeting(entry.id) }
-            Button("Show in Mindmill") { model.openLink(entry.id.rawValue) }
+            Button("Show in MindWheel") { model.openLink(entry.id.rawValue) }
             Button("Not Relevant Today") { model.setMeetingNotRelevant(entry.id, true) }
             Menu("Move to Scope") {
                 ForEach(model.index.projects.filter { $0.id != entry.project }, id: \.id) { p in

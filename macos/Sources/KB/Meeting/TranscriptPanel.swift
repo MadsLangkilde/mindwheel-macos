@@ -93,16 +93,16 @@ struct TranscriptPanel: View {
                 Button { t.dismissError() } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
             }
             if t.screenPermissionMissing {
-                Text("Already on in System Settings? That switch can belong to an older build of Mindmill. Reset it, allow Mindmill when macOS asks, then reopen Mindmill.")
+                Text("Already on in System Settings? That switch can belong to an older build of MindWheel. Reset it, allow MindWheel when macOS asks, then reopen MindWheel.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
                     Button("Reset Permission") { LiveTranscriber.resetScreenPermission() }
-                        .help("Clears Mindmill's Screen & System Audio Recording entry and asks again")
+                        .help("Clears MindWheel's Screen & System Audio Recording entry and asks again")
                     Button("Open Settings") {
                         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
                     }
-                    Button("Reopen Mindmill") { LiveTranscriber.relaunch() }
-                        .help("macOS applies the screen-recording permission only after Mindmill restarts")
+                    Button("Reopen MindWheel") { LiveTranscriber.relaunch() }
+                        .help("macOS applies the screen-recording permission only after MindWheel restarts")
                 }
                 .controlSize(.small)
             } else if settings {

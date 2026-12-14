@@ -15,7 +15,7 @@ extension AppModel {
         return shell.claude.map(ClaudeAvailability.found) ?? .missing
     }
 
-    /// The plugin KB runs: a folder chosen in Settings, else the copy inside Mindmill.app.
+    /// The plugin KB runs: a folder chosen in Settings, else the copy inside MindWheel.app.
     var pluginLocation: (path: String, source: PluginLocation.Source) { Self.currentPluginLocation }
 
     nonisolated static var currentPluginLocation: (path: String, source: PluginLocation.Source) {

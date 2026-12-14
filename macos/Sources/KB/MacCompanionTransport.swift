@@ -198,7 +198,7 @@ final class NWCompanionConnection: CompanionConnection, @unchecked Sendable {
     func close() { connection.cancel() }
 }
 
-/// Connecting to other people's Mindmills: Bonjour browsing for `_mindmill._tcp`, and a TLS WebSocket that only
+/// Connecting to other people's MindWheels: Bonjour browsing for `_mindmill._tcp`, and a TLS WebSocket that only
 /// accepts the certificate the link pins.
 @MainActor
 final class MacDialer: CompanionDialing {

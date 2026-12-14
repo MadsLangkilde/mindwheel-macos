@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Mindmill.app into macos/build. With --release, also packs it into build/Mindmill-<version>.dmg to hand out;
+# Builds MindWheel.app into macos/build. With --release, also packs it into build/MindWheel-<version>.dmg to hand out;
 # with --install, also copies it to ~/Applications. The two can be combined.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -17,17 +17,17 @@ done
 swift build -c release
 BIN="$(swift build -c release --show-bin-path)/KB"
 
-APP=build/Mindmill.app
+APP=build/MindWheel.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/Mindmill"
+cp "$BIN" "$APP/Contents/MacOS/MindWheel"
 
 ICON=build/AppIcon.icns
-LOGO=../art/mindmill-logo.svg
-if [ ! -f "$ICON" ] || [ Scripts/make-icon.swift -nt "$ICON" ] || [ "$LOGO" -nt "$ICON" ]; then
-  swiftc -O -o build/make-icon Scripts/make-icon.swift
+ICONS=../branding/app-icons/macos/AppIcon.appiconset
+if [ ! -f "$ICON" ] || [ -n "$(find "$ICONS" -newer "$ICON")" ]; then
   rm -rf build/AppIcon.iconset
-  build/make-icon "$LOGO" build/AppIcon.iconset
+  mkdir -p build/AppIcon.iconset
+  cp "$ICONS"/icon_*.png build/AppIcon.iconset/
   iconutil -c icns build/AppIcon.iconset -o "$ICON"
 fi
 cp "$ICON" "$APP/Contents/Resources/AppIcon.icns"
@@ -49,9 +49,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Mindmill</string>
-  <key>CFBundleDisplayName</key><string>Mindmill</string>
-  <key>CFBundleExecutable</key><string>Mindmill</string>
+  <key>CFBundleName</key><string>MindWheel</string>
+  <key>CFBundleDisplayName</key><string>MindWheel</string>
+  <key>CFBundleExecutable</key><string>MindWheel</string>
   <key>CFBundleIdentifier</key><string>dk.langkilde.kb</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
@@ -65,15 +65,15 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSSupportsAutomaticTermination</key><false/>
-  <key>NSMicrophoneUsageDescription</key><string>Mindmill transcribes a meeting on this Mac when you turn on Transcribe. The audio is never stored or sent anywhere.</string>
-  <key>NSLocalNetworkUsageDescription</key><string>Mindmill lets your phones and other people's Mindmills on this network find and reach this Mac, as you allow in Settings → Remote and Network.</string>
+  <key>NSMicrophoneUsageDescription</key><string>MindWheel transcribes a meeting on this Mac when you turn on Transcribe. The audio is never stored or sent anywhere.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>MindWheel lets your phones and other people's MindWheels on this network find and reach this Mac, as you allow in Settings → Remote and Network.</string>
   <key>NSBonjourServices</key><array><string>_mindmill._tcp</string></array>
-  <key>NSSpeechRecognitionUsageDescription</key><string>Mindmill turns meeting audio into text on this Mac, without sending it anywhere.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>MindWheel turns meeting audio into text on this Mac, without sending it anywhere.</string>
   <key>UTExportedTypeDeclarations</key>
   <array>
     <dict>
       <key>UTTypeIdentifier</key><string>dk.langkilde.kb.session</string>
-      <key>UTTypeDescription</key><string>Mindmill Session</string>
+      <key>UTTypeDescription</key><string>MindWheel Session</string>
       <key>UTTypeConformsTo</key><array><string>public.data</string></array>
     </dict>
   </array>
@@ -103,39 +103,40 @@ echo "Built $(pwd)/$APP ($VERSION, build $BUILD)"
 # notarized, so macOS asks the user to allow it once.
 if [ "$RELEASE" = 1 ]; then
   STAGE=build/dmg
-  DMG="build/Mindmill-$VERSION.dmg"
+  DMG="build/MindWheel-$VERSION.dmg"
   rm -rf "$STAGE" "$DMG"
   mkdir -p "$STAGE"
   cp -R "$APP" "$STAGE/"
   ln -s /Applications "$STAGE/Applications"
   cat > "$STAGE/Read Me First.txt" <<TXT
-Mindmill $VERSION
+MindWheel $VERSION
 
-1. Drag Mindmill to Applications.
-2. Open Mindmill. The first time, macOS says it can't check it: open System Settings → Privacy & Security,
-   scroll down and click Open Anyway next to Mindmill.
-3. Mindmill walks you through the rest: Claude Code, signing in, where your knowledge base lives, and your tools.
+1. Drag MindWheel to Applications.
+2. Open MindWheel. The first time, macOS says it can't check it: open System Settings → Privacy & Security,
+   scroll down and click Open Anyway next to MindWheel.
+3. MindWheel walks you through the rest: Claude Code, signing in, where your knowledge base lives, and your tools.
 
-Mindmill needs macOS 14 or later.
+MindWheel needs macOS 14 or later.
 TXT
-  hdiutil create -volname "Mindmill $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
+  hdiutil create -volname "MindWheel $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
   rm -rf "$STAGE"
   echo "Packed $(pwd)/$DMG"
 fi
 
 if [ "$INSTALL" = 1 ]; then
-  DEST="$HOME/Applications/Mindmill.app"
+  DEST="$HOME/Applications/MindWheel.app"
   mkdir -p "$HOME/Applications"
   rm -rf "$DEST"
   cp -R "$APP" "$DEST"
   LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
   "$LSREGISTER" -f "$DEST" || true
   echo "Installed $DEST"
-  # The app was called KB before; take the old copy away so kb:// links and Spotlight find only Mindmill.
-  OLD="$HOME/Applications/KB.app"
-  if [ -d "$OLD" ] && [ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$OLD/Contents/Info.plist" 2>/dev/null)" = dk.langkilde.kb ]; then
-    "$LSREGISTER" -u "$OLD" || true
-    rm -rf "$OLD"
-    echo "Removed the old $OLD"
-  fi
+  # The app was called KB and then Mindmill before; take old copies away so kb:// links and Spotlight find only MindWheel.
+  for OLD in "$HOME/Applications/KB.app" "$HOME/Applications/Mindmill.app"; do
+    if [ -d "$OLD" ] && [ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$OLD/Contents/Info.plist" 2>/dev/null)" = dk.langkilde.kb ]; then
+      "$LSREGISTER" -u "$OLD" || true
+      rm -rf "$OLD"
+      echo "Removed the old $OLD"
+    fi
+  done
 fi

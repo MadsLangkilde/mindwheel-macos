@@ -1328,7 +1328,7 @@ struct LooseTasksView: View {
     }
 }
 
-/// The session header's work item: open it in the scope's tracker (or under Backlog for Mindmill's own), or copy
+/// The session header's work item: open it in the scope's tracker (or under Backlog for MindWheel's own), or copy
 /// its link.
 struct WorkItemHeaderButton: View {
     @Environment(AppModel.self) private var model

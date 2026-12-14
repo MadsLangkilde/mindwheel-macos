@@ -4,13 +4,13 @@ import Testing
 @testable import KBEngine
 
 #if canImport(CryptoKit)
-/// Someone else's Mindmill joining this one: the challenge, the owner's decision, and only what is shared.
+/// Someone else's MindWheel joining this one: the challenge, the owner's decision, and only what is shared.
 @MainActor
 @Suite struct NetworkEngineTests {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("kb-net-\(UUID().uuidString)")
     let defaults = UserDefaults(suiteName: "kb-net-\(UUID().uuidString)")!
 
-    func makeEngine(_ name: String = "host", dialer: CompanionDialing? = nil) throws -> (MindmillEngine, FakeTransport) {
+    func makeEngine(_ name: String = "host", dialer: CompanionDialing? = nil) throws -> (MindWheelEngine, FakeTransport) {
         let root = self.root.appendingPathComponent(name)
         let defaults = UserDefaults(suiteName: "kb-net-\(UUID().uuidString)")!
         let url = root.appendingPathComponent("kb.json")
@@ -20,7 +20,7 @@ import Testing
         var platform = EnginePlatform(name: "Mac", machineWord: "Mac", secrets: MemorySecretStore(), transport: transport,
                                       defaults: defaults, pluginRoot: { "/nonexistent" })
         platform.dialer = dialer
-        let engine = MindmillEngine(rootPath: root.path, platform: platform, remoteFolder: root.appendingPathComponent("remote"))
+        let engine = MindWheelEngine(rootPath: root.path, platform: platform, remoteFolder: root.appendingPathComponent("remote"))
         engine.isolate(in: root.appendingPathComponent("data"))
         engine.reload()
         return (engine, transport)
@@ -191,7 +191,7 @@ import Testing
         #expect(host.factories.factory(shared)?.partnerClaims.isEmpty == true)
     }
 
-    @Test func aTailnetMindmillIsAskedWithoutJoining() async throws {
+    @Test func aTailnetMindWheelIsAskedWithoutJoining() async throws {
         let (host, transport) = try makeEngine("host")
         var s = NetworkSettings()
         s.joining = .ask
@@ -201,7 +201,7 @@ import Testing
         let dialer = PipeDialer { conn in listener.onConnection?(conn) }
         let challenge = await NetworkLinks.oneCall(dialer, .host("100.64.0.9", port: 7878), fingerprint: "ab", method: "join.challenge")
         #expect(challenge?["joining"]?.bool == true)
-        let l = MindmillLink.asked(fingerprint: String(repeating: "AB", count: 32), challenge: challenge, hosts: ["100.64.0.9", "studio.tail.ts.net"],
+        let l = MindWheelLink.asked(fingerprint: String(repeating: "AB", count: 32), challenge: challenge, hosts: ["100.64.0.9", "studio.tail.ts.net"],
                                    port: 7878, fallbackName: "studio")
         #expect(l.owner == host.network.ownerName)
         #expect(l.name == challenge?["name"]?.string)

@@ -49,7 +49,7 @@ extension SessionHub {
         let last = Set(defaults.array(forKey: Self.stuckPRsReportedKey) as? [Int] ?? [])
         defaults.set(stuck.map(\.id), forKey: Self.stuckPRsReportedKey)
         guard !stuck.isEmpty, force || (PRRescue.shouldReport(stuck, lastReported: last) && prRescueSession == nil) else { return false }
-        deliver(PRRescue.report(stuck), to: ensureOverseer(), from: "the Mindmill app")
+        deliver(PRRescue.report(stuck), to: ensureOverseer(), from: "the MindWheel app")
         if !force {
             engine.report("\(stuck.count) approved PR\(stuck.count == 1 ? " is" : "s are") stuck. The overview session asks what to do.")
         }
@@ -182,7 +182,7 @@ extension SessionHub {
 
     /// What finished the session's work, for the Archive question.
     public func doneReason(_ s: WorkSession) -> String {
-        if s.folderGone { return "Its folder “\(s.workingDirectory.lastPathComponent)” was deleted outside Mindmill." }
+        if s.folderGone { return "Its folder “\(s.workingDirectory.lastPathComponent)” was deleted outside MindWheel." }
         if let o = s.prOutcome, landing(s)?.waitsToMerge != true { return o.text }
         let about = s.about ?? ""
         if let id = Self.number(about, "wi:") {

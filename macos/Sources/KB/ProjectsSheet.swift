@@ -326,7 +326,7 @@ struct ProjectEditor: View {
         } header: {
             Text("Projects")
         } footer: {
-            Text("The folders on this Mac the code is in, usually one repository each. Each is a project with a scope of its own, to see only that project. A session started in a folder works in the scopes that work there, and a folder's knowledgebase/ shows in Mindmill right away.")
+            Text("The folders on this Mac the code is in, usually one repository each. Each is a project with a scope of its own, to see only that project. A session started in a folder works in the scopes that work there, and a folder's knowledgebase/ shows in MindWheel right away.")
                 .foregroundStyle(.secondary)
         }
     }
@@ -463,7 +463,7 @@ private struct AddLocationChoices: View {
                     .buttonStyle(.borderless)
                     .disabled(running)
             }
-            Text("Mindmill clones it with git on this Mac and adds the folder as a project. It uses your git sign-in, or the GitHub or Azure CLI's when you're signed in there.")
+            Text("MindWheel clones it with git on this Mac and adds the folder as a project. It uses your git sign-in, or the GitHub or Azure CLI's when you're signed in there.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(10)

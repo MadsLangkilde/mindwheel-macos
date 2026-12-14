@@ -20,14 +20,14 @@ struct KeepSessionBar: View {
                 .controlSize(.small)
                 .fixedSize()
                 Text(session.isIncognito
-                     ? "Not saved, nothing from it goes into the knowledge base, and it's gone when you close Mindmill."
+                     ? "Not saved, nothing from it goes into the knowledge base, and it's gone when you close MindWheel."
                      : "Saved with the first message. Leave it empty and it goes.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         } else if session.isIncognito {
             bar {
-                Label("Incognito: not saved, nothing from it goes into the knowledge base, and it's gone when you close Mindmill.",
+                Label("Incognito: not saved, nothing from it goes into the knowledge base, and it's gone when you close MindWheel.",
                       systemImage: "eye.slash")
                     .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

@@ -18,7 +18,7 @@ import Testing
         try text.write(to: url, atomically: true, encoding: .utf8)
     }
 
-    func makeEngine(plugin: String = PlanEngineTests.plugin) throws -> MindmillEngine {
+    func makeEngine(plugin: String = PlanEngineTests.plugin) throws -> MindWheelEngine {
         try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
         try write(root.appendingPathComponent("shared/kb.json"), """
         {"version": 2, "projects": [{"id": "p", "title": "P", "scopes": [
@@ -31,7 +31,7 @@ import Testing
         defaults.set("Me", forKey: "myName")
         let platform = EnginePlatform(name: "Windows", machineWord: "PC", secrets: MemorySecretStore(), transport: FakeTransport(),
                                       defaults: defaults, pluginRoot: { plugin })
-        let engine = MindmillEngine(rootPath: root.path, platform: platform, remoteFolder: base.appendingPathComponent("remote"))
+        let engine = MindWheelEngine(rootPath: root.path, platform: platform, remoteFolder: base.appendingPathComponent("remote"))
         engine.isolate(in: base.appendingPathComponent("data"))
         engine.reload()
         return engine
@@ -39,7 +39,7 @@ import Testing
 
     /// Runs an action from the UI channel (no confirmation); a failure throws its sentence.
     @discardableResult
-    func run(_ engine: MindmillEngine, _ name: String, _ params: JSONValue = [:]) async throws -> ActionResult {
+    func run(_ engine: MindWheelEngine, _ name: String, _ params: JSONValue = [:]) async throws -> ActionResult {
         switch await engine.actions.run(name, params, channel: .ui) {
         case .done(let r): return r
         case .confirm(_, let q): throw ActionError("confirm: \(q)")
@@ -232,8 +232,8 @@ import Testing
     }
 
     @Test func helpers() {
-        #expect(MindmillEngine.pullOutcome("android: pulled 3 commits\n", count: 1).message == "Pulled android.")
-        #expect(MindmillEngine.pullOutcome("android: not pulled (local changes)\n", count: 2).ok == false)
+        #expect(MindWheelEngine.pullOutcome("android: pulled 3 commits\n", count: 1).message == "Pulled android.")
+        #expect(MindWheelEngine.pullOutcome("android: not pulled (local changes)\n", count: 2).ok == false)
         #expect(BacklogCenter.parseBrainVerdicts("1: same\n#2: different\n3: maybe").map(\.1) == ["same", "different"])
         #expect(RoutineCenter.firstLine("\n  calendar: 3 meetings\nmore") == "calendar: 3 meetings")
         #expect(ActionText.clock(Date(timeIntervalSince1970: 0)).count == 5)

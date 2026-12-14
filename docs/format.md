@@ -1,27 +1,27 @@
 # Knowledge base format
 
 The knowledge base is a folder of Markdown files, by default a git repo at `~/projects/knowledge`.
-People edit it in the Mindmill app or any editor. Claude edits it with its normal file tools. Nothing is
+People edit it in the MindWheel app or any editor. Claude edits it with its normal file tools. Nothing is
 cached anywhere else: whatever is on disk is the truth, so a save takes effect at once.
 
 ## Instances
 
-kb's config, `~/.config/kb/config.json`, names the knowledge base `kb` and the app use (`root`). Mindmill also keeps
+kb's config, `~/.config/kb/config.json`, names the knowledge base `kb` and the app use (`root`). MindWheel also keeps
 its instances there: each a knowledge base of its own, one open at a time.
 
 ```json
 {
-  "root": "~/Mindmill/knowledgebase",
+  "root": "~/MindWheel/knowledgebase",
   "instance": "main",
   "instances": [
-    {"id": "main", "name": "Main", "root": "~/Mindmill/knowledgebase"},
-    {"id": "acme", "name": "Acme", "root": "~/Mindmill/acme"}
+    {"id": "main", "name": "Main", "root": "~/MindWheel/knowledgebase"},
+    {"id": "acme", "name": "Acme", "root": "~/MindWheel/acme"}
   ]
 }
 ```
 
 `root` is always the open instance's folder; `kb layout migrate` moving it keeps the instance (by `instance`). The
-first instance, `main`, keeps Mindmill's own data in the data folder (`~/Library/Application Support/KB` on a Mac);
+first instance, `main`, keeps MindWheel's own data in the data folder (`~/Library/Application Support/KB` on a Mac);
 every other has `instances/<id>/` in it for its sessions, factories, crew, scans, sprints and testing.
 
 ## Layout
@@ -97,7 +97,7 @@ Team knowledge travels through each repository's Git, so the same files must wor
 }
 ```
 
-- `locations` (on a project, optional): the folders its code is in, each with a name, as the Mindmill app sets
+- `locations` (on a project, optional): the folders its code is in, each with a name, as the MindWheel app sets
   them up. Its scopes' `paths` point at these. A path a scope uses with no location here is shown under the
   scope's title (or the folder's name when several scopes use it).
 - `wide`: the project-wide scope. Every project has exactly one.
@@ -113,7 +113,7 @@ Team knowledge travels through each repository's Git, so the same files must wor
 Version 1 files (a flat `projects` list with no `scopes`) still work: each entry is then a scope that is
 its own project.
 
-Set up projects and scopes from the CLI (or the Mindmill app):
+Set up projects and scopes from the CLI (or the MindWheel app):
 
 - `kb project list`, `kb project add --id <p> --title <t> [--wide-scope <id> --wide-title <title>]`
   (turns a v1 file into v2 first, each old project becoming its own project).
@@ -144,14 +144,14 @@ Set up projects and scopes from the CLI (or the Mindmill app):
     "Done", "tasks": [7], "task_state": "Done"}, {"id": 6, "do": "move", "sprint": "<path>", "tasks": [8]},
     {"id": 9, "do": "backlog"}]`, applies each on its own and prints `results[]` (`id, ok, message`). `tasks` move
     with a move or backlog, and take `task_state` with a state. Without `--yes` it only prints what would change.
-  - `kb sprint create [--scope S] [--name N] [--start D] [--finish D]`: the next sprint in Mindmill's own tracker,
+  - `kb sprint create [--scope S] [--name N] [--start D] [--finish D]`: the next sprint in MindWheel's own tracker,
     by default as long as the last one, starting the day after it ends (today if that has passed), its number one
     up. Azure DevOps answers with where to add the iteration instead.
 - `kb tracker mine` and `kb tracker backlog` also list the PBIs and bugs of every scope whose `tracker.kind` is
   `local` (`url` empty, `project`/`scopes` the scope), and need an Azure DevOps PAT only when an Azure DevOps
   tracker exists. For a `jira` or `local` scope the other `kb tracker` actions stop with a message saying where
   its work is.
-- `kb work …` is Mindmill's built-in tracker, kept in the scope's `work.json` (below). Every action takes `--scope`
+- `kb work …` is MindWheel's built-in tracker, kept in the scope's `work.json` (below). Every action takes `--scope`
   (default: this directory's scope); states are matched without regard to case.
   - `kb work list [--type T] [--state S] [--sprint <name>|current|none] [--all] [--json]`: a tree,
     `#id<TAB>type<TAB>state<TAB>sprint<TAB>title` indented under its parent; Done and Removed only with `--all` or
@@ -346,7 +346,7 @@ source names one (a link `…/_workitems/edit/431006`, `#431006`, "Feature 43100
 gives proposals written together for the same work each other's ids in `related`.
 
 - `kb backlog create <id>… [--sprint current|next|none] [--parent <n>|none] [--yes]`: creates proposals in the
-  scope's tracker (Azure DevOps, or Mindmill's own for a `local` tracker; a Jira scope stops with a message), one
+  scope's tracker (Azure DevOps, or MindWheel's own for a `local` tracker; a Jira scope stops with a message), one
   after the other. The parent is `--parent`, else the entry's `parent`, else the one the entry's text names
   (`Parent: Feature #431006`) or, failing that, the one its source entries clearly name ("under Feature #N",
   "Feature here: <link>"; timestamped transcript and screen lines don't count, and several candidates mean none),
@@ -479,18 +479,18 @@ again. No secrets: credentials stay where the user keeps them (for Azure DevOps,
 }
 ```
 
-`tracker.kind` is `azure-devops`, `local` (Mindmill's own tracker, `kb work`), `jira` (through Claude's Jira
+`tracker.kind` is `azure-devops`, `local` (MindWheel's own tracker, `kb work`), `jira` (through Claude's Jira
 connector, not the CLI), `github` or `none`. A scope
 without a tracker of its own (no `tracker`, or `none`) works in its project's Overview tracker, the wide scope's,
-when that has one: one board for the whole project, with Mindmill's own tracker in the Overview's `work.json`. `tracker.backlog_iteration` (optional) is where "Move to backlog" puts an
+when that has one: one board for the whole project, with MindWheel's own tracker in the Overview's `work.json`. `tracker.backlog_iteration` (optional) is where "Move to backlog" puts an
 Azure DevOps item; without it, `iteration_root`, else the project's root iteration.
 
-The Mindmill app remembers the last current sprint it saw per tracker, and the sprint reviews it offered, in
+The MindWheel app remembers the last current sprint it saw per tracker, and the sprint reviews it offered, in
 `~/Library/Application Support/KB/sprints.json`, never in the KB.
 
 ### work.json
 
-A `local` tracker's items, in `<private scope folder>/work.json`, written by `kb work` and the Mindmill app. Created on
+A `local` tracker's items, in `<private scope folder>/work.json`, written by `kb work` and the MindWheel app. Created on
 the first write, replaced atomically, pretty-printed; keys either side doesn't know are kept.
 
 ```json
@@ -576,7 +576,7 @@ model: sonnet       # model for the sessions it starts; empty is the default
 
 The app's Build mode runs implementation sessions: an overview session on top that knows every session,
 leads, and sessions under each lead. Sessions the app runs get `KB_SESSION_ID` and `KB_CREW_DIR`
-(default `~/Library/Application Support/KB/crew` on a Mac, `%APPDATA%\Mindmill\crew` on Windows). The app keeps `state.json` there up to date:
+(default `~/Library/Application Support/KB/crew` on a Mac, `%APPDATA%\MindWheel\crew` on Windows). The app keeps `state.json` there up to date:
 
 ```json
 {"updated": "2026-11-09T10:00:00Z", "sessions": [{"id": "…", "title": "Auth feature", "role": "lead",

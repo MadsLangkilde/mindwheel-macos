@@ -1,6 +1,6 @@
 ---
 name: goals
-description: Coach the user toward their personal long-term goals (a career step such as tech lead, a skill, a habit): define what a goal takes, suggest small concrete steps that fit their everyday work, and log progress. Use for "I want to become …", "set a goal", "how am I doing on my goal", "suggest next steps for my goal", "log that I …", and when the Mindmill app's goal coach starts it.
+description: Coach the user toward their personal long-term goals (a career step such as tech lead, a skill, a habit): define what a goal takes, suggest small concrete steps that fit their everyday work, and log progress. Use for "I want to become …", "set a goal", "how am I doing on my goal", "suggest next steps for my goal", "log that I …", and when the MindWheel app's goal coach starts it.
 allowed-tools: Bash(kb:*), Bash(python3:*), Read, Grep, Glob, Edit, Write, mcp__claude_ai_Microsoft_365__outlook_calendar_search, mcp__claude_ai_Microsoft_365__chat_message_search
 ---
 
@@ -79,7 +79,7 @@ Progress. When nothing fits, run `kb goal scanned <id>`. Never `kb goal log` it 
 - **Session briefs:** at most one closing line.
 - **Never** during a live meeting, never as a reason to change a task, and silence when nothing fits.
 
-## In the Mindmill app
+## In the MindWheel app
 
 The goal's coach chat sends `Suggest next steps` for its button: run the section above and reply with at most
 5 lines. `Find progress` runs Find progress for that goal; reply with at most 3 lines on what you proposed. Other messages are coaching questions; answer them briefly and concretely, citing what you used.

@@ -79,7 +79,7 @@ final class LiveTranscriber {
         level = [:]
         guard microphone || computerAudio else { return fail("Choose the microphone, the computer's audio, or both.") }
         guard await Self.speechAuthorized() else {
-            return fail("Mindmill may not use speech recognition. Allow it in System Settings → Privacy & Security → Speech Recognition.", settings: true)
+            return fail("MindWheel may not use speech recognition. Allow it in System Settings → Privacy & Security → Speech Recognition.", settings: true)
         }
         let wanted = locale == Self.auto ? Self.languages.map(\.id).filter { $0 != Self.auto } : [locale]
         let locales = wanted.filter { SFSpeechRecognizer(locale: Locale(identifier: $0))?.supportsOnDeviceRecognition == true }
@@ -90,7 +90,7 @@ final class LiveTranscriber {
         var started: [SpeechChannel] = []
         if microphone {
             guard await AVCaptureDevice.requestAccess(for: .audio) else {
-                return fail("Mindmill may not use the microphone. Allow it in System Settings → Privacy & Security → Microphone.", settings: true)
+                return fail("MindWheel may not use the microphone. Allow it in System Settings → Privacy & Security → Microphone.", settings: true)
             }
             let mic = makeChannel(computerAudio ? "You" : "Room", locales: locales)
             let engine = AVAudioEngine()
@@ -116,7 +116,7 @@ final class LiveTranscriber {
                 if denied { CGRequestScreenCaptureAccess() }
                 screenPermissionMissing = denied
                 let message = denied
-                    ? "Mindmill may not record the computer's audio, so the call isn't transcribed. Allow Mindmill under System Settings → Privacy & Security → Screen & System Audio Recording, then reopen Mindmill."
+                    ? "MindWheel may not record the computer's audio, so the call isn't transcribed. Allow MindWheel under System Settings → Privacy & Security → Screen & System Audio Recording, then reopen MindWheel."
                     : "Could not capture the computer's audio: \(error.localizedDescription)"
                 // The microphone still works: keep it running rather than lose the whole meeting.
                 guard !started.isEmpty else {
@@ -528,7 +528,7 @@ final class SpeechChannel: @unchecked Sendable {
 }
 
 extension LiveTranscriber {
-    /// Clears Mindmill's screen-recording entry, which can go stale after KB is rebuilt: System Settings still shows
+    /// Clears MindWheel's screen-recording entry, which can go stale after KB is rebuilt: System Settings still shows
     /// KB as allowed, but the grant belongs to the old build. macOS then asks again; KB must be reopened after.
     static func resetScreenPermission() {
         let p = Process()

@@ -3,7 +3,7 @@ import KBCore
 
 /// Instances in the engine (docs/remote-api.md, Instances): the list, a new one, a new project in one, and switching,
 /// which the host does.
-extension MindmillEngine {
+extension MindWheelEngine {
     /// The config's instances, with this engine's open one as current even when it started on `--root`.
     public func instanceList() -> InstanceList {
         var list = InstanceList.load(configURL: configURL)
@@ -23,7 +23,7 @@ extension MindmillEngine {
 
     /// Adds an instance for `folder`, making its knowledge base unless it has one.
     @discardableResult
-    public func createInstance(name: String, folder: URL) throws -> MindmillInstance {
+    public func createInstance(name: String, folder: URL) throws -> MindWheelInstance {
         var list = instanceList()
         let made = try list.add(name: name, root: folder.path)
         try InstanceFolder.prepare(folder)
@@ -32,7 +32,7 @@ extension MindmillEngine {
     }
 
     /// A new project in another instance's knowledge base; the open one's projects don't change.
-    public func addProject(_ draft: ProjectDraft, to target: MindmillInstance) throws -> (project: String, scopes: [String]) {
+    public func addProject(_ draft: ProjectDraft, to target: MindWheelInstance) throws -> (project: String, scopes: [String]) {
         let url = KBLayout.home(root: target.rootURL).appendingPathComponent("kb.json")
         let r = (try? Registry.load(url)) ?? Registry()
         if let problem = draft.problem(in: r) { throw InstanceError(problem) }
@@ -48,7 +48,7 @@ extension MindmillEngine {
             guard let name = p["name"]?.string, let path = p["path"]?.string, !path.isEmpty else {
                 throw RemoteError.badParams("Give the instance a name and a folder.")
             }
-            let made: MindmillInstance
+            let made: MindWheelInstance
             do {
                 made = try createInstance(name: name, folder: URL(fileURLWithPath: try FolderListing.underHome(path).full))
             } catch {
@@ -60,7 +60,7 @@ extension MindmillEngine {
 
         methods.register("app.restart") { [unowned self] _, p in
             guard let host = onRestart else {
-                throw RemoteError.unavailable("Mindmill on this \(platform.machineWord) can't restart itself; restart it there.")
+                throw RemoteError.unavailable("MindWheel on this \(platform.machineWord) can't restart itself; restart it there.")
             }
             if let reason = host(p["force"]?.bool == true) { return ["restarting": false, "reason": .string(reason)] }
             return ["restarting": true]

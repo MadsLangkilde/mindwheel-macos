@@ -28,7 +28,7 @@ enum LocalWorkFilter {
     }
 }
 
-/// Plan → Backlog for a scope that uses Mindmill's own tracker: features, PBIs, bugs and tasks.
+/// Plan → Backlog for a scope that uses MindWheel's own tracker: features, PBIs, bugs and tasks.
 struct LocalBacklogView: View {
     @Environment(AppModel.self) private var model
     let project: KBProject

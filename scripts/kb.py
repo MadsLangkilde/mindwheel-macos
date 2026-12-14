@@ -84,10 +84,10 @@ TEAM_GITATTRIBUTES = "* text=auto eol=lf\n"
 
 
 def app_data_dir() -> Path:
-    """Mindmill's own data, outside the KB: `%APPDATA%\\Mindmill` on Windows, `~/Library/Application Support/KB` on a Mac."""
+    """MindWheel's own data, outside the KB: `%APPDATA%\\MindWheel` on Windows, `~/Library/Application Support/KB` on a Mac."""
     if WINDOWS:
         base = os.environ.get("APPDATA") or str(Path("~/AppData/Roaming").expanduser())
-        return Path(base) / "Mindmill"
+        return Path(base) / "MindWheel"
     return Path("~/Library/Application Support/KB").expanduser()
 
 
@@ -412,7 +412,7 @@ def git_origin(cwd: Path) -> str:
 
 
 def resolve_project(projects: list[dict], cwd: Path) -> dict | None:
-    """The scope a session works in: `KB_SCOPE` when the Mindmill app set it (a scope over several repositories), else
+    """The scope a session works in: `KB_SCOPE` when the MindWheel app set it (a scope over several repositories), else
     the scope whose code folder holds `cwd`, else the one whose remote matches."""
     pinned = os.environ.get("KB_SCOPE", "").strip()
     if pinned:
@@ -1284,7 +1284,7 @@ def build_context(root: Path, cwd: Path) -> str:
     docs = project_docs(root, pid) if project.get("paths") else []
     if docs:
         out += ["", "### Project documentation (files in the repository; read them when the task touches them)"]
-        out += [f"- `{d['path']}` {d['title']}" + (" (edited in the Mindmill app, not in the repository yet)" if d["draft"] else "")
+        out += [f"- `{d['path']}` {d['title']}" + (" (edited in the MindWheel app, not in the repository yet)" if d["draft"] else "")
                 for d in docs[:MAX_FACTS]]
 
     today = dt.date.today().isoformat()
@@ -1390,17 +1390,17 @@ The index above is a title list. Read a full entry (`{kb} show <id>`, or Read th
    about another team or system, a new action) goes in the KB, not in Claude's auto-memory or only in meeting
    notes. If the user asked for it, write it (`mindmill:decide`, `kb new fact`, `kb new followup`). If they only
    mentioned it ("that's done already"), check whether the KB has it, then ask once (AskUserQuestion, or a
-   `choices` block in the Mindmill app) what to record and where, for example "Follow-up in <scope>, marked done",
+   `choices` block in the MindWheel app) what to record and where, for example "Follow-up in <scope>, marked done",
    and write it on yes. Pick the scope by what the item is about (rule 6). What you noticed yourself, without
    the user saying it, is proposed where it belongs, for the user to add or dismiss with one click:
    `kb inbox add --section <facts|decisions|ideas|followups|references|architecture|notes|backlog>
-   --proposed-by session:<session id> --title … --summary … --reason "<what showed it>"` (in the Mindmill app
+   --proposed-by session:<session id> --title … --summary … --reason "<what showed it>"` (in the MindWheel app
    `$KB_SESSION_ID` is the session id). Propose as you go when something durable comes up (a fact about the
    code or a system, a decision taken in passing, an idea for later, a loose end, a page worth keeping), at most a
    few per task, after checking with `kb search` that it isn't there already, and say so in one line.
 4. **Meetings** run through `mindmill:meeting` (and `mindmill:prep`); work items through `mindmill:work-item`; questions
    that need more than the index through `mindmill:ask`; "start my day" through `mindmill:today`.
-5. Entries can be edited by the user at any time in the Mindmill app. The prompt hook reports files that changed
+5. Entries can be edited by the user at any time in the MindWheel app. The prompt hook reports files that changed
    since your last turn; reread those before using them.
 6. **Scopes.** Everything you write goes under this session's scope `{pid}` unless it belongs elsewhere. A
    project is split into scopes (listed at the top). Write each entry in the scope it mainly belongs to
@@ -1417,7 +1417,7 @@ The index above is a title list. Read a full entry (`{kb} show <id>`, or Read th
    user) shows a fact in the index may no longer hold, don't edit the fact. Run
    `{kb} fact challenge <fact id> --by <what showed it> --question '<what may have changed>'`, with the
    corrected text on stdin and `--body-stdin` when you know it, and say so in one line. The user decides in
-   the Mindmill app."""
+   the MindWheel app."""
 
 GOALS_RULE = """9. **Side goals** are the user's personal long-term goals, a quiet background agenda. When what
    the user did in this session moves one of them forward, propose it as a line for the goal's log:
@@ -1546,9 +1546,9 @@ UNTRUSTED = re.compile(r"Workspace not trusted\. Run `claude` in (.+?) once"
                        r"|Added folder not trusted: (\S+?)(?: \(part of the repository at ([^)]+)\))?[.\s]")
 
 
-TRUST_HOW = ("Folder trust in a Mindmill session: when a folder you need isn't trusted in Claude Code, don't send the "
+TRUST_HOW = ("Folder trust in a MindWheel session: when a folder you need isn't trusted in Claude Code, don't send the "
              "user to a terminal and don't edit ~/.claude.json. Ask now with `kb crew trust <folder>… --why \"<one line>\"`: "
-             "the app shows them a Trust button, and their answer comes as a [From the Mindmill app] message. Then go on.")
+             "the app shows them a Trust button, and their answer comes as a [From the MindWheel app] message. Then go on.")
 
 
 def strings_in(value) -> list[str]:
@@ -1577,9 +1577,9 @@ def ask_trust_on_refusal(payload: dict) -> None:
     queue_order({"kind": "trust", "folders": folders, "why": "To start sessions there with claude --bg",
                  "from": me, "at": iso_now()})
     emit(payload.get("hook_event_name") or "PostToolUse",
-         f"Mindmill now asks the user to trust {', '.join(folders)} in Claude Code, with a Trust button in the app. "
+         f"MindWheel now asks the user to trust {', '.join(folders)} in Claude Code, with a Trust button in the app. "
          "Don't send them to a terminal or edit ~/.claude.json: end your turn saying what waits on their answer. It "
-         "comes as a [From the Mindmill app] message; then retry. For other folders that need it, ask the same way "
+         "comes as a [From the MindWheel app] message; then retry. For other folders that need it, ask the same way "
          "with `kb crew trust <folder>…`.")
 
 
@@ -1661,14 +1661,14 @@ def claude_spawns(command: str) -> list[dict]:
 
 
 def spawns_claude(command: str) -> bool:
-    """Whether a shell command starts a Claude Code session Mindmill wouldn't see: one in the foreground. Background
-    sessions (`claude --bg`) are fine: Mindmill finds them in `claude agents` and shows them under the session."""
+    """Whether a shell command starts a Claude Code session MindWheel wouldn't see: one in the foreground. Background
+    sessions (`claude --bg`) are fine: MindWheel finds them in `claude agents` and shows them under the session."""
     return any(not s["background"] for s in claude_spawns(command))
 
 
-SPAWN_REASON = ("Mindmill runs this session, so a Claude session started here in the foreground would be invisible to the "
-                "user and to Mindmill. When a project's own instructions start sessions with `claude --bg`, that works: "
-                "Mindmill shows those under you. Otherwise start it through the app: `kb crew start --under me --repo <its folder> "
+SPAWN_REASON = ("MindWheel runs this session, so a Claude session started here in the foreground would be invisible to the "
+                "user and to MindWheel. When a project's own instructions start sessions with `claude --bg`, that works: "
+                "MindWheel shows those under you. Otherwise start it through the app: `kb crew start --under me --repo <its folder> "
                 "[--project <scope>] --title \"<repository or part>: <what>\" \"<the brief you would have given it>\"`. It "
                 "shows under you, you lead it, and its report comes to you as a `[From …]` message, so wait for that "
                 "instead of reading its output. If this is only a one-shot helper call whose output you read yourself "
@@ -1676,7 +1676,7 @@ SPAWN_REASON = ("Mindmill runs this session, so a Claude session started here in
 
 
 def hook_pre_tool(payload: dict) -> None:
-    """In a session the Mindmill app runs, a project's skill that starts Claude sessions itself starts them through
+    """In a session the MindWheel app runs, a project's skill that starts Claude sessions itself starts them through
     the app instead, so they show under the session that started them."""
     if not os.environ.get("KB_SESSION_ID", "").strip() or payload.get("tool_name") != "Bash":
         return
@@ -2201,7 +2201,7 @@ def crew_is_stale(state: dict) -> bool:
     return (dt.datetime.now(dt.timezone.utc) - t).total_seconds() > CREW_STALE_SECONDS
 
 
-STALE_WARNING = "kb: the Mindmill app doesn't seem to be running (no fresh crew state); orders wait until it is."
+STALE_WARNING = "kb: the MindWheel app doesn't seem to be running (no fresh crew state); orders wait until it is."
 
 
 def crew_session(state: dict, ref: str) -> dict:
@@ -2217,10 +2217,10 @@ def crew_session(state: dict, ref: str) -> dict:
     low = r.lower()
     if low in ("me", "lead"):
         if not me:
-            sys.exit("kb: KB_SESSION_ID is not set; only sessions the Mindmill app runs know who they are")
+            sys.exit("kb: KB_SESSION_ID is not set; only sessions the MindWheel app runs know who they are")
         mine = by_id.get(me)
         if not mine:
-            sys.exit(f"kb: this session ({me[:8]}) is not in the Mindmill app's crew state")
+            sys.exit(f"kb: this session ({me[:8]}) is not in the MindWheel app's crew state")
         if low == "me":
             return mine
         lead = by_id.get(str(mine.get("lead") or ""))
@@ -2264,11 +2264,11 @@ def queue_order(order: dict) -> Path:
 
 SYNC_KINDS = ("calendar", "email", "tracker", "prs")
 SYNC_OFFLINE = {
-    "calendar": "the Mindmill app isn't running, so it can't sync the calendar. Run the mindmill:calendar skill yourself for "
+    "calendar": "the MindWheel app isn't running, so it can't sync the calendar. Run the mindmill:calendar skill yourself for "
                 "{span}; it mirrors Outlook into the meeting files the same way.",
-    "email": "the Mindmill app isn't running, so it can't scan email. Run the mindmill:email skill yourself.",
-    "tracker": "nothing to sync without the Mindmill app: `kb tracker` reads Azure DevOps live.",
-    "prs": "nothing to sync without the Mindmill app: `kb pr list` and `kb pr show` read Azure DevOps live.",
+    "email": "the MindWheel app isn't running, so it can't scan email. Run the mindmill:email skill yourself.",
+    "tracker": "nothing to sync without the MindWheel app: `kb tracker` reads Azure DevOps live.",
+    "prs": "nothing to sync without the MindWheel app: `kb pr list` and `kb pr show` read Azure DevOps live.",
 }
 
 
@@ -2292,7 +2292,7 @@ def sync_kinds(raw: list[str]) -> list[str]:
 
 
 def cmd_sync(a) -> int:
-    """Has the Mindmill app sync now and waits for it, so a session can refresh what it reads instead of asking the user."""
+    """Has the MindWheel app sync now and waits for it, so a session can refresh what it reads instead of asking the user."""
     kinds = sync_kinds(a.what)
     for d in (a.date_from, a.date_to):
         if d and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d):
@@ -2310,7 +2310,7 @@ def cmd_sync(a) -> int:
         order["range_from"], order["range_to"] = a.date_from, a.date_to
     queue_order(order)
     if a.no_wait:
-        print(f"queued: sync {', '.join(kinds)}. The Mindmill app runs it within a few seconds.")
+        print(f"queued: sync {', '.join(kinds)}. The MindWheel app runs it within a few seconds.")
         return 0
     deadline = time.time() + a.timeout
     while time.time() < deadline:
@@ -2326,7 +2326,7 @@ def cmd_sync(a) -> int:
             line = r.get("line") or ("done" if r.get("ok") else "failed")
             print(line if line.startswith(f"{r.get('what')}:") else f"{r.get('what')}: {line}")
         return 0 if ok else 1
-    print(f"sync: still running after {a.timeout}s; the Mindmill app finishes it. Read again in a minute.")
+    print(f"sync: still running after {a.timeout}s; the MindWheel app finishes it. Read again in a minute.")
     return 2
 
 
@@ -2416,7 +2416,7 @@ def cmd_crew(a) -> int:
             print(json.dumps(state, ensure_ascii=False, indent=1))
             return 0
         if stale:
-            print("⚠ The Mindmill app doesn't seem to be running: this state may be old.")
+            print("⚠ The MindWheel app doesn't seem to be running: this state may be old.")
         sessions = [s for s in state.get("sessions") or [] if isinstance(s, dict) and s.get("id")]
         ids = {s["id"] for s in sessions}
         mine = next((s for s in sessions if s["id"] == me), None) if me else None
@@ -2424,7 +2424,7 @@ def cmd_crew(a) -> int:
         overseer = next((s for s in overseers if mine and s.get("project") == mine.get("project")), None) \
             or next((s for s in overseers if not s.get("project")), None) or next(iter(overseers), None)
         print("Overview: " + (crew_line(overseer, me, ("state", "activity")) if overseer
-                              else "none (start one in the Mindmill app's Build mode)"))
+                              else "none (start one in the MindWheel app's Build mode)"))
         parents = {str(s.get("lead")) for s in sessions if s.get("lead") in ids}
         leads = [s for s in sessions if s is not overseer and (s.get("role") == "lead" or s["id"] in parents)]
         shown = {s["id"] for s in leads} | ({overseer["id"]} if overseer else set())
@@ -2477,7 +2477,7 @@ def cmd_crew(a) -> int:
         label = f"{target.get('title') or target['id'][:8]} ← {'work item #' + str(a.work_item) if a.work_item else 'pull request !' + str(a.pr)}"
     elif a.action == "trust":
         if not me:
-            sys.exit("kb: KB_SESSION_ID is not set; only sessions the Mindmill app runs can ask the user")
+            sys.exit("kb: KB_SESSION_ID is not set; only sessions the MindWheel app runs can ask the user")
         folders = []
         for f in a.folders:
             path = Path(os.path.expanduser(f)).resolve()
@@ -2486,7 +2486,7 @@ def cmd_crew(a) -> int:
             folders.append(str(path))
         queue_order({"kind": "trust", "folders": folders, "why": a.why or "", "from": sender, "at": iso_now()})
         print(f"queued: the app asks the user to trust {', '.join(folders)} in Claude Code.")
-        print("Wait for the answer: it comes as a [From the Mindmill app] message.")
+        print("Wait for the answer: it comes as a [From the MindWheel app] message.")
         return 0
     else:
         if a.lead and a.under:
@@ -2503,7 +2503,7 @@ def cmd_crew(a) -> int:
                      "about": a.about, "text": message(a.message, False), "from": sender, "at": iso_now()})
         label = a.title + (f" (under {parent.get('title') or parent['id'][:8]})" if parent else "")
     print(f"queued: {a.action} → {label}")
-    print("The Mindmill app delivers it within a few seconds.")
+    print("The MindWheel app delivers it within a few seconds.")
     return 0
 
 
@@ -2527,7 +2527,7 @@ def cmd_factory(a) -> int:
                     print(f"  ? #{q.get('workItem') or '-'} {q.get('text')}")
         return 0
     if not me:
-        sys.exit("kb: KB_SESSION_ID is not set; only sessions the Mindmill app's factory starts can ask or log")
+        sys.exit("kb: KB_SESSION_ID is not set; only sessions the MindWheel app's factory starts can ask or log")
     if a.action == "ask":
         text = a.question.strip()
         if not text:
@@ -2546,16 +2546,16 @@ def cmd_factory(a) -> int:
 
 
 def cmd_test(a) -> int:
-    """`kb test suggest`: a session proposes a change to the Mindmill app's test set-up; the user accepts or dismisses it.
+    """`kb test suggest`: a session proposes a change to the MindWheel app's test set-up; the user accepts or dismisses it.
     `kb test deliver`: a session asks the app to build its version and deliver it for testing."""
     if a.action == "deliver":
         me = os.environ.get("KB_SESSION_ID", "").strip()
         if not me:
-            sys.exit("kb: only a session the Mindmill app runs can ask for a test build")
+            sys.exit("kb: only a session the MindWheel app runs can ask for a test build")
         order = {"kind": "test_deliver", "session": me, "scope": (a.scope or "").strip(),
                  "target": (a.target or "").strip(), "at": iso_now()}
         queue_order(order)
-        print("queued: Mindmill builds your version and delivers it for testing; the user sees it under Test.")
+        print("queued: MindWheel builds your version and delivers it for testing; the user sees it under Test.")
         return 0
     text = (a.text or "").strip()
     if not text:
@@ -2574,13 +2574,13 @@ def cmd_test(a) -> int:
     if a.target:
         order["target"] = a.target.strip()
     queue_order(order)
-    print("queued: the suggestion shows under Test in the Mindmill app for the user to accept or dismiss.")
+    print("queued: the suggestion shows under Test in the MindWheel app for the user to accept or dismiss.")
     return 0
 
 
 # ---------------------------------------------------------------- project scans
 #
-# A scan is a headless session the Mindmill app starts in a scope's repository. It reads the repo and records what it
+# A scan is a headless session the MindWheel app starts in a scope's repository. It reads the repo and records what it
 # finds with `kb scan found`; nothing reaches the KB until the user ticks findings in the app, which runs
 # `kb scan apply`. Each run is one JSON-lines file of events in the scans folder.
 
@@ -3182,8 +3182,8 @@ TOOL_HOW = {
 }
 TOOL_CHOICES = {area: [k for k, v in TOOL_HOW.items() if area in v] for area in TOOL_AREAS}
 TRACKER_HOW = {
-    "azure-devops": "Azure DevOps, which Mindmill talks to directly: `kb tracker …` (and `kb pr …` for pull requests)",
-    "local": "Mindmill's own tracker: `kb work …`",
+    "azure-devops": "Azure DevOps, which MindWheel talks to directly: `kb tracker …` (and `kb pr …` for pull requests)",
+    "local": "MindWheel's own tracker: `kb work …`",
     "jira": "Jira through the Atlassian connector (its `jira`/`atlassian` tools)",
     "github": "GitHub Issues through the GitHub connector (or `gh`)",
     "linear": "Linear through its connector",
@@ -3239,7 +3239,7 @@ def cmd_tools(a) -> int:
     if a.json:
         print(json.dumps(report, indent=1, ensure_ascii=False))
         return 0
-    print("The user's tools, as set in the Mindmill app. Use these, not others that happen to be connected, unless the "
+    print("The user's tools, as set in the MindWheel app. Use these, not others that happen to be connected, unless the "
           "user says otherwise.")
     for area in TOOL_AREAS:
         got = report["areas"][area]
@@ -3417,7 +3417,7 @@ STAGE_BY_STATE = {"new": "not_started", "approved": "not_started", "to do": "not
 
 def my_work(root: Path) -> dict:
     """The user's open PBIs and bugs across every Azure DevOps tracker in the KB, their PRs, and PRs to review,
-    plus the open PBIs and bugs of every scope that uses Mindmill's own tracker."""
+    plus the open PBIs and bugs of every scope that uses MindWheel's own tracker."""
     projects = load_registry(root)
     trackers: dict[tuple[str, str], list[tuple[dict, dict]]] = {}
     for p in projects:
@@ -4674,7 +4674,7 @@ def tracker_find(root: Path, sid: str, query: str, limit: int = 10) -> dict:
         return {"kind": kind, "items": [{"id": i["id"], "type": i["type"], "title": i["title"], "state": i["state"],
                                          "url": ""} for i in rows[:limit]]}
     if kind != "azure-devops" or ado_tracker_missing(tracker):
-        return {"kind": kind, "items": [], "note": "this tracker can't be searched from Mindmill"}
+        return {"kind": kind, "items": [], "note": "this tracker can't be searched from MindWheel"}
     org, project = tracker["organization"], tracker["project"]
     base = f"https://dev.azure.com/{org}/{urllib.parse.quote(project)}/_apis"
     pat = ado_pat()
@@ -4703,7 +4703,7 @@ LOCAL_TRACKER_ACTIONS = ("item", "state", "task-state", "assign", "move")
 
 
 def tracker_local_scope(root: Path, a) -> str | None:
-    """The scope a `kb tracker` command acts on when that scope keeps its work in Mindmill's own tracker."""
+    """The scope a `kb tracker` command acts on when that scope keeps its work in MindWheel's own tracker."""
     if a.action not in LOCAL_TRACKER_ACTIONS:
         return None
     sid = getattr(a, "project", None) or (resolve_project(load_registry(root), Path(os.getcwd())) or {}).get("id")
@@ -4713,21 +4713,21 @@ def tracker_local_scope(root: Path, a) -> str | None:
 
 
 def local_assignee(who: str) -> str:
-    """Who an item in Mindmill's own tracker goes to: `me` is the name set in Mindmill's settings (`KB_ME`)."""
+    """Who an item in MindWheel's own tracker goes to: `me` is the name set in MindWheel's settings (`KB_ME`)."""
     who = who.strip()
     if who.lower() in ("none", "nobody", ""):
         return ""
     if who.lower() == "me":
         me = os.environ.get("KB_ME", "").strip()
         if not me:
-            raise WorkError("Mindmill's own tracker needs your name to assign to you: set it in Mindmill's settings "
+            raise WorkError("MindWheel's own tracker needs your name to assign to you: set it in MindWheel's settings "
                             "(Your name), or pass --to <name>")
         return me
     return who
 
 
 def tracker_local(root: Path, sid: str, a) -> int:
-    """`kb tracker item/state/task-state/assign/move` for a scope that uses Mindmill's own tracker."""
+    """`kb tracker item/state/task-state/assign/move` for a scope that uses MindWheel's own tracker."""
     if a.action == "item":
         return work_action(root, sid, argparse.Namespace(action="show", id=a.id, json=a.json))
     data = load_work(root, sid)
@@ -4981,7 +4981,7 @@ def cmd_tracker(a) -> int:
 # ---------------------------------------------------------------- built-in work tracker
 #
 # A scope whose tracker.kind is `local` keeps its features, PBIs, bugs and tasks in <private dir>/work.json.
-# The Mindmill app reads and writes the same file, so keys it adds and this code doesn't know are kept on save.
+# The MindWheel app reads and writes the same file, so keys it adds and this code doesn't know are kept on save.
 
 WORK_TYPES = ("feature", "pbi", "bug", "task")
 WORK_PARENT_TYPES = {"feature": (), "pbi": ("feature",), "bug": ("feature",), "task": ("pbi", "bug")}
@@ -5330,12 +5330,12 @@ def local_backlog(data: dict, sid: str, done_days: int = 14, sprint: str | None 
 
 
 def tracker_elsewhere(root: Path, sid: str) -> str | None:
-    """Why `kb tracker` can't act for this scope: its work is in Jira or in Mindmill's own tracker."""
+    """Why `kb tracker` can't act for this scope: its work is in Jira or in MindWheel's own tracker."""
     kind = scope_tracker(root, sid).get("kind")
     if kind == "jira":
         return f"kb: {sid} tracks work in Jira; use Claude's Jira connector"
     if kind == "local":
-        return f"kb: {sid} tracks work in Mindmill's own tracker; use `kb work`"
+        return f"kb: {sid} tracks work in MindWheel's own tracker; use `kb work`"
     return None
 
 
@@ -5469,7 +5469,7 @@ def work_action(root: Path, sid: str, a) -> int:
 # `kb sprint status` gives each tracker's sprint running today, the one before it and the one after it, so the app
 # notices when a new sprint starts or one ends with nothing after it. `kb sprint review` lists what the previous
 # sprint left unfinished, `kb sprint apply` carries out the user's decisions on it, and `kb sprint create` adds the
-# next sprint where Mindmill can (its own tracker).
+# next sprint where MindWheel can (its own tracker).
 
 ADO_ITERATIONS_HELP = "Azure DevOps (Project settings → Boards → Project configuration → Iterations, then select it for the team)"
 LOCAL_TASK_STATES = [{"name": "To Do", "category": "Proposed"}, {"name": "In Progress", "category": "InProgress"},
@@ -5514,7 +5514,7 @@ def sprint_trackers(root: Path) -> list[dict]:
 def sprint_tracker_of(root: Path, sid: str) -> dict:
     group = next((g for g in sprint_trackers(root) if sid in g["scopes"]), None)
     if not group:
-        sys.exit(f"kb: {sid} has no tracker; set tracker.kind with `kb settings set` or in the Mindmill app")
+        sys.exit(f"kb: {sid} has no tracker; set tracker.kind with `kb settings set` or in the MindWheel app")
     return group
 
 
@@ -5558,7 +5558,7 @@ def tracker_sprint_status(root: Path, group: dict, today: str, pat: list | None 
         except urllib.error.URLError as e:
             return {**out, "reachable": False, "state": "unknown", "note": f"could not reach Azure DevOps: {e.reason}"}
         except (KeyError, TypeError, ValueError) as e:
-            return {**out, "reachable": False, "state": "unknown", "note": f"Azure DevOps sent iterations Mindmill can't read: {e}"}
+            return {**out, "reachable": False, "state": "unknown", "note": f"Azure DevOps sent iterations MindWheel can't read: {e}"}
         out.update(sprint_neighbours(sprints, today))
         if not t.get("iteration_root"):
             out["note"] = ("tracker.iteration_root isn't set, so every dated iteration in the project counts; "
@@ -5806,7 +5806,7 @@ def cmd_sprint(a) -> int:
         return 0 if all(r["ok"] for r in results) else 1
     group = sprint_tracker_of(root, sid)
     if group["kind"] == "azure-devops":
-        sys.exit(f"kb: Mindmill doesn't create iterations in Azure DevOps; add the next sprint in {ADO_ITERATIONS_HELP}: "
+        sys.exit(f"kb: MindWheel doesn't create iterations in Azure DevOps; add the next sprint in {ADO_ITERATIONS_HELP}: "
                  f"{ado_iterations_url(group['tracker'])}")
     if group["kind"] != "local":
         sys.exit(f"kb: {sid} tracks work in {connector_name(group['kind'])}; create the sprint there or with Claude's connector")
@@ -5960,7 +5960,7 @@ def backlog_create(root: Path, e: Entry, a) -> int:
     if why := tracker_elsewhere(root, e.project):
         sys.exit(why)
     if tracker.get("kind") != "azure-devops":
-        sys.exit(f"kb: {e.project} has no tracker set up. Choose one in the Mindmill app (Project Settings → Tracker), "
+        sys.exit(f"kb: {e.project} has no tracker set up. Choose one in the MindWheel app (Project Settings → Tracker), "
                  f"or set it on its project's Overview to use one board for the whole project.")
     missing = ado_tracker_missing(tracker)
     if missing:
@@ -6059,7 +6059,7 @@ def backlog_create(root: Path, e: Entry, a) -> int:
 
 
 def backlog_create_local(root: Path, e: Entry, a) -> int:
-    """Creates the entry in Mindmill's own tracker, with its parent feature and related items."""
+    """Creates the entry in MindWheel's own tracker, with its parent feature and related items."""
     sid = e.project
     try:
         data = load_work(root, sid)
@@ -6070,7 +6070,7 @@ def backlog_create_local(root: Path, e: Entry, a) -> int:
     if parent is not None and not any(i["id"] == parent and i["type"] == "feature" for i in data["items"]):
         if not parent_note:
             sys.exit(f"kb: #{parent} isn't a feature in {sid}'s tracker")
-        print(f"kb: left out parent #{parent} {parent_note}: it isn't a feature in Mindmill's tracker", file=sys.stderr)
+        print(f"kb: left out parent #{parent} {parent_note}: it isn't a feature in MindWheel's tracker", file=sys.stderr)
         parent, parent_note = None, ""
     related, pending = backlog_related(root, e)
     known = {i["id"] for i in data["items"]}
@@ -6112,7 +6112,7 @@ def backlog_create_local(root: Path, e: Entry, a) -> int:
 
 
 def link_local_related(data: dict, iid: int, related: list[int]) -> None:
-    """Related items in Mindmill's own tracker point at each other."""
+    """Related items in MindWheel's own tracker point at each other."""
     for i in data["items"]:
         if i["id"] == iid:
             i["related"] = sorted(set(i.get("related") or []) | {n for n in related if n != iid})
@@ -7433,7 +7433,7 @@ def people_cache_path() -> Path:
     if os.environ.get("KB_PEOPLE_CACHE"):
         return Path(os.environ["KB_PEOPLE_CACHE"])
     if WINDOWS:
-        base = Path(os.environ.get("LOCALAPPDATA") or Path("~/AppData/Local").expanduser()) / "Mindmill" / "cache"
+        base = Path(os.environ.get("LOCALAPPDATA") or Path("~/AppData/Local").expanduser()) / "MindWheel" / "cache"
     else:
         base = Path("~/Library/Caches/KB") if sys.platform == "darwin" else Path("~/.cache/kb")
     return base.expanduser() / "people-directory.json"
@@ -8354,7 +8354,7 @@ def cmd_open(a) -> int:
     args = ["open", url] if url else ["open", "-b", "dk.langkilde.kb"]
     r = subprocess.run(args, capture_output=True, text=True)
     if r.returncode != 0:
-        print("kb: could not open the Mindmill app. Is it installed? (app/build.sh --install)", file=sys.stderr)
+        print("kb: could not open the MindWheel app. Is it installed? (app/build.sh --install)", file=sys.stderr)
         print(r.stderr.strip(), file=sys.stderr)
     return r.returncode
 
@@ -8461,7 +8461,7 @@ def main(argv: list[str]) -> int:
     farm.add_argument("--keep", action="store_true", help="still true: mark it verified today")
     farm.add_argument("--remove", action="store_true", help="no longer true: delete the fact")
 
-    sy = sub.add_parser("sync", help="have the Mindmill app sync the calendar, email, tracker or pull requests now, and wait")
+    sy = sub.add_parser("sync", help="have the MindWheel app sync the calendar, email, tracker or pull requests now, and wait")
     sy.add_argument("what", nargs="*", help="calendar, email, tracker, prs or all (default: all but email)")
     sy.add_argument("--from", dest="date_from", help="calendar: first day, YYYY-MM-DD (with --to)")
     sy.add_argument("--to", dest="date_to", help="calendar: last day, YYYY-MM-DD")
@@ -8497,7 +8497,7 @@ def main(argv: list[str]) -> int:
     rp.add_argument("--repo", help="only this repository (its scope id or title)")
     rp.add_argument("--fetch", action="store_true", help="fetch first, so behind counts are current")
     rp.add_argument("--json", action="store_true")
-    cr = sub.add_parser("crew", help="Build-mode sessions run by the Mindmill app: status, send, start, stop, link, archive")
+    cr = sub.add_parser("crew", help="Build-mode sessions run by the MindWheel app: status, send, start, stop, link, archive")
     crs = cr.add_subparsers(dest="action", required=True)
     crs.add_parser("status").add_argument("--json", action="store_true")
     crm = crs.add_parser("send", help="message a session (id, id prefix, me, lead, overseer or title)")
@@ -8522,13 +8522,13 @@ def main(argv: list[str]) -> int:
     crf.add_argument("ref", help="id, id prefix, me or title")
     crf.add_argument("path")
     crp = crs.add_parser("press", help="answer what a Claude Code background session waits for: press keys in it "
-                         "(up, down, enter, esc) through claude attach; the Mindmill app does this for its buttons")
+                         "(up, down, enter, esc) through claude attach; the MindWheel app does this for its buttons")
     crp.add_argument("session", help="the short id claude --bg printed, or its name")
     crp.add_argument("keys", nargs="*")
     crp.add_argument("--claude", help="the claude executable")
     crp.add_argument("--show", action="store_true", help="print what the terminal showed")
     cry = crs.add_parser("type", help="write a message to a running Claude Code background session, as if typed in it "
-                         "(through claude attach); the Mindmill app does this for its message box")
+                         "(through claude attach); the MindWheel app does this for its message box")
     cry.add_argument("session", help="the short id claude --bg printed, or its name")
     cry.add_argument("text", nargs="*", help="the message; - reads stdin")
     cry.add_argument("--text-file", help="read the message from this file")
@@ -8545,7 +8545,7 @@ def main(argv: list[str]) -> int:
     crlw.add_argument("--work-item", type=int, help="the work item's number")
     crlw.add_argument("--pr", type=int, help="the pull request's number")
 
-    fa = sub.add_parser("factory", help="from a session the Mindmill app's software factory started: ask the user, log progress")
+    fa = sub.add_parser("factory", help="from a session the MindWheel app's software factory started: ask the user, log progress")
     fas = fa.add_subparsers(dest="action", required=True)
     fak = fas.add_parser("ask", help="ask the user without blocking; the answer arrives as a message")
     fak.add_argument("question")
@@ -8554,7 +8554,7 @@ def main(argv: list[str]) -> int:
     fas.add_parser("log", help="one line on what happened, for the Factory view").add_argument("text", nargs="+")
     fas.add_parser("status", help="what the factories are doing")
 
-    te = sub.add_parser("test", help="testing in the Mindmill app: suggest a change to a project's test set-up")
+    te = sub.add_parser("test", help="testing in the MindWheel app: suggest a change to a project's test set-up")
     tes = te.add_subparsers(dest="action", required=True)
     tsd = tes.add_parser("deliver", help="from a session: build its version and deliver it to the user for testing")
     tsd.add_argument("--scope", help="the project; defaults to the session's")
@@ -8566,7 +8566,7 @@ def main(argv: list[str]) -> int:
     tss.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
                      help="a setting to change: method, start, build, test, url, port, pages, scheme, serial, deliverWhen; repeat")
 
-    sn = sub.add_parser("scan", help="project scans the Mindmill app runs: record findings for the user to review, apply them")
+    sn = sub.add_parser("scan", help="project scans the MindWheel app runs: record findings for the user to review, apply them")
     sns = sn.add_subparsers(dest="action", required=True)
     snn = sns.add_parser("new", help="start a scan run (the app does this)")
     snn.add_argument("--scope", required=True)
@@ -8737,13 +8737,13 @@ def main(argv: list[str]) -> int:
                                     '"tasks": [ids], "task_state": "Done"}]')
     spra.add_argument("--yes", action="store_true", help="without it, only print what would change")
     spra.add_argument("--json", action="store_true")
-    sprc = sprint_cmd("create", help="add the next sprint (Mindmill's own tracker); defaults follow the last sprint")
+    sprc = sprint_cmd("create", help="add the next sprint (MindWheel's own tracker); defaults follow the last sprint")
     sprc.add_argument("--name")
     sprc.add_argument("--start", help="YYYY-MM-DD")
     sprc.add_argument("--finish", help="YYYY-MM-DD")
     sprc.add_argument("--json", action="store_true")
 
-    wk = sub.add_parser("work", help="Mindmill's built-in work tracker: features, PBIs, bugs and tasks in the scope's work.json")
+    wk = sub.add_parser("work", help="MindWheel's built-in work tracker: features, PBIs, bugs and tasks in the scope's work.json")
     wks = wk.add_subparsers(dest="action", required=True)
 
     def work_parser(name, **kw):

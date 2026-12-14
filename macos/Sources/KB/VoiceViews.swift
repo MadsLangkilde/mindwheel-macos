@@ -3,7 +3,7 @@ import KBCore
 import KBEngine
 import SwiftUI
 
-/// Talk to Mindmill: the same abilities as the phone's voice screen.
+/// Talk to MindWheel: the same abilities as the phone's voice screen.
 struct VoiceWindow: View {
     @Environment(AppModel.self) private var model
     @State private var shown: MacVoiceMode.Phase = .off
@@ -21,7 +21,7 @@ struct VoiceWindow: View {
                         } else {
                             ListEmptyState(title: voice.isOn ? "Listening" : "Talk to \(Brain.name)", systemImage: "waveform",
                                            message: voice.isOn ? "Ask what needs you, about a work item, or to pause a factory." :
-                                            "Anything in Mindmill by voice: facts, meetings, follow-ups, the backlog and factories.") { EmptyView() }
+                                            "Anything in MindWheel by voice: facts, meetings, follow-ups, the backlog and factories.") { EmptyView() }
                         }
                         if !voice.heard.isEmpty {
                             Text(voice.heard).foregroundStyle(.secondary).italic().frame(maxWidth: .infinity, alignment: .trailing)

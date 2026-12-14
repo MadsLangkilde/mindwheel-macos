@@ -1,6 +1,6 @@
 ---
 name: work-item
-description: Create, draft or propose a PBI, bug or task in the current project's work-item tracker (the one set for its scope in Mindmill: Azure DevOps, Mindmill's own tracker, Jira, GitHub Issues or Linear), guided step by step and using what the knowledge base knows about the project. It learns the tracker's organization, project, area, sprints, team and conventions as it goes and asks only for what it can't infer. Use for "create a PBI", "make a bug for this", "add a work item", "turn this follow-up into a PBI", "propose PBIs from this meeting", /create-pbi in a project without its own create-pbi skill, and when the Mindmill app's Create PBI button starts it.
+description: Create, draft or propose a PBI, bug or task in the current project's work-item tracker (the one set for its scope in MindWheel: Azure DevOps, MindWheel's own tracker, Jira, GitHub Issues or Linear), guided step by step and using what the knowledge base knows about the project. It learns the tracker's organization, project, area, sprints, team and conventions as it goes and asks only for what it can't infer. Use for "create a PBI", "make a bug for this", "add a work item", "turn this follow-up into a PBI", "propose PBIs from this meeting", /create-pbi in a project without its own create-pbi skill, and when the MindWheel app's Create PBI button starts it.
 allowed-tools: Bash(kb:*), Bash(git:*), Read, Grep, Glob, AskUserQuestion
 ---
 
@@ -8,7 +8,7 @@ allowed-tools: Bash(kb:*), Bash(git:*), Read, Grep, Glob, AskUserQuestion
 
 The CLI is `kb` (or `"${CLAUDE_PLUGIN_ROOT}/bin/kb"`). A work item is drafted as a **backlog entry**
 (`projects/<p>/backlog/`, format in `${CLAUDE_PLUGIN_ROOT}/docs/format.md`) and only becomes a real tracker
-item after the user approves it: here in chat, or with the Create button in the Mindmill app.
+item after the user approves it: here in chat, or with the Create button in the MindWheel app.
 
 If the repo has its own work-item skill (such as `.claude/skills/create-pbi`) and the user invoked it by
 name, that skill wins. This one is the project-aware default.
@@ -18,7 +18,7 @@ name, that skill wins. This one is the project-aware default.
 - **Terminal:** every choice uses `AskUserQuestion`, with a step number and title in `header`
   ("3. Sprint") and real, fetched values as options. The recommended option comes first, marked
   "(Recommended)". Never add an "I'll type it" option; Other covers it.
-- **Mindmill app** (the system prompt says you run in the Mindmill app): `AskUserQuestion` isn't available. Ask one
+- **MindWheel app** (the system prompt says you run in the MindWheel app): `AskUserQuestion` isn't available. Ask one
   question per message: a short bold heading with the step ("**3. Sprint**"), one line of context, then a
   ` ```choices ` block with one option per line (recommended first, marked "(Recommended)"). For a
   multi-select use ` ```choices multi `. The user clicks an option or types their own answer.
@@ -160,7 +160,7 @@ Never create a work item without the user's explicit approval in this conversati
 
 ## Other trackers
 
-**`local`** is Mindmill's own tracker (`kb work`, see `docs/format.md`). Items are features, PBIs, bugs and tasks
+**`local`** is MindWheel's own tracker (`kb work`, see `docs/format.md`). Items are features, PBIs, bugs and tasks
 (feature → PBI/bug → task). Ask and draft as above, but:
 - Duplicates: `kb work list --all --scope <p>`. Parent: `kb work list --type feature` (for a task
   `--type pbi,bug`), then "No parent". Sprint: only when `kb work sprint list` says sprints are on (current,
@@ -174,8 +174,8 @@ Never create a work item without the user's explicit approval in this conversati
   <description in Markdown>
   EOF
   ```
-  A bug's steps to reproduce go in `--repro`. It prints `created <id>`: tell the user "#<id> in Mindmill's
-  tracker". From a follow-up, close it with `--resolved-by "#<id> in Mindmill's tracker"`.
+  A bug's steps to reproduce go in `--repro`. It prints `created <id>`: tell the user "#<id> in MindWheel's
+  tracker". From a follow-up, close it with `--resolved-by "#<id> in MindWheel's tracker"`.
 - A backlog entry in a local scope (one a meeting proposed) is created with `kb backlog create <id> --yes` instead:
   its `parent` must be a feature in the tracker, and `related` items are linked both ways in `work.json`.
 

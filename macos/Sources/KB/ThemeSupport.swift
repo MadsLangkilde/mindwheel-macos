@@ -200,7 +200,7 @@ struct AppearanceSettingsView: View {
                 HStack {
                     Text("Your colours" + (AppTheme.presets.contains(theme) ? "" : " (custom)"))
                     Spacer()
-                    Button("Reset to Mindmill") { raw = AppTheme.standard.encoded() }
+                    Button("Reset to MindWheel") { raw = AppTheme.standard.encoded() }
                         .buttonStyle(.link)
                 }
             } footer: {

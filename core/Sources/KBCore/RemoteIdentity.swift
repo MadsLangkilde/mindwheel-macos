@@ -53,7 +53,7 @@ public enum RemoteIdentity {
         defer { try? FileManager.default.removeItem(at: key) }
         let host = Host.current().localizedName ?? "Mac"
         try run(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key.path, "-out", cert.path, "-days", "3650",
-                 "-subj", "/CN=Mindmill on \(host)"])
+                 "-subj", "/CN=MindWheel on \(host)"])
         try run(["pkcs12", "-export", "-inkey", key.path, "-in", cert.path, "-out", p12.path, "-passout", "pass:\(password)"])
         try password.write(to: pass, atomically: true, encoding: .utf8)
         for f in [p12, pass] { try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: f.path) }
@@ -141,7 +141,7 @@ public enum RemoteListenError {
             case .EACCES, .EPERM:
                 return "macOS didn't allow listening on port \(port). Choose a port above 1024."
             case .ENETDOWN, .ENETUNREACH, .EADDRNOTAVAIL:
-                return "There is no network right now. Mindmill starts again when the Mac is back online."
+                return "There is no network right now. MindWheel starts again when the Mac is back online."
             default:
                 return "Could not listen on port \(port): \(String(cString: strerror(code.rawValue)))."
             }

@@ -308,7 +308,7 @@ public struct PairingInvite: Equatable, Sendable {
         func q(_ n: String) -> String? { c.queryItems?.first { $0.name == n }?.value }
         guard let hosts = q("hosts")?.split(separator: ",").map(String.init), !hosts.isEmpty,
               let port = q("port").flatMap(Int.init), let fp = q("fp"), let code = q("code") else { return nil }
-        return PairingInvite(hosts: hosts, port: port, fingerprint: fp, code: code, name: q("name") ?? "Mindmill")
+        return PairingInvite(hosts: hosts, port: port, fingerprint: fp, code: code, name: q("name") ?? "MindWheel")
     }
 }
 

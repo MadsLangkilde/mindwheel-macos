@@ -34,7 +34,7 @@ public enum MCPHTTP {
 }
 
 /// The AI settings and Claude Code launches: which brain and model each task uses, and how a session starts.
-extension MindmillEngine {
+extension MindWheelEngine {
     /// `KB_MODEL` (diagnostics) overrides every task's model for one run.
     private var modelOverride: String? {
         ProcessInfo.processInfo.environment["KB_MODEL"].flatMap { $0.isEmpty ? nil : $0 }
@@ -51,9 +51,9 @@ extension MindmillEngine {
     public var claudeMissingExplanation: String {
         guard shell != nil else { return "Looking for the claude CLI…" }
         #if os(Windows)
-        return "Claude Code wasn't found (claude.exe on PATH or in %USERPROFILE%\\.local\\bin). Install Claude Code and Git for Windows, then start Mindmill again."
+        return "Claude Code wasn't found (claude.exe on PATH or in %USERPROFILE%\\.local\\bin). Install Claude Code and Git for Windows, then start MindWheel again."
         #else
-        return "The claude CLI was not found on your login shell's PATH (zsh -lc 'command -v claude'). Install Claude Code, then relaunch Mindmill."
+        return "The claude CLI was not found on your login shell's PATH (zsh -lc 'command -v claude'). Install Claude Code, then relaunch MindWheel."
         #endif
     }
 
@@ -100,7 +100,7 @@ final class Once: @unchecked Sendable {
 /// (the "brain"), driven by the client that owns the microphone: a phone, the desktop shell's Voice screen or the
 /// Mac's own voice mode. Keyless: the client recognises and speaks, sending `voice.say` and speaking `voice.sentence`.
 /// API engine: the client streams microphone audio and plays the audio the realtime relay sends back.
-extension MindmillEngine {
+extension MindWheelEngine {
     public var voiceEngineChoice: VoiceEngineChoice {
         let prefs = VoicePreferences.load()
         return VoiceEngineChoice(preferred: prefs.engine, provider: prefs.provider,
@@ -110,7 +110,7 @@ extension MindmillEngine {
     public var voiceKeys: SecretVoiceKeys { SecretVoiceKeys(platform.secrets) }
 
     /// The voice API key for `provider`, read away from the main thread: macOS asks for the login password before a
-    /// new build of Mindmill may read it, and no one may be at the Mac to answer. `locked` once `wait` passes with
+    /// new build of MindWheel may read it, and no one may be at the Mac to answer. `locked` once `wait` passes with
     /// no answer (the read carries on, so the key is there next time) or when reading it was refused.
     public func readVoiceKey(_ provider: String, wait: TimeInterval = 10) async -> VoiceKeyRead {
         let name = SecretVoiceKeys.name(provider)

@@ -273,7 +273,7 @@ extension AppModel {
 
     private func goalParam(_ p: JSONValue) throws -> Goal { try engine.plan.goal(p["id"]?.string ?? "") }
 
-    static func reminderJSON(_ r: Reminder) -> JSONValue { MindmillEngine.reminderJSON(r) }
+    static func reminderJSON(_ r: Reminder) -> JSONValue { MindWheelEngine.reminderJSON(r) }
 
     /// `kb new` for a section, as the phone's `entry.new` and the `entry.create` action do. Returns the new id.
     func createEntryWithCLI(scope: String, section: String, title: String, summary: String?, tags: [String],

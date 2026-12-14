@@ -1,16 +1,16 @@
 import Foundation
 
-/// Mindmill's built-in skills in the assistants that use them. Claude Code gets them through Mindmill's plugin
-/// (`mindmill:<skill>`); Codex and Gemini CLI read plain skill folders from `~/.agents/skills`, so Mindmill copies each
+/// MindWheel's built-in skills in the assistants that use them. Claude Code gets them through MindWheel's plugin
+/// (`mindmill:<skill>`); Codex and Gemini CLI read plain skill folders from `~/.agents/skills`, so MindWheel copies each
 /// skill there as `mindmill-<skill>`, adapted to that assistant, and takes its copies away when no assistant in use
-/// needs them. Only folders Mindmill placed (they hold `marker`) are ever changed or removed.
+/// needs them. Only folders MindWheel placed (they hold `marker`) are ever changed or removed.
 public enum AssistantSkills {
     public static let marker = ".mindmill-skill"
     public static let prefix = "mindmill-"
     /// Skills that only make sense in Claude Code.
     public static let claudeOnly: Set<String> = ["migrate-memory"]
 
-    /// The folder an assistant reads skills from; nil when Mindmill's plugin carries them.
+    /// The folder an assistant reads skills from; nil when MindWheel's plugin carries them.
     public static func folder(for provider: String, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL? {
         switch provider {
         case AIProvider.codex.id, AIProvider.gemini.id:
@@ -50,7 +50,7 @@ public enum AssistantSkills {
             lines = ["---"] + front + ["---"] + lines[(end + 1)...]
             body = front.count + 2
         }
-        let note = "> Mindmill's command line is `kb` (when it isn't found, run `\(kbCommand)`). `kb tools` says which mail, chat, calendar, documents and work tracker the user works with: use those."
+        let note = "> MindWheel's command line is `kb` (when it isn't found, run `\(kbCommand)`). `kb tools` says which mail, chat, calendar, documents and work tracker the user works with: use those."
         lines.insert(contentsOf: ["", note], at: body)
         var out = lines.joined(separator: "\n")
         let call = provider == AIProvider.codex.id ? "\\$" + prefix : prefix
@@ -65,7 +65,7 @@ public enum AssistantSkills {
         public var isEmpty: Bool { written.isEmpty && removed.isEmpty }
     }
 
-    /// The skill folders in Mindmill's plugin.
+    /// The skill folders in MindWheel's plugin.
     public static func sources(_ skills: URL, fm: FileManager = .default) -> [String] {
         ((try? fm.contentsOfDirectory(atPath: skills.path)) ?? [])
             .filter { !$0.hasPrefix(".") && !claudeOnly.contains($0)
@@ -73,14 +73,14 @@ public enum AssistantSkills {
             .sorted()
     }
 
-    /// The `mindmill-` folders Mindmill placed in `folder`.
+    /// The `mindmill-` folders MindWheel placed in `folder`.
     public static func placed(in folder: URL, fm: FileManager = .default) -> [String] {
         ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? [])
             .filter { $0.hasPrefix(prefix) && fm.fileExists(atPath: folder.appendingPathComponent($0).appendingPathComponent(marker).path) }
             .sorted()
     }
 
-    /// Brings `folder` in line with the plugin's skills: writes what changed and removes Mindmill's copies of skills
+    /// Brings `folder` in line with the plugin's skills: writes what changed and removes MindWheel's copies of skills
     /// that are gone. A `mindmill-` folder the user made (without `marker`) is left alone.
     @discardableResult
     public static func place(from skills: URL, into folder: URL, provider: String, kbCommand: String,
@@ -92,7 +92,7 @@ public enum AssistantSkills {
             let dest = folder.appendingPathComponent(prefix + name, isDirectory: true)
             if fm.fileExists(atPath: dest.path), !fm.fileExists(atPath: dest.appendingPathComponent(marker).path) { continue }
             let src = skills.appendingPathComponent(name, isDirectory: true)
-            var wanted: [String: Data] = [marker: Data("Placed by Mindmill for \(provider); it is replaced when Mindmill's skills change.\n".utf8)]
+            var wanted: [String: Data] = [marker: Data("Placed by MindWheel for \(provider); it is replaced when MindWheel's skills change.\n".utf8)]
             for rel in files(in: src, fm: fm) {
                 guard let data = fm.contents(atPath: src.appendingPathComponent(rel).path) else { continue }
                 if rel == "SKILL.md", let text = String(data: data, encoding: .utf8) {
@@ -122,7 +122,7 @@ public enum AssistantSkills {
         return change
     }
 
-    /// Takes away every skill Mindmill placed in `folder`.
+    /// Takes away every skill MindWheel placed in `folder`.
     @discardableResult
     public static func remove(from folder: URL, fm: FileManager = .default) throws -> [String] {
         let dirs = placed(in: folder, fm: fm)
@@ -131,7 +131,7 @@ public enum AssistantSkills {
     }
 
     /// Brings every assistant's folder in line with `setup`: the skills where an assistant in use reads them, and
-    /// none of Mindmill's copies where none does.
+    /// none of MindWheel's copies where none does.
     @discardableResult
     public static func sync(_ setup: AISetup, skills: URL, kbCommand: String,
                             home: URL = FileManager.default.homeDirectoryForCurrentUser,

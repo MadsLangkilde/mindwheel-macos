@@ -16,13 +16,13 @@ import Testing
         try text.write(to: url, atomically: true, encoding: .utf8)
     }
 
-    func makeEngine() throws -> MindmillEngine {
+    func makeEngine() throws -> MindWheelEngine {
         try write("kb.json", #"{"version": 1, "projects": [{"id": "alpha", "title": "Alpha", "paths": []}, {"id": "beta", "title": "Beta"}]}"#)
         try write("projects/alpha/facts/one.md", "---\ntitle: One\n---\nFirst.\n")
         defaults.set("Me", forKey: "myName")
         let platform = EnginePlatform(name: "Windows", machineWord: "PC", secrets: MemorySecretStore(), transport: FakeTransport(),
                                       defaults: defaults, pluginRoot: { "/nonexistent" })
-        let engine = MindmillEngine(rootPath: root.path, platform: platform, remoteFolder: root.appendingPathComponent("remote"))
+        let engine = MindWheelEngine(rootPath: root.path, platform: platform, remoteFolder: root.appendingPathComponent("remote"))
         engine.isolate(in: root.appendingPathComponent("data"))
         engine.reload()
         return engine
@@ -37,9 +37,9 @@ import Testing
     }
 
     @Test func kbNewOutputGivesTheIDOnEitherLayout() {
-        #expect(MindmillEngine.newEntryID("alpha/facts/x\n/Users/me/kb/projects/alpha/facts/x.md\n") == "alpha/facts/x")
-        #expect(MindmillEngine.newEntryID("alpha/facts/x /Users/me/kb/x.md") == "alpha/facts/x")
-        #expect(MindmillEngine.newEntryID("") == "")
+        #expect(MindWheelEngine.newEntryID("alpha/facts/x\n/Users/me/kb/projects/alpha/facts/x.md\n") == "alpha/facts/x")
+        #expect(MindWheelEngine.newEntryID("alpha/facts/x /Users/me/kb/x.md") == "alpha/facts/x")
+        #expect(MindWheelEngine.newEntryID("") == "")
     }
 
     @Test func newSessionsAreSavedShownAndReportWhenClaudeIsMissing() throws {
@@ -86,9 +86,9 @@ import Testing
         #expect(member.archived == true && member.folderGone)
         #expect(lead.archived == nil && !lead.folderGone)
         #expect(solo.folderGone && solo.archived == nil && hub.isWorkDone(solo))
-        #expect(hub.doneReason(solo) == "Its folder “two” was deleted outside Mindmill.")
+        #expect(hub.doneReason(solo) == "Its folder “two” was deleted outside MindWheel.")
         #expect(!unmounted.folderGone)
-        #expect(FolderGone.leadNote(["Twin"]).hasPrefix("“Twin” was cleaned up outside Mindmill"))
+        #expect(FolderGone.leadNote(["Twin"]).hasPrefix("“Twin” was cleaned up outside MindWheel"))
     }
 
     @Test func eachProjectHasItsOwnOverview() throws {
@@ -316,7 +316,7 @@ import Testing
 
     // MARK: The factory
 
-    func factoryEngine(items: [TrackerBacklog.Item], parallel: Int = 1) throws -> (MindmillEngine, String) {
+    func factoryEngine(items: [TrackerBacklog.Item], parallel: Int = 1) throws -> (MindWheelEngine, String) {
         let engine = try makeEngine()
         engine.tracker.backlog = TrackerBacklog(me: "Me", items: items)
         engine.tracker.backlogFetched = Date()
@@ -330,7 +330,7 @@ import Testing
         return (engine, id)
     }
 
-    func tick(_ engine: MindmillEngine) {
+    func tick(_ engine: MindWheelEngine) {
         engine.factories.lastTick = .distantPast
         engine.factories.tick()
     }
@@ -854,10 +854,10 @@ import Testing
 
 
     @Test func quickTasksSplitIntoTitlesAndQueueFirstInAFactory() async throws {
-        #expect(MindmillEngine.quickTitles("- Fix login\n\n2. Add logout\n* [ ] x\n• Dark mode  ") == ["Fix login", "Add logout", "[ ] x", "Dark mode"])
-        #expect(MindmillEngine.createdNumber("created 1234 https://dev.azure.com/x/1234") == 1234)
-        #expect(MindmillEngine.createdNumber("Created work item #77.") == 77)
-        #expect(MindmillEngine.createdNumber("nothing") == nil)
+        #expect(MindWheelEngine.quickTitles("- Fix login\n\n2. Add logout\n* [ ] x\n• Dark mode  ") == ["Fix login", "Add logout", "[ ] x", "Dark mode"])
+        #expect(MindWheelEngine.createdNumber("created 1234 https://dev.azure.com/x/1234") == 1234)
+        #expect(MindWheelEngine.createdNumber("Created work item #77.") == 77)
+        #expect(MindWheelEngine.createdNumber("nothing") == nil)
 
         let (engine, id) = try factoryEngine(items: [
             TrackerBacklog.Item(id: 7, title: "By the rules", scope: "alpha", assignee: "Me", mine: true),

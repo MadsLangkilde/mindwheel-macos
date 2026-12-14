@@ -63,7 +63,7 @@ extension SessionHub {
         return true
     }
 
-    /// What the lead and members (and `own`: the session itself) said after `date`, oldest first; Mindmill's notes
+    /// What the lead and members (and `own`: the session itself) said after `date`, oldest first; MindWheel's notes
     /// left out.
     private func laterInCrew(_ s: WorkSession, after date: Date, own: Bool) -> [(at: Date, said: StaleQuestion.Later)] {
         var crew = members(of: s)

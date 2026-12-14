@@ -145,13 +145,13 @@ struct GeneralSettingsView: View {
 
     var body: some View {
         Form {
-            Section("Starting Mindmill") {
+            Section("Starting MindWheel") {
                 Picker("Open in", selection: $launchMode) {
                     Text("Where I left off").tag("")
                     Text("Plan").tag(AppMode.plan.rawValue)
                     Text("Build").tag(AppMode.build.rawValue)
                 }
-                Toggle("Run the morning routine when Mindmill opens on a new day", isOn: $autoMorning)
+                Toggle("Run the morning routine when MindWheel opens on a new day", isOn: $autoMorning)
                 Picker("Sync the calendar", selection: $calendarMinutes) {
                     Text("Every 15 minutes").tag(15)
                     Text("Every 30 minutes").tag(30)
@@ -176,7 +176,7 @@ struct GeneralSettingsView: View {
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Section("Layout") {
-                Text("Column widths, the order of the sidebar, folded sections and where panels sit are remembered. Put them back the way Mindmill comes when something ends up in a bad place.")
+                Text("Column widths, the order of the sidebar, folded sections and where panels sit are remembered. Put them back the way MindWheel comes when something ends up in a bad place.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 ChipRow(spacing: 8, alignment: .top) {
                     ForEach(LayoutReset.Screen.allCases, id: \.self) { screen in
@@ -328,7 +328,7 @@ struct AboutSettingsView: View {
                 HStack(spacing: 14) {
                     Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Mindmill").font(.title.weight(.semibold))
+                        Text("MindWheel").font(.title.weight(.semibold))
                         Text("Version \(version) (\(build))" + (commit.map { " · \($0)" } ?? "")).foregroundStyle(.secondary)
                         if let built { Text("Built \(built)").font(.caption).foregroundStyle(.secondary) }
                     }

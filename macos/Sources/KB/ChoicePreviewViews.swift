@@ -4,7 +4,7 @@ import KBEngine
 import SwiftUI
 import WebKit
 
-/// Where a previews window gets its files: this Mac's engine, or another Mindmill's through `preview.get`.
+/// Where a previews window gets its files: this Mac's engine, or another MindWheel's through `preview.get`.
 enum PreviewSource: Equatable {
     case local(id: String)
     case remote(mindmill: String, id: String)
@@ -46,7 +46,7 @@ extension AppModel {
             let url = engine.previewFolder(id).appendingPathComponent(safe)
             return (try Data(contentsOf: url), DeliveryFiles.mime(safe))
         case .remote(let m, let id):
-            guard let mindmill = links.mindmills[m] else { throw ActionError("That Mindmill isn't connected.") }
+            guard let mindmill = links.mindmills[m] else { throw ActionError("That MindWheel isn't connected.") }
             let r = try await mindmill.call("preview.get", ["delivery": .string(id), "path": .string(safe)])
             guard let b64 = r["base64"]?.string, let data = Data(base64Encoded: b64) else { throw ActionError("No such file.") }
             return (data, r["mime"]?.string ?? DeliveryFiles.mime(safe))
@@ -114,7 +114,7 @@ private struct PreviewWebView: NSViewRepresentable {
     func makeCoordinator() -> PreviewSchemeHandler { PreviewSchemeHandler(source: source, model: model) }
 }
 
-/// Serves `mindmill-preview://options/<path>` from the previews folder, here or on another Mindmill.
+/// Serves `mindmill-preview://options/<path>` from the previews folder, here or on another MindWheel.
 final class PreviewSchemeHandler: NSObject, WKURLSchemeHandler {
     static let scheme = "mindmill-preview"
     let source: PreviewSource

@@ -45,7 +45,7 @@ extension AppModel {
             try LidAwake.script(flag: LidAwake.flagURL().path).write(to: script, atomically: true, encoding: .utf8)
             try LidAwake.plist().write(to: plist)
             return await runPrivileged(LidAwake.installCommand(script: script.path, plist: plist.path),
-                                       prompt: "Mindmill wants to install its helper that keeps this Mac awake with the lid closed while it's plugged in.")
+                                       prompt: "MindWheel wants to install its helper that keeps this Mac awake with the lid closed while it's plugged in.")
         } catch {
             return error.localizedDescription
         }
@@ -53,7 +53,7 @@ extension AppModel {
 
     /// Removes the helper and lets the Mac sleep as usual again.
     func removeLidHelper() async -> String? {
-        await runPrivileged(LidAwake.uninstallCommand, prompt: "Mindmill wants to remove its lid helper, so this Mac sleeps as usual again.")
+        await runPrivileged(LidAwake.uninstallCommand, prompt: "MindWheel wants to remove its lid helper, so this Mac sleeps as usual again.")
     }
 
     private func runPrivileged(_ command: String, prompt: String) async -> String? {
@@ -80,7 +80,7 @@ struct LidAwakeSettings: View {
         let version = AppModel.lidHelperVersion
         Toggle("Stay reachable with the lid closed", isOn: $stayAwake)
             .onChange(of: stayAwake) { _, _ in model.syncLidAwakeFlag() }
-        Text("macOS sleeps when you close the lid, and a sleeping Mac can't answer the phone. With this on, the Mac stays awake while it's plugged in and Mindmill is open, also with the lid closed or idle, and the Apple menu's Sleep waits too. On battery it sleeps as usual.")
+        Text("macOS sleeps when you close the lid, and a sleeping Mac can't answer the phone. With this on, the Mac stays awake while it's plugged in and MindWheel is open, also with the lid closed or idle, and the Apple menu's Sleep waits too. On battery it sleeps as usual.")
             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         if stayAwake {
             if let version, version >= LidAwake.version {
@@ -90,7 +90,7 @@ struct LidAwakeSettings: View {
                     Image(systemName: "lock.shield").foregroundStyle(.orange)
                     Text(version == nil
                          ? "Only an administrator can keep a Mac awake with its lid closed, so this needs a small helper, installed once. macOS asks for your password."
-                         : "Mindmill has a newer lid helper. Update it to keep using this; macOS asks for your password.")
+                         : "MindWheel has a newer lid helper. Update it to keep using this; macOS asks for your password.")
                         .font(.callout).fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     HStack(spacing: 6) {

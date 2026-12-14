@@ -3,7 +3,7 @@ import KBCore
 
 /// Tasks made straight from a short form instead of through a session: one work item per title in the project's
 /// tracker, assigned to the user, and optionally queued in a factory (`Factory.queued`) that takes them first.
-extension MindmillEngine {
+extension MindWheelEngine {
     public struct QuickWork: Sendable {
         public var created: [(number: Int?, title: String)] = []
         public var failed: [(title: String, error: String)] = []

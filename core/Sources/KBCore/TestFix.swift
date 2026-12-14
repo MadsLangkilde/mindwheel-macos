@@ -1,7 +1,7 @@
 import Foundation
 
 /// A Build session asked to fix a test build that failed or wouldn't install. When the session's turn ends without a
-/// question for the user, Mindmill builds that version again and delivers it as it delivered the broken one.
+/// question for the user, MindWheel builds that version again and delivers it as it delivered the broken one.
 public struct TestFix: Codable, Equatable, Sendable {
     public enum State: String, Codable, Sendable {
         /// The session is on it.
@@ -83,7 +83,7 @@ public struct TestFix: Codable, Equatable, Sendable {
         installing ? "Fix installing \(target)" : "Fix the \(target) build"
     }
 
-    /// What the session is asked: what went wrong, where, and that Mindmill builds and delivers it again afterwards.
+    /// What the session is asked: what went wrong, where, and that MindWheel builds and delivers it again afterwards.
     public static func prompt(target: String, delivery d: TestDelivery, log: String?, folder: String?, note: String?) -> String {
         let note = note?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         let installing = d.state != .failed && d.wentWrong
@@ -95,7 +95,7 @@ public struct TestFix: Codable, Equatable, Sendable {
         } else {
             parts.append("The user tried the test build of \(target) and something is wrong. Fix it.")
         }
-        if let message = d.message?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty { parts.append("What Mindmill said: \(message)") }
+        if let message = d.message?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty { parts.append("What MindWheel said: \(message)") }
         if let note { parts.append("The user says: \(note)") }
         let log = log ?? ""
         if d.state == .failed {
@@ -112,7 +112,7 @@ public struct TestFix: Codable, Equatable, Sendable {
         }
         parts.append(
             "Find the cause and fix it in this code. Run the build yourself to check it works, and its tests if it has any. "
-                + "Don't install it, send it or run `kb test deliver`: when you finish, Mindmill builds this version again and delivers it to the user by itself. "
+                + "Don't install it, send it or run `kb test deliver`: when you finish, MindWheel builds this version again and delivers it to the user by itself. "
                 + "If only the user can fix it (a tool missing on this computer, signing, an account, something on the phone), say exactly what they have to do and ask them.")
         return parts.joined(separator: "\n\n")
     }

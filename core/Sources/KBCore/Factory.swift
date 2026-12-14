@@ -842,9 +842,9 @@ public struct Factory: Codable, Equatable, Sendable, Identifiable {
     public var rules: FactoryRules
     public var run: FactoryRun?
     public var dashboard: FactoryDashboard
-    /// Who else may see and use it, from other people's Mindmills. Nil: private, like a factory made before sharing.
+    /// Who else may see and use it, from other people's MindWheels. Nil: private, like a factory made before sharing.
     public var sharing: FactorySharing?
-    /// Partner factories on other people's Mindmills that this one works beside.
+    /// Partner factories on other people's MindWheels that this one works beside.
     public var couplings: [FactoryCoupling] = []
     /// What partner factories coupled to this one said they work on.
     public var partnerClaims: [PartnerClaim] = []
@@ -977,7 +977,7 @@ public enum FactoryBrief {
     public static func task(_ item: TrackerBacklog.Item, rules: FactoryRules, factory: String, overviewScope: String?,
                             skill: String?) -> String {
         var s: [String] = []
-        s.append("You work for the software factory “\(factory)”: it picks work items one after another under rules the user set, and the user follows it in the Mindmill app's Factory view. Your work item is #\(item.id) “\(item.title)” (\(item.isBug ? "bug" : "PBI"), \(item.state)). Read it first: `kb tracker item \(item.id)`. Check what the KB knows before you decide anything: `kb search \"<keywords>\"` and the facts of the scope (`kb list --section facts --project \(item.scope)`).")
+        s.append("You work for the software factory “\(factory)”: it picks work items one after another under rules the user set, and the user follows it in the MindWheel app's Factory view. Your work item is #\(item.id) “\(item.title)” (\(item.isBug ? "bug" : "PBI"), \(item.state)). Read it first: `kb tracker item \(item.id)`. Check what the KB knows before you decide anything: `kb search \"<keywords>\"` and the facts of the scope (`kb list --section facts --project \(item.scope)`).")
         let recipe = skill.map { "Use the repo's `\($0)` skill as the recipe (Skill tool, args `\(item.id)`)." } ?? "Plan, then implement it with tests, following the repo's conventions."
         s.append("**Build it.** \(recipe) " + prRules(rules))
         s += askRules(rules)

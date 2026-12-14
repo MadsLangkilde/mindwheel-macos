@@ -21,9 +21,9 @@ public final class BacklogCenter {
     @ObservationIgnored private var verdictsLoaded = false
     @ObservationIgnored private var findingMemo: [EntryID: (key: Int, finding: DuplicateFinding)] = [:]
 
-    @ObservationIgnored unowned let engine: MindmillEngine
+    @ObservationIgnored unowned let engine: MindWheelEngine
 
-    init(engine: MindmillEngine, verdictsURL: URL) {
+    init(engine: MindWheelEngine, verdictsURL: URL) {
         self.engine = engine
         self.verdictsURL = verdictsURL
     }
@@ -41,7 +41,7 @@ public final class BacklogCenter {
             if !details.isEmpty { args.append("--body-stdin") }
             let out = try await engine.cli.run(args, stdin: details.isEmpty ? nil : details + "\n")
             engine.reload()
-            return MindmillEngine.newEntryID(out)
+            return MindWheelEngine.newEntryID(out)
         }
         return try await engine.createEntry(scope: scope, section: "backlog", title: title, summary: nil, tags: [],
                                             fields: ["kind": bug ? "bug" : "pbi"], body: details.isEmpty ? nil : details)
@@ -262,7 +262,7 @@ public final class BacklogCenter {
     }
 }
 
-extension MindmillEngine {
+extension MindWheelEngine {
     func registerBacklogActions() {
         let a = actions
 
@@ -332,7 +332,7 @@ extension MindmillEngine {
             guard let id = ActionText.intParam(p["id"]),
                   let item = tracker.items(scope: scope).first(where: { $0.id == id }) ?? tracker.backlog?.item(id)
             else { throw ActionError("I can't find that work item.") }
-            guard backlog.canAlignTags(item) else { throw ActionError("This tracker doesn't take Mindmill's tags.") }
+            guard backlog.canAlignTags(item) else { throw ActionError("This tracker doesn't take MindWheel's tags.") }
             let said = try await backlog.alignTags(item)
             return ActionResult(said.isEmpty ? "Wrote its tags to the tracker." : said)
         }

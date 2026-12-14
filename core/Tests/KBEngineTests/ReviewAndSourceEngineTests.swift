@@ -16,13 +16,13 @@ import Testing
         try text.write(to: url, atomically: true, encoding: .utf8)
     }
 
-    func makeEngine() throws -> MindmillEngine {
+    func makeEngine() throws -> MindWheelEngine {
         try write("kb.json", #"{"version": 1, "projects": [{"id": "alpha", "title": "Alpha", "paths": []}, {"id": "beta", "title": "Beta"}]}"#)
         try write("projects/alpha/facts/one.md", "---\ntitle: One\n---\nFirst.\n")
         defaults.set("Me", forKey: "myName")
         let platform = EnginePlatform(name: "Windows", machineWord: "PC", secrets: MemorySecretStore(), transport: FakeTransport(),
                                       defaults: defaults, pluginRoot: { "/nonexistent" })
-        let engine = MindmillEngine(rootPath: root.path, platform: platform, remoteFolder: root.appendingPathComponent("remote"))
+        let engine = MindWheelEngine(rootPath: root.path, platform: platform, remoteFolder: root.appendingPathComponent("remote"))
         engine.isolate(in: root.appendingPathComponent("data"))
         engine.reload()
         return engine
@@ -125,7 +125,7 @@ import Testing
         await #expect(throws: (any Error).self) { _ = try await engine.call("facts.decide", ["id": "alpha/facts/one", "decision": "approve"], from: c) }
     }
 
-    @Test func tasksAreKeptInMindmillsOwnTrackerByVoice() async throws {
+    @Test func tasksAreKeptInMindWheelsOwnTrackerByVoice() async throws {
         let engine = try makeEngine()
         let made = try await engine.actions.run("task.create", ["title": "Write the release notes", "scope": "alpha", "description": "For 2.0"], channel: .ui)
         guard case .done(let r) = made else { Issue.record("not done: \(made)"); return }

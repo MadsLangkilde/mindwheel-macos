@@ -219,7 +219,7 @@ extension AppModel {
         let script = """
         #!/bin/zsh -il
         clear
-        echo "Sign in to Azure for Mindmill. When the last line prints a time, go back to Mindmill and press Check Again."
+        echo "Sign in to Azure for MindWheel. When the last line prints a time, go back to MindWheel and press Check Again."
         echo
         tenant=$(\(exe) account show --query tenantId -o tsv 2>/dev/null)
         \(exe) logout 2>/dev/null
@@ -253,13 +253,13 @@ struct AzureSignInCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Azure DevOps needs you to sign in again").font(.callout.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Mindmill can run az login for you; the session carries on once the token check passes.")
+                Text("MindWheel can run az login for you; the session carries on once the token check passes.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
                 Button("Not Now") { session.chat.needsAzureSignIn = false }
-                    .help("Hide this. Sign In to Azure… stays in the Mindmill menu.")
+                    .help("Hide this. Sign In to Azure… stays in the MindWheel menu.")
                 Button("Sign In to Azure…") { model.openAzureSignIn() }
                     .buttonStyle(.borderedProminent)
             }
@@ -354,7 +354,7 @@ struct AzureSignInSheet: View {
         case .waiting:
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text("Finish signing in in your browser. Mindmill checks the token and carries on by itself when you're done.")
+                Text("Finish signing in in your browser. MindWheel checks the token and carries on by itself when you're done.")
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let url = signIn.url {

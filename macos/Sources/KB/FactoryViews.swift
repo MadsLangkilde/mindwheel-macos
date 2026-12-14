@@ -402,11 +402,11 @@ private struct FactoryHeader: View {
                     Label("Add Tasks…", systemImage: "text.badge.plus")
                 }
                 .help("New tasks in the tracker, queued first in this factory")
-                Button { model.askAboutFactory(factory.id) } label: { Label("Ask Mindmill", systemImage: "sparkles") }
+                Button { model.askAboutFactory(factory.id) } label: { Label("Ask MindWheel", systemImage: "sparkles") }
                     .help("A session about this factory beside it: why it does what it does, what to change. It's kept under the factory in the list.")
                 Button { model.factoryEditor = FactoryEditRequest(factoryID: factory.id) } label: { Label("Edit Rules…", systemImage: "slider.horizontal.3") }
                 Button { sharing = FactorySharingRequest(id: factory.id) } label: { Label("Share…", systemImage: "person.2") }
-                    .help("Who else may see and use this factory from their own Mindmill")
+                    .help("Who else may see and use this factory from their own MindWheel")
                 Button { editing.toggle() } label: { Label("Customize", systemImage: "square.grid.2x2") }
                     .help("Arrange this factory's panels, add more or leave some out")
                 Menu {
@@ -1536,7 +1536,7 @@ struct FactoryListRow: View {
             }
             Spacer(minLength: 4)
             if factory.sharing?.isShared == true && model.network.settings.isOn {
-                Image(systemName: "person.2.fill").font(.caption).foregroundStyle(.secondary).help("Shared with other people's Mindmills")
+                Image(systemName: "person.2.fill").font(.caption).foregroundStyle(.secondary).help("Shared with other people's MindWheels")
             }
             if questions > 0 {
                 NeedsBadge(count: questions).help("\(questions) question\(questions == 1 ? "" : "s") from this factory")

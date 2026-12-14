@@ -4,7 +4,7 @@ import KBCore
 import KBEngine
 import SwiftUI
 
-/// Settings → Remote: let the Mindmill app on a phone reach this Mac, on the same network or over Tailscale.
+/// Settings → Remote: let the MindWheel app on a phone reach this Mac, on the same network or over Tailscale.
 /// Server status first, then pairing, the paired phones, and what to check when it doesn't connect.
 struct RemoteSettingsView: View {
     @Environment(AppModel.self) private var model
@@ -32,7 +32,7 @@ struct RemoteSettingsView: View {
                 Text("Remote access")
             }
             Section("With the lid closed") { LidAwakeSettings() }
-            Section("Starting Mindmill from the phone") { PhoneStartSetting() }
+            Section("Starting MindWheel from the phone") { PhoneStartSetting() }
             if enabled, remote.isRunning {
                 Section("Pair a phone") {
                     PairingAccessView(remote: remote)
@@ -193,7 +193,7 @@ private struct PairingView: View {
             }
         } else if remote.openPairing {
             VStack(alignment: .leading, spacing: 6) {
-                Text("On the phone, open Mindmill and choose this Mac under Find. It pairs without a code.")
+                Text("On the phone, open MindWheel and choose this Mac under Find. It pairs without a code.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 let offered = model.engine.links.offeredTo
                 if !offered.isEmpty {
@@ -204,7 +204,7 @@ private struct PairingView: View {
             }
         } else {
             AdaptiveCardLayout {
-                Text("Open Mindmill on the phone. On the same Wi-Fi or Tailscale it finds this Mac by itself; otherwise scan the code shown here.")
+                Text("Open MindWheel on the phone. On the same Wi-Fi or Tailscale it finds this Mac by itself; otherwise scan the code shown here.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Button("Show Pairing Code") { remote.pairing = .new() }
             }
@@ -283,8 +283,8 @@ private struct TroubleshootingView: View {
         FoldingDisclosure("If the phone can't connect") {
             VStack(alignment: .leading, spacing: 6) {
                 tip("Same network or Tailscale", "The phone and this Mac must be on the same Wi-Fi, or both signed in to your Tailscale tailnet.")
-                tip("Mindmill must be running", "The Mac answers only while Mindmill is open and the Mac is awake. Closing the lid puts it to sleep unless Stay reachable with the lid closed is on.")
-                tip("Firewall", "If macOS asked whether Mindmill may accept incoming connections, allow it. Check System Settings → Network → Firewall → Options.")
+                tip("MindWheel must be running", "The Mac answers only while MindWheel is open and the Mac is awake. Closing the lid puts it to sleep unless Stay reachable with the lid closed is on.")
+                tip("Firewall", "If macOS asked whether MindWheel may accept incoming connections, allow it. Check System Settings → Network → Firewall → Options.")
                 tip("Guest or office networks", "Some networks stop devices from reaching each other. Use Tailscale there.")
                 tip("Still nothing", "Press Restart above, then pair the phone again.")
             }

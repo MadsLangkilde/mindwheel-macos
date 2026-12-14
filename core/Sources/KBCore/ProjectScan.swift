@@ -307,7 +307,7 @@ public enum ScanPrompt {
         let kinds = run.kinds.isEmpty ? ScanKind.allCases : run.kinds
         let sources = run.sources.isEmpty ? ScanSource.allCases : run.sources
         var lines = [
-            "You scan a repository for the Mindmill app, read-only, to find knowledge worth keeping. The user reviews every "
+            "You scan a repository for the MindWheel app, read-only, to find knowledge worth keeping. The user reviews every "
                 + "finding and ticks the ones that go into the knowledge base; nothing you record goes in on its own.",
             "",
             "Repository: \(checkout) (the working directory). Scope: \(scopeTitle) (`\(run.scope)`) in the project \(project).",

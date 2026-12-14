@@ -3,7 +3,7 @@ import Foundation
 import CryptoKit
 #endif
 
-/// This person's Mindmill identity: a P-256 key pair made once, with the name and email they go by. Other Mindmills
+/// This person's MindWheel identity: a P-256 key pair made once, with the name and email they go by. Other MindWheels
 /// know them by the key; joining one means signing its challenge. P-256 with SHA-256 and DER signatures, so phones
 /// can keep the key in their own key stores (Android Keystore, the Secure Enclave).
 public struct PersonKey: Sendable {

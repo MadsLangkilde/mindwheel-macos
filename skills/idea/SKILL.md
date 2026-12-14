@@ -1,6 +1,6 @@
 ---
 name: idea
-description: Brainstorm the user's ideas kept in the KB and grow them into backlog items, facts, decisions, follow-ups, architecture notes or a new KB project. Use for "I have an idea…", "write down this idea", "brainstorm X with me", "turn this idea into PBIs / a project", and when the Mindmill app's Ideas buttons send `/mindmill:idea <action> …`.
+description: Brainstorm the user's ideas kept in the KB and grow them into backlog items, facts, decisions, follow-ups, architecture notes or a new KB project. Use for "I have an idea…", "write down this idea", "brainstorm X with me", "turn this idea into PBIs / a project", and when the MindWheel app's Ideas buttons send `/mindmill:idea <action> …`.
 allowed-tools: Bash(kb:*), Read, Edit, Grep, Glob
 ---
 

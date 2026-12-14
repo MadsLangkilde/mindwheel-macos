@@ -48,11 +48,11 @@ struct NewEntryRequest: Identifiable, Equatable {
 @MainActor
 @Observable
 final class AppModel {
-    static let lastProjectKey = MindmillEngine.lastScopeKey
+    static let lastProjectKey = MindWheelEngine.lastScopeKey
 
     /// The knowledge base, its scopes, the `kb` CLI, the actions and the companion hub. The app observes it and
     /// forwards to it, so what the phone or a voice session changes shows at once.
-    let engine: MindmillEngine
+    let engine: MindWheelEngine
 
     var rootPath: String { engine.rootPath }
     var rootOverride: Bool { engine.rootOverride }
@@ -74,11 +74,11 @@ final class AppModel {
     var deleteRequest: DeleteRequest?
     var errorMessage: String?
     /// The instances in kb's config; `instance` is the open one.
-    var instances = InstanceList(instances: [MindmillInstance(id: MindmillInstance.mainID, name: "Main", root: KBConfig.defaultRootPath)],
-                                 current: MindmillInstance.mainID)
-    /// Asked for at quit: Mindmill opens again on it (`relaunchIfAsked`).
-    @ObservationIgnored var pendingInstance: MindmillInstance?
-    /// Restarting: Mindmill opens again once it has quit.
+    var instances = InstanceList(instances: [MindWheelInstance(id: MindWheelInstance.mainID, name: "Main", root: KBConfig.defaultRootPath)],
+                                 current: MindWheelInstance.mainID)
+    /// Asked for at quit: MindWheel opens again on it (`relaunchIfAsked`).
+    @ObservationIgnored var pendingInstance: MindWheelInstance?
+    /// Restarting: MindWheel opens again once it has quit.
     @ObservationIgnored var restarting = false
     /// The phone restarted it knowing an entry's changes would be lost: quit without asking to save them.
     @ObservationIgnored var discardOnQuit = false
@@ -212,13 +212,13 @@ final class AppModel {
     }
     /// Build mode's detail: nil is the overview, otherwise a session id.
     var buildSelection: String?
-    /// An archived session the user clicked: Mindmill asks whether to bring it back before opening it.
+    /// An archived session the user clicked: MindWheel asks whether to bring it back before opening it.
     var restoreAsk: RestoreAsk?
-    /// Items whose own conversation with Mindmill is open under them.
+    /// Items whose own conversation with MindWheel is open under them.
     var openItemChats: Set<String> = []
-    /// The Mindmill the window shows: nil is this Mac's, otherwise another one's `MindmillLink.id`.
-    var selectedMindmill: String?
-    /// The scope chosen among another Mindmill's shared factories; nil shows them all.
+    /// The MindWheel the window shows: nil is this Mac's, otherwise another one's `MindWheelLink.id`.
+    var selectedMindWheel: String?
+    /// The scope chosen among another MindWheel's shared factories; nil shows them all.
     var remoteScope: String?
     var factoryEditor: FactoryEditRequest?
     var workItemDetails: [Int: WorkItemDetail] = [:]
@@ -255,14 +255,14 @@ final class AppModel {
     var duplicateChecked: [String: Date] { engine.backlog.checked }
     var duplicateChecking: Set<String> { engine.backlog.checking }
     var duplicateErrors: [String: String] { engine.backlog.errors }
-    /// Each tracker's sprints around today (`kb sprint status`), and what Mindmill remembers of them.
+    /// Each tracker's sprints around today (`kb sprint status`), and what MindWheel remembers of them.
     var sprintReport: SprintReport? { engine.sprints.report }
     var sprintWatch: SprintWatch { engine.sprints.watch }
     var sprintsChecking: Bool { engine.sprints.checking }
     var sprintReviewRequest: SprintReviewRequest?
     var sprintCreating: Set<String> = []
     var selectedWorkItem: Int?
-    /// Mindmill's own tracker per scope, loaded when shown.
+    /// MindWheel's own tracker per scope, loaded when shown.
     var localTrackers: [String: LocalTracker] = [:]
     var selectedLocalItem: Int?
     /// Folded sections' open or closed state for this run of the app, by key (`FoldMemory.swift`).
@@ -287,7 +287,7 @@ final class AppModel {
     var listSearch: [String: String] = [:]
     /// Signing Claude Code in again when a session's login fails.
     let claudeSignIn = ClaudeSignIn()
-    /// Whether a newer Mindmill is out: at launch and from Check for Updates….
+    /// Whether a newer MindWheel is out: at launch and from Check for Updates….
     let updates = UpdateChecker()
     /// Remote access for paired phones (Settings → Remote).
     var remote: RemoteServer { engine.remote }
@@ -421,16 +421,16 @@ final class AppModel {
             SplitViewMemory.swap(from: last, to: launch.rawValue)
             UserDefaults.standard.set(launch.rawValue, forKey: "appMode")
         }
-        let start = MindmillEngine.startRoot()
+        let start = MindWheelEngine.startRoot()
         let list = InstanceList.load()
         let open = start.override ? list.instance(root: KBConfig.rootURL(for: start.path)) : list.open
         if !start.override, !list.isRecorded() { try? list.save() }
-        if let open, open.id != MindmillInstance.mainID {
+        if let open, open.id != MindWheelInstance.mainID {
             let folder = open.dataFolder(in: AppPaths.data)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             AppPaths.instanceFolder = folder
         }
-        engine = MindmillEngine(rootPath: start.path, rootOverride: start.override, platform: MacPlatform.make())
+        engine = MindWheelEngine(rootPath: start.path, rootOverride: start.override, platform: MacPlatform.make())
         engine.instance = open
         instances = list
         engine.onSwitchInstance = { [weak self] in self?.switchInstance(to: $0, askFirst: false) }
@@ -494,8 +494,8 @@ final class AppModel {
     var project: KBProject? { projectID.flatMap { index.project($0) } }
 
     var windowTitle: String {
-        guard let project else { return "Mindmill" }
-        return "Mindmill — \(scopeChoiceTitle(project.id))"
+        guard let project else { return "MindWheel" }
+        return "MindWheel — \(scopeChoiceTitle(project.id))"
     }
 
     var isSearching: Bool { !searchText.trimmingCharacters(in: .whitespaces).isEmpty }

@@ -2,7 +2,7 @@ import Foundation
 import KBCore
 
 /// The projects editor's save (`projects.config.save`): kb.json, and the scopes it removes moved with `kb scope remove`.
-extension MindmillEngine {
+extension MindWheelEngine {
     /// Saves changed projects into kb.json, then deletes the scopes they removed through the CLI, which moves their
     /// entries. Returns each project's id and scope ids.
     @discardableResult

@@ -15,7 +15,7 @@ public enum StaleQuestion {
     }
 
     /// What a user message is, from who sent it (`ChatSender`): the user's own (typed, said, answered through a
-    /// factory, or by someone they share with), another session's, or Mindmill's own note.
+    /// factory, or by someone they share with), another session's, or MindWheel's own note.
     public static func kind(userMessage text: String, from: String?) -> Message.Kind {
         let label = from.flatMap { $0.isEmpty ? nil : $0 } ?? CrewMessage.split(text)?.from
         if ChatSender.isTheUser(label) { return .fromUser }
@@ -29,7 +29,7 @@ public enum StaleQuestion {
 
     /// Whether the conversation went on past a question asked at `asked`: the user wrote after it (or another session,
     /// when `sessionsAnswer`: a member hears from its lead, while a lead's members only report), and the session
-    /// replied after that. Mindmill's own notes don't count.
+    /// replied after that. MindWheel's own notes don't count.
     public static func movedOn(after asked: Date, _ messages: [Message], sessionsAnswer: Bool) -> Bool {
         guard let heard = messages.first(where: { ($0.kind == .fromUser || (sessionsAnswer && $0.kind == .fromSession)) && $0.at > asked })
         else { return false }

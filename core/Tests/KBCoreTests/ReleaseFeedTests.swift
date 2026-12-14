@@ -7,7 +7,7 @@ struct ReleaseFeedTests {
     {
       "schema": 1,
       "product": "mindmill",
-      "name": "Mindmill",
+      "name": "MindWheel",
       "page": "https://software.guldfisklabs.com/mindmill/",
       "releases": [
         {
@@ -19,14 +19,14 @@ struct ReleaseFeedTests {
           "notes": ["What is new, one plain-text line per entry."],
           "platforms": {
             "macos": {
-              "url": "https://software.guldfisklabs.com/downloads/mindmill/0.1.0/Mindmill-0.1.0.dmg",
+              "url": "https://software.guldfisklabs.com/downloads/mindmill/0.1.0/MindWheel-0.1.0.dmg",
               "size": 48234567,
               "sha256": "…",
               "minimumSystem": "14.0",
               "architectures": ["arm64"]
             },
             "android": {
-              "url": "https://software.guldfisklabs.com/downloads/mindmill/0.1.0/Mindmill-0.1.0.apk",
+              "url": "https://software.guldfisklabs.com/downloads/mindmill/0.1.0/MindWheel-0.1.0.apk",
               "size": 30123456,
               "sha256": "…",
               "minimumSystem": "10"
@@ -64,7 +64,7 @@ struct ReleaseFeedTests {
         #expect(r.title == "First public beta")
         #expect(r.notes == ["What is new, one plain-text line per entry."])
         #expect(Set(r.platforms.keys) == ["macos", "android"])
-        #expect(r.platforms["macos"]?.url?.absoluteString == "https://software.guldfisklabs.com/downloads/mindmill/0.1.0/Mindmill-0.1.0.dmg")
+        #expect(r.platforms["macos"]?.url?.absoluteString == "https://software.guldfisklabs.com/downloads/mindmill/0.1.0/MindWheel-0.1.0.dmg")
     }
 
     @Test func optionalFieldsMayBeMissing() throws {
@@ -220,12 +220,12 @@ struct ReleaseFeedTests {
         #expect(UpdateCheckFailure(URLError(.cannotParseResponse), host: host) == .unreadable(host: host))
         #expect(UpdateCheckFailure(DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "")), host: host) == .unreadable(host: host))
         #expect(UpdateCheckFailure(UpdateCheckFailure.httpStatus(500, host: host), host: host) == .httpStatus(500, host: host))
-        #expect(UpdateCheckFailure.unreachable(host: host).message == "Mindmill couldn't reach software.guldfisklabs.com.")
+        #expect(UpdateCheckFailure.unreachable(host: host).message == "MindWheel couldn't reach software.guldfisklabs.com.")
         #expect(UpdateCheckFailure.httpStatus(404, host: host).message.contains("HTTP 404"))
     }
 
     @Test func theUserAgentIsJustTheAppAndItsVersion() {
-        #expect(UpdateCheck.userAgent(version: "0.1.0") == "Mindmill/0.1.0")
-        #expect(UpdateCheck.userAgent(version: nil) == "Mindmill/0")
+        #expect(UpdateCheck.userAgent(version: "0.1.0") == "MindWheel/0.1.0")
+        #expect(UpdateCheck.userAgent(version: nil) == "MindWheel/0")
     }
 }

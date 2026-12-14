@@ -19,7 +19,7 @@ struct NewTasksSheet: View {
     @State private var start = true
     @State private var creating = false
 
-    private var titles: [String] { MindmillEngine.quickTitles(text) }
+    private var titles: [String] { MindWheelEngine.quickTitles(text) }
 
     private var factories: [Factory] {
         guard let p = request.project else { return model.factories }

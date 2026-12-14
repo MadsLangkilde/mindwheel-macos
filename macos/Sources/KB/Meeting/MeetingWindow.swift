@@ -37,7 +37,7 @@ struct MeetingWindow: View {
         .environment(\.openURL, OpenURLAction { url in
             guard url.scheme == "kb" else { return .systemAction }
             model.handle(url: url)
-            NSApp.windows.first { $0.title.hasPrefix("Mindmill") }?.makeKeyAndOrderFront(nil)
+            NSApp.windows.first { $0.title.hasPrefix("MindWheel") }?.makeKeyAndOrderFront(nil)
             return .handled
         })
     }
@@ -171,7 +171,7 @@ struct MeetingHeader: View {
                 }
                 Button("Continue in Terminal") { c.continueInTerminal() }
                     .disabled(c.sessionID == nil)
-                Button("Open in Mindmill") { model.openLink(c.id.rawValue) }
+                Button("Open in MindWheel") { model.openLink(c.id.rawValue) }
                 Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([c.id.fileURL(root: model.rootURL)]) }
                 if let sid = c.sessionID {
                     Divider()
@@ -349,7 +349,7 @@ struct PrepareStage: View {
                                         .fixedSize()
                                 }
                                 .controlSize(.small)
-                                .help("Open \(url.absoluteString) in Mindmill's browser, sign in if asked, and share its text with \(Brain.name)")
+                                .help("Open \(url.absoluteString) in MindWheel's browser, sign in if asked, and share its text with \(Brain.name)")
                             }
                         }
                     }
@@ -609,7 +609,7 @@ struct LiveStage: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Mindmill turns the meeting's audio into text on this Mac, and reads the text of a window you pick to read along with. The audio is never stored or sent anywhere; the text is saved in the meeting file and read by \(Brain.name). Let the attendees know before you start.")
+            Text("MindWheel turns the meeting's audio into text on this Mac, and reads the text of a window you pick to read along with. The audio is never stored or sent anywhere; the text is saved in the meeting file and read by \(Brain.name). Let the attendees know before you start.")
         }
     }
 
@@ -1249,7 +1249,7 @@ struct FiledStage: View {
                         .toggleStyle(.button)
                         .help("Read the transcript; it is kept apart from the notes")
                 }
-                Button("Open in Mindmill") { model.openLink(c.id.rawValue) }
+                Button("Open in MindWheel") { model.openLink(c.id.rawValue) }
                 Button {
                     c.startMeeting()
                 } label: {

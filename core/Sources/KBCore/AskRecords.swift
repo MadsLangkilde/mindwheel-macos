@@ -1,7 +1,7 @@
 import Foundation
 
 /// One of the Ask window's conversations (questions and cited answers in a scope), kept so it can be read and
-/// continued after Mindmill restarts. An incognito conversation is never kept.
+/// continued after MindWheel restarts. An incognito conversation is never kept.
 public struct AskRecord: Codable, Identifiable, Equatable, Sendable {
     public struct Turn: Codable, Equatable, Sendable {
         public var question: String
@@ -54,7 +54,7 @@ public struct AskRecord: Codable, Identifiable, Equatable, Sendable {
     }
 
     /// What a turn that was cut off says once it is read back.
-    public static let unanswered = "Mindmill closed before this was answered. Ask it again."
+    public static let unanswered = "MindWheel closed before this was answered. Ask it again."
 }
 
 public enum AskStore {

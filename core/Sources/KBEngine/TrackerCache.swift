@@ -32,9 +32,9 @@ public final class TrackerCache {
     @ObservationIgnored public var willRefreshBacklog: (() -> Void)?
     @ObservationIgnored public var willRefreshPullRequests: (() -> Void)?
 
-    @ObservationIgnored unowned let engine: MindmillEngine
+    @ObservationIgnored unowned let engine: MindWheelEngine
 
-    init(engine: MindmillEngine) {
+    init(engine: MindWheelEngine) {
         self.engine = engine
     }
 
@@ -181,7 +181,7 @@ public final class TrackerCache {
                 }
             }
             guard !done.isEmpty else { return }
-            engine.report("The build of " + done.map { "!\($0)" }.joined(separator: ", ") + " had expired. Mindmill queued it again.")
+            engine.report("The build of " + done.map { "!\($0)" }.joined(separator: ", ") + " had expired. MindWheel queued it again.")
             try? await Task.sleep(nanoseconds: 15_000_000_000)
             refreshPullRequests(force: true)
         }
@@ -202,7 +202,7 @@ public final class TrackerCache {
 
     @ObservationIgnored var kindCache: [String: String] = [:]
 
-    /// Changes Mindmill's own tracker of a scope and saves it. A host with its own copy of the tracker replaces it.
+    /// Changes MindWheel's own tracker of a scope and saves it. A host with its own copy of the tracker replaces it.
     @ObservationIgnored public lazy var editLocal: (String, (inout LocalTracker) -> Void) -> Void = { [unowned self] scope, change in
         var t = LocalTracker.load(scope: scope, root: engine.rootURL)
         change(&t)

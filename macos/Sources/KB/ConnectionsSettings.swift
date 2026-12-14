@@ -13,7 +13,7 @@ extension AppModel {
 }
 
 /// Settings → Connections: the tools KB reaches through Claude (Jira, Microsoft 365, Gmail, Slack and more), how
-/// each scope tracks work, which calendar Mindmill mirrors, and adding a tool of your own.
+/// each scope tracks work, which calendar MindWheel mirrors, and adding a tool of your own.
 struct ConnectionsSettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var servers: [ClaudeConnectors.Server] = []
@@ -28,11 +28,11 @@ struct ConnectionsSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Text("Mindmill reaches other tools through Claude: what Claude is connected to, Mindmill can use. Connectors you add at claude.ai (Settings → Connectors) work here too, as do tools you add below. You can also skip them: Mindmill has its own simple tracker, and mail and chat are optional.")
+                Text("MindWheel reaches other tools through Claude: what Claude is connected to, MindWheel can use. Connectors you add at claude.ai (Settings → Connectors) work here too, as do tools you add below. You can also skip them: MindWheel has its own simple tracker, and mail and chat are optional.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 ChipRow(spacing: 8, alignment: .top) {
                     Button { settingUp = true } label: { Label("Set Up with \(Brain.name)…", systemImage: "sparkles") }
-                        .help("Pick your tracker and tools; a \(Brain.name) session checks them, helps you connect what's missing and saves Mindmill's settings")
+                        .help("Pick your tracker and tools; a \(Brain.name) session checks them, helps you connect what's missing and saves MindWheel's settings")
                     Button { NSWorkspace.shared.open(Self.connectorsURL) } label: { Label("Open claude.ai Connectors", systemImage: "arrow.up.right.square") }
                     Button { adding = true } label: { Label("Add a Tool…", systemImage: "plus") }
                     Button { model.troubleshootConnections() } label: { Label("Troubleshoot with \(Brain.name)", systemImage: "stethoscope") }
@@ -57,13 +57,13 @@ struct ConnectionsSettingsView: View {
                         }
                     }
                 }
-                Text("Azure DevOps works directly. Jira goes through Claude's Atlassian connector. Mindmill's own tracker needs nothing: features, PBIs, bugs and tasks with a board and optional sprints, kept in the knowledge base.")
+                Text("Azure DevOps works directly. Jira goes through Claude's Atlassian connector. MindWheel's own tracker needs nothing: features, PBIs, bugs and tasks with a board and optional sprints, kept in the knowledge base.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Section("Calendar") {
                 calendarPicker
                 if model.calendarSource.isSet { calendarStatusRow }
-                Text("Mindmill mirrors this calendar's meetings so you can prepare them and take notes. It's optional: without one you add meetings yourself, and nothing else waits on it.")
+                Text("MindWheel mirrors this calendar's meetings so you can prepare them and take notes. It's optional: without one you add meetings yourself, and nothing else waits on it.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Section("Tools through \(Brain.name)") {
@@ -109,7 +109,7 @@ struct ConnectionsSettingsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(source.note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if loaded, listed == nil {
-                    Text("Claude isn't connected to it yet. Add it at claude.ai → Settings → Connectors; Mindmill syncs once it is.")
+                    Text("Claude isn't connected to it yet. Add it at claude.ai → Settings → Connectors; MindWheel syncs once it is.")
                         .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -130,7 +130,7 @@ struct ConnectionsSettingsView: View {
         switch kind {
         case "azure-devops": return "Azure DevOps"
         case "jira": return "Jira (through \(Brain.name))"
-        case "local": return "Mindmill's own tracker"
+        case "local": return "MindWheel's own tracker"
         case "github": return "GitHub"
         default: return "None"
         }
@@ -287,7 +287,7 @@ struct AddToolSheet: View {
     }
 }
 
-/// Which tool the user works with for mail, chat, calendar and documents. Mindmill's skills use these, not whichever
+/// Which tool the user works with for mail, chat, calendar and documents. MindWheel's skills use these, not whichever
 /// tool happens to be connected (`kb tools`).
 struct UserToolsPicker: View {
     @Environment(AppModel.self) private var model
@@ -296,7 +296,7 @@ struct UserToolsPicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("\(Brain.name) and Mindmill's skills use these when they read or write mail, chats, the calendar or documents for you, such as when they prepare a meeting or write as you.")
+            Text("\(Brain.name) and MindWheel's skills use these when they read or write mail, chats, the calendar or documents for you, such as when they prepare a meeting or write as you.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ForEach(UserTools.areas, id: \.self) { area in
                 AdaptiveCardLayout(spacing: 10, stackedSpacing: 4, minInfoWidth: 120) {

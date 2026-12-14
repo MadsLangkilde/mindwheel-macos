@@ -7,13 +7,13 @@ import Testing
         TrackerBacklog.Item(id: id, title: "#\(id)", stage: stage, scope: "a", tags: tags)
     }
 
-    @Test func invitesAndNearbyMindmillsBecomeLinks() throws {
+    @Test func invitesAndNearbyMindWheelsBecomeLinks() throws {
         let fp = String(repeating: "ab", count: 32)
-        let l = try #require(MindmillLink.parse(invite: "mindmill://join?v=1&hosts=10.0.0.2,mac.ts.net&port=7979&fp=\(fp)&invite=abc&name=Anna%27s%20Mac&owner=Anna"))
+        let l = try #require(MindWheelLink.parse(invite: "mindmill://join?v=1&hosts=10.0.0.2,mac.ts.net&port=7979&fp=\(fp)&invite=abc&name=Anna%27s%20Mac&owner=Anna"))
         #expect(l.hosts == ["10.0.0.2", "mac.ts.net"] && l.port == 7979 && l.invite == "abc" && l.name == "Anna's Mac" && l.owner == "Anna")
-        #expect(MindmillLink.parse(invite: "kb://join?fp=\(fp)&hosts=x") == nil)
-        #expect(MindmillLink.parse(invite: "mindmill://join?fp=\(fp)") == nil)
-        let n = try #require(MindmillLink.nearby(service: "Anna's Mac", txt: ["fp": fp.uppercased(), "owner": "Anna"]))
+        #expect(MindWheelLink.parse(invite: "kb://join?fp=\(fp)&hosts=x") == nil)
+        #expect(MindWheelLink.parse(invite: "mindmill://join?fp=\(fp)") == nil)
+        let n = try #require(MindWheelLink.nearby(service: "Anna's Mac", txt: ["fp": fp.uppercased(), "owner": "Anna"]))
         #expect(n.id == l.id && n.fingerprint == fp)
         let m = l.merged(with: n)
         #expect(m.service == "Anna's Mac" && m.hosts == l.hosts && m.invite == "abc")

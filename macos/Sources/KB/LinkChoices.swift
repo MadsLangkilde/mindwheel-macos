@@ -7,7 +7,7 @@ private struct ChooseLinkKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Asks how to open a web link: in the user's browser, in Mindmill's own, or copied.
+    /// Asks how to open a web link: in the user's browser, in MindWheel's own, or copied.
     var chooseLink: @MainActor (URL) -> Void {
         get { self[ChooseLinkKey.self] }
         set { self[ChooseLinkKey.self] = newValue }
@@ -35,7 +35,7 @@ private struct LinkChoices: ViewModifier {
                                 isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
                                 presenting: pending) { url in
                 Button("Open in Your Browser") { NSWorkspace.shared.open(url) }
-                Button("Open in Mindmill") { model.openCapture(url, for: .clipboard) }
+                Button("Open in MindWheel") { model.openCapture(url, for: .clipboard) }
                 Button("Copy Link") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(url.absoluteString, forType: .string)

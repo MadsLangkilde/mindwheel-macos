@@ -29,7 +29,7 @@ import Testing
     @Test func stoppedAndInterruptedBuildsOnlyOfferBuildingAgain() {
         #expect(TestDiagnosis.of(message: TestDiagnosis.stoppedMessage, log: "", ending: nil).fixes == [.retry])
         #expect(TestDiagnosis.of(message: nil, log: "x", ending: .stopped).title == "You stopped it")
-        #expect(TestDiagnosis.of(message: TestDiagnosis.interruptedMessage, log: "", ending: nil).title == "Mindmill closed during the build")
+        #expect(TestDiagnosis.of(message: TestDiagnosis.interruptedMessage, log: "", ending: nil).title == "MindWheel closed during the build")
     }
 
     @Test func aCompileErrorPointsAtTheCode() {

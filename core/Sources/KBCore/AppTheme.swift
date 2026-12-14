@@ -72,13 +72,16 @@ public struct AppTheme: Codable, Equatable, Sendable, Identifiable {
     /// Whether the theme paints over the system's light or dark look: true when it sets its own backgrounds.
     public var hasBackgrounds: Bool { !sidebarBackground.isEmpty || !contentBackground.isEmpty }
 
-    /// The logo's navy, as the phone app uses it: deep in light mode, a light tint of it in dark mode.
-    public static let brand = "#1F3A6E/#B0C6FF"
+    /// The logo's teal, as the phone app uses it: deep in light mode, a light tint of it in dark mode.
+    public static let brand = "#0B4F5C/#7CC4CF"
 
-    public static let standard = AppTheme(name: "Mindmill", accent: brand, sidebarIcon: brand)
+    public static let standard = AppTheme(name: "MindWheel", accent: brand, sidebarIcon: brand)
 
-    /// What the standard theme was before it took the logo's colour; a saved copy of it follows the new one.
-    static let previousStandard = AppTheme(name: "Mindmill", sidebarIcon: "#0A84FF")
+    /// What the standard theme was before (under its old names and colours); a saved copy of one follows the new one.
+    static let previousStandards = [
+        AppTheme(name: "Mindmill", sidebarIcon: "#0A84FF"),
+        AppTheme(name: "Mindmill", accent: "#1F3A6E/#B0C6FF", sidebarIcon: "#1F3A6E/#B0C6FF"),
+    ]
 
     public static let presets: [AppTheme] = [
         standard,
@@ -126,8 +129,9 @@ public struct AppTheme: Codable, Equatable, Sendable, Identifiable {
 
     public static func decode(_ json: String) -> AppTheme? {
         guard var theme = try? JSONDecoder().decode(AppTheme.self, from: Data(json.utf8)) else { return nil }
-        if theme.name == "KB" { theme.name = standard.name }
-        if theme == previousStandard { theme = standard }
+        if theme.name == "KB" { theme.name = "Mindmill" }
+        if previousStandards.contains(theme) { theme = standard }
+        if theme.name == "KB" || theme.name == "Mindmill" { theme.name = standard.name }
         return theme
     }
 

@@ -78,7 +78,7 @@ struct ProjectSettingsSheet: View {
             Picker("Tracker", selection: $settings.tracker.kind) {
                 Text("Azure DevOps").tag("azure-devops")
                 Text("Jira (through \(Brain.name))").tag("jira")
-                Text("Mindmill's own tracker").tag("local")
+                Text("MindWheel's own tracker").tag("local")
                 Text("GitHub").tag("github")
                 Text("None").tag("none")
                 if !["azure-devops", "jira", "local", "github", "none"].contains(settings.tracker.kind) {
@@ -298,7 +298,7 @@ struct SourcesEditor: View {
                     }
                 }
                 if !inherited.isEmpty {
-                    Section("Global (all scopes; edit in Mindmill Settings)") {
+                    Section("Global (all scopes; edit in MindWheel Settings)") {
                         ForEach(inherited) { s in
                             HStack(spacing: 8) {
                                 Image(systemName: SourceRow.icon(s.kind)).frame(width: 20).foregroundStyle(.secondary)
@@ -571,9 +571,9 @@ struct SourceTestSheet: View {
 private func pluginStatus(_ l: (path: String, source: PluginLocation.Source)) -> String {
     switch l.source {
     case .chosen: return "Using \(KBConfig.abbreviateTilde(KBConfig.expandTilde(l.path)))"
-    case .bundled: return "Using the plugin inside Mindmill"
+    case .bundled: return "Using the plugin inside MindWheel"
     case .development: return "Using the checkout at \(l.path)"
-    case .missing: return "No scripts/kb.py found. Reinstall Mindmill, or choose a folder that has it."
+    case .missing: return "No scripts/kb.py found. Reinstall MindWheel, or choose a folder that has it."
     }
 }
 
@@ -585,7 +585,7 @@ struct ClaudeSettingsView: View {
         let location = model.pluginLocation
         Form {
             Section {
-                TextField("Plugin folder", text: $pluginRoot, prompt: Text("The one inside Mindmill"))
+                TextField("Plugin folder", text: $pluginRoot, prompt: Text("The one inside MindWheel"))
                     .font(.body.monospaced())
                 Label(pluginStatus(location), systemImage: location.source == .missing ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                     .foregroundStyle(location.source == .missing ? .orange : .green)
@@ -593,7 +593,7 @@ struct ClaudeSettingsView: View {
             } header: {
                 Text("Plugin")
             } footer: {
-                Text("Mindmill comes with its plugin. Choose a folder only to run your own copy, such as a checkout you edit.")
+                Text("MindWheel comes with its plugin. Choose a folder only to run your own copy, such as a checkout you edit.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
@@ -601,7 +601,7 @@ struct ClaudeSettingsView: View {
             } header: {
                 Text("The brain")
             } footer: {
-                Text("Mindmill works through the brain: sessions, questions, meetings and the background work. Buttons and menus use its name.")
+                Text("MindWheel works through the brain: sessions, questions, meetings and the background work. Buttons and menus use its name.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
@@ -615,9 +615,9 @@ struct ClaudeSettingsView: View {
             Section {
                 SkillPlacesView()
             } header: {
-                Text("Mindmill's skills")
+                Text("MindWheel's skills")
             } footer: {
-                Text("Each assistant reads skills from its own place. Mindmill puts its skills where the assistants you use read them, and moves them when you change the brain.")
+                Text("Each assistant reads skills from its own place. MindWheel puts its skills where the assistants you use read them, and moves them when you change the brain.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("\(model.aiSetup.brainProvider.command) command") {

@@ -1,6 +1,6 @@
-# Mindmill remote API
+# MindWheel remote API
 
-The Mindmill app on a Mac can act as the server for Mindmill on a phone (Android and iPhone). Everything the phone does goes
+The MindWheel app on a Mac can act as the server for MindWheel on a phone (Android and iPhone). Everything the phone does goes
 through the Mac: the knowledge base, the tracker, sessions, meetings and voice. Turn it on in **Settings → Remote**.
 
 ## Connection
@@ -47,14 +47,14 @@ pair again). Renaming it on the Mac changes nothing for the phone.
 The Mac restarts its listener by itself when it fails (port in use, no network) and when the network changes, so a
 connection can drop; reconnect with `hello` and a short backoff (1 s, 2 s, 5 s, then every 10 s) while the app is open.
 
-## Starting Mindmill from the phone
+## Starting MindWheel from the phone
 
 When the user allows it on the Mac (Settings → General → In the Background, or the last onboarding step), a small
-launcher on the Mac starts Mindmill when a paired phone asks, even after Mindmill was quit. It runs only while the
+launcher on the Mac starts MindWheel when a paired phone asks, even after MindWheel was quit. It runs only while the
 Mac is awake and the user is logged in. `hello` says whether it is on: `launcher{port}` (the WebSocket port + 1,
 7879 by default), or null when it is off; keep the last value per Mac, and forget it on null.
 
-When the phone can't reach the Mac and has a launcher port, offer "Start Mindmill on <Mac name>". Asking is plain
+When the phone can't reach the Mac and has a launcher port, offer "Start MindWheel on <Mac name>". Asking is plain
 TCP to the same hosts as the WebSocket (in the same order, a short timeout each), one line each way, UTF-8, ending
 in `\n`:
 
@@ -62,53 +62,53 @@ in `\n`:
 2. Phone, within 10 seconds: `START <proof>`, where `proof` = SHA-256 in lower-case hex of `tokenHash + nonce`,
    and `tokenHash` = SHA-256 in lower-case hex of the device token (both as UTF-8 text, joined without a space).
    The token itself never goes over this connection. A version 2 launcher also takes `RESTART <proof>`.
-3. Mac: `OK started` (Mindmill is starting, in the background), `OK running` (it was running already, after
-   `START`), `OK restarted` (after `RESTART`: the running Mindmill was stopped and started again) or `NO` (not a
+3. Mac: `OK started` (MindWheel is starting, in the background), `OK running` (it was running already, after
+   `START`), `OK restarted` (after `RESTART`: the running MindWheel was stopped and started again) or `NO` (not a
    paired phone, the launcher is off, or a version 1 launcher was asked to restart). Then it closes.
 
-After `OK`, connect as usual with the backoff above; Mindmill needs a few seconds to start. Nothing answering on the
+After `OK`, connect as usual with the backoff above; MindWheel needs a few seconds to start. Nothing answering on the
 launcher port means it is off, the Mac sleeps or it can't be reached: say so in the layout, never as a toast.
 
-## Restarting Mindmill from the phone
+## Restarting MindWheel from the phone
 
-When Mindmill on the Mac misbehaves (a build that never ends, testing that keeps failing until Mindmill is
-restarted, a Mac that stops answering), the phone can restart it. Offer "Restart Mindmill on <Mac name>" under
+When MindWheel on the Mac misbehaves (a build that never ends, testing that keeps failing until MindWheel is
+restarted, a Mac that stops answering), the phone can restart it. Offer "Restart MindWheel on <Mac name>" under
 Test's troubleshooting and wherever the Mac doesn't answer.
 
-1. Connected and answering: `app.restart`. The answer comes first; then Mindmill quits and opens again by itself
+1. Connected and answering: `app.restart`. The answer comes first; then MindWheel quits and opens again by itself
    within a few seconds (in the background, as it was). Treat the dropped connection like an instance switch:
    "Restarting…", reconnect with the backoff, give up after a minute.
-2. Not connected, or `app.restart` gets no answer within 8 seconds (Mindmill hangs): when `hello` gave a
-   `launcher`, ask it with `RESTART <proof>` as above. It stops Mindmill (forcing it after 10 seconds) and starts
-   it again. Only a version 2 launcher can; with version 1, say to restart Mindmill on the Mac.
+2. Not connected, or `app.restart` gets no answer within 8 seconds (MindWheel hangs): when `hello` gave a
+   `launcher`, ask it with `RESTART <proof>` as above. It stops MindWheel (forcing it after 10 seconds) and starts
+   it again. Only a version 2 launcher can; with version 1, say to restart MindWheel on the Mac.
 
 | Method | Params | Result |
 |---|---|---|
-| `app.restart` | `force?` | `restarting` (true: it restarts once this answer is out). False with `reason` when the Mac has unsaved changes (an entry being edited): show `reason` and offer "Restart anyway", which sends `force: true` and loses those changes. Sessions that are working stop, as when Mindmill quits; they carry on when sent a message |
+| `app.restart` | `force?` | `restarting` (true: it restarts once this answer is out). False with `reason` when the Mac has unsaved changes (an entry being edited): show `reason` and offer "Restart anyway", which sends `force: true` and loses those changes. Sessions that are working stop, as when MindWheel quits; they carry on when sent a message |
 
 ## Pairing over Tailscale without a QR code
 
 Bonjour doesn't cross Tailscale. While the Mac shows a pairing code, it sends every phone online on its tailnet
 (`tailscale status`, OS android or iOS) one JSON line on TCP port 7879, every few seconds:
 `{"v":1,"kind":"mindmill.pair","name","owner","hosts":[…],"port","fp","expiresIn"}`. It carries no code. A phone with
-Mindmill open listens on 7879, takes lines only from Tailscale addresses (100.64.0.0/10, fd7a:115c:a1e0::/48), lists
+MindWheel open listens on 7879, takes lines only from Tailscale addresses (100.64.0.0/10, fd7a:115c:a1e0::/48), lists
 the Mac on its pairing screen until `expiresIn` runs out, and answers one line: `{"ok":true,"device":"<phone name>"}`.
 The user taps the Mac and types the code; `pair` then works as with a scanned invite.
 
-## Other people's Mindmills
+## Other people's MindWheels
 
-Besides the owner's own phones, other people's Mindmills (a Mac, a phone) can connect to see and use the factories
-the owner shares with them. No outside account is involved: each person's Mindmill makes a **key pair** once
+Besides the owner's own phones, other people's MindWheels (a Mac, a phone) can connect to see and use the factories
+the owner shares with them. No outside account is involved: each person's MindWheel makes a **key pair** once
 (P-256, kept in the device's own key store where it has one) and goes by a name and an email the person sets. A
-Mindmill trusts a key because its owner **allowed** it, it came with an **invite**, or it is on a **team list** in
-one of the owner's project repositories. Turn it on in **Settings → Network** (the owner's Mindmill also needs
+MindWheel trusts a key because its owner **allowed** it, it came with an **invite**, or it is on a **team list** in
+one of the owner's project repositories. Turn it on in **Settings → Network** (the owner's MindWheel also needs
 remote access on).
 
-### Finding a Mindmill
+### Finding a MindWheel
 
-- **Nearby:** a Mindmill that takes others announces itself with Bonjour as `_mindmill._tcp` (the machine's name),
+- **Nearby:** a MindWheel that takes others announces itself with Bonjour as `_mindmill._tcp` (the machine's name),
   with TXT `v=1`, `fp` (the certificate fingerprint to pin), `owner` (the owner's name), `key` (the first 16 hex of
-  the owner's key id) and `joining` (`ask`, `teamOrAsk`, `teamOnly`, `anyone`). List them as "Nearby Mindmills",
+  the owner's key id) and `joining` (`ask`, `teamOrAsk`, `teamOnly`, `anyone`). List them as "Nearby MindWheels",
   with the owner's name. Connect to the service's address and port as usual; pin `fp`.
 - **Invite link:** `mindmill://join?v=1&hosts=…&port=7878&fp=<sha256 hex>&invite=<code>&name=<machine>&owner=<name>`,
   sent any way the owner likes. Hosts are tried as in the pairing invite, so it also works over Tailscale.
@@ -132,7 +132,7 @@ The answer's `status`:
 - `pending`: the owner decides; keep the connection open. Show `message`, which holds `words`: four words from the
   guest's key that the owner sees too, to compare. The owner's answer comes as the event `join.decided` (`status`
   `admitted` with the same fields, or `denied` with `message`, after which the connection closes).
-- `denied`: show `message` (blocked, this Mindmill takes nobody, or only its teams).
+- `denied`: show `message` (blocked, this MindWheel takes nobody, or only its teams).
 
 **Show who runs what.** Everything from a guest connection runs on someone else's computer: say so on every screen
 ("Runs on Anna's MacBook · you're an Operator"). `hello` on the owner's own phones has `owner{name, email, words}`
@@ -174,13 +174,13 @@ A guest may call only these; anything else fails with **`forbidden`** (and a fac
 
 Events a guest gets: `factory.changed` (factories they can see), `factories.changed` (what they may see or do
 changed: ask `factories.shared` again) and `join.decided`. Never the owner's other events, and no pushes.
-The owner's own Mindmill on another computer (marked "It's me") may call every method a phone may, and gets the
+The owner's own MindWheel on another computer (marked "It's me") may call every method a phone may, and gets the
 events phones get for every platform (Macs from 2026-12-03 on; earlier ones send it none, so it asks again now and then).
 What a guest does to a factory goes into its history with their name and device.
 
 ### Coupling factories
 
-Two factories on the same project, on different people's Mindmills, can work side by side. The guest couples one
+Two factories on the same project, on different people's MindWheels, can work side by side. The guest couples one
 of their own factories with a factory where they have `couple`, and sets, on their side:
 
 - **Their tags:** items with these tags are the partner's; the guest's factory never takes them.
@@ -188,13 +188,13 @@ of their own factories with a factory where they have `couple`, and sets, on the
 - **Waits:** "items tagged `ui` wait for `api`": such an item isn't started while an open item tagged `api` is
   left in the tracker.
 
-Once a minute the guest's Mindmill reads the partner's board (`factory.board`) and leaves alone what it works on,
+Once a minute the guest's MindWheel reads the partner's board (`factory.board`) and leaves alone what it works on,
 waits for or has in review, and sends `factory.couple` with what its own factory works on, so the owner's factory
 leaves those alone too. A Mac shows both: "Works beside Anna's “API”" and "#12 waits for #8".
 
-### The guest's Mindmill (Mac)
+### The guest's MindWheel (Mac)
 
-Build → Other Mindmills lists Mindmills found nearby and those joined before, each with its owner and whether it
+Build → Other MindWheels lists MindWheels found nearby and those joined before, each with its owner and whether it
 is connected; under each, the factories it shares with you and your role. A shared factory shows "Runs on <machine>
 · <owner>'s · you're an Operator", its board and questions, and only the buttons the owner allows (Start, Pause,
 Stop, Settings… with only the editable settings). `mindmill://join` links open there. It reconnects by itself, and
@@ -208,7 +208,7 @@ The owner's paired phones (never guests) manage it:
 |---|---|---|
 | `network.get` | | `owner{}`, `settings{joining, advertise, defaults[] (rules), editable[]}`, `joiningChoices[]{id, title}`, `people[]{id, name, email, status (approved/owner/blocked), via, devices[], words, teams[], connected[], lastSeen}`, `requests[]{id, name, email, device, words, at, waiting, teams[]}`, `invites[]{code, note, expires, usesLeft, link}`, `teams[]{project, title, members, you}` |
 | `network.save` | any of `joining`, `advertise`, `defaults[]`, `editable[]`, `name`, `email` (the owner's own) | as `network.get` |
-| `network.nearby` | `refresh?` (ask the tailnet again now) | `mindmills[]{id, name, owner, hosts[], port, fingerprint, takesOthers (bool or null), via (nearby/tailscale)}`: other Mindmills this Mac can reach. Bonjour doesn't cross Tailscale, so the Mac also asks each computer online on its tailnet (`tailscale status`) on port 7878: the certificate it shows and its `join.challenge`, without joining. Kept for 30 s; announced ones without an address are left out. Also `computers[]{name, hosts[]}`: the tailnet's computers, which the phone keeps and asks itself when no Mac is connected |
+| `network.nearby` | `refresh?` (ask the tailnet again now) | `mindmills[]{id, name, owner, hosts[], port, fingerprint, takesOthers (bool or null), via (nearby/tailscale)}`: other MindWheels this Mac can reach. Bonjour doesn't cross Tailscale, so the Mac also asks each computer online on its tailnet (`tailscale status`) on port 7878: the certificate it shows and its `join.challenge`, without joining. Kept for 30 s; announced ones without an address are left out. Also `computers[]{name, hosts[]}`: the tailnet's computers, which the phone keeps and asks itself when no Mac is connected |
 | `network.decide` | `request`, `decision` (`allow`, `owner`, `deny`, `block`) | `done` |
 | `network.person` | `id`, `status` or `forget: true` | `done` |
 | `network.suggest` | `query`, `limit?` | `people[]{name, email, source (joined/team/ado/…), who}`: people to name in a rule while typing; `who` is the rule audience to use |
@@ -221,7 +221,7 @@ The owner's paired phones (never guests) manage it:
 asks to join while the phone isn't connected (`route: "network"`).
 
 **Team lists** are `knowledgebase/mindmill-team.json` in a project's repository:
-`{"members": [{"name", "email", "key"}]}`. Whoever can push to the repository can add themselves (Mindmill's Settings
+`{"members": [{"name", "email", "key"}]}`. Whoever can push to the repository can add themselves (MindWheel's Settings
 → Network → Team lists → Add Me), so the repository's own access decides who the team is. Never put anything else
 in it.
 
@@ -236,8 +236,8 @@ JSON text frames, one message each:
 | Failure | `{"id": "<same>", "error": {"code": "...", "message": "<for the user>"}}` |
 | Event (Mac → phone) | `{"event": "<name>", "data": {...}}` |
 
-Error codes: `unauthorized`, `bad_code`, `bad_params`, `not_found`, `forbidden` (someone else's Mindmill asked for
-something its owner doesn't share; show the message), `unknown_method` (the Mac's Mindmill is older than
+Error codes: `unauthorized`, `bad_code`, `bad_params`, `not_found`, `forbidden` (someone else's MindWheel asked for
+something its owner doesn't share; show the message), `unknown_method` (the Mac's MindWheel is older than
 the phone's), `unavailable` (the machine can't do it: a feature its platform doesn't have yet, such as meetings on a
 Windows PC; show the message), `failed`.
 
@@ -256,7 +256,7 @@ payload. Headers:
 
 | Method | Params | Result |
 |---|---|---|
-| `hello` | `token` | `name`, `version`, `brain` (the AI's name: Claude, Codex…), `scope` (the Mac's current scope), `scopes[]` (`id, title, project, projectTitle, wide`, in the Mac's order, grouped by project), `sections[]`, `instance{id, name}` (the Mindmill instance open on the Mac; see [Instances](#instances)), `launcher` (`{port}` or null; see [Starting Mindmill from the phone](#starting-mindmill-from-the-phone)), `features[]` (what this Mac can do that older ones couldn't: `liveVoiceTranscript` — live voice writes what is said into the session; `queue` — messages sent while a session works wait and go together; `senders` — items say who sent them; `testStop` — `test.stop` and `test.repair`; `restart` — `app.restart`; `dismissQuestion` — `session.dismissQuestion`; `archiveAsk` — `asksArchive` and `session.archiveAnswer`; `cancelMessage` — `canTakeBack` and `session.cancelMessage`; `quickWork` — `work.create`, `factory.queue` and `queued` on Up next cards; `factoryReview` — `waits.kind: review` and `factory.review`; missing on Macs before 2026-12-03), `owner{name, email, words}` and `you{owner: true}` (see [Other people's Mindmills](#other-peoples-mindmills)) |
+| `hello` | `token` | `name`, `version`, `brain` (the AI's name: Claude, Codex…), `scope` (the Mac's current scope), `scopes[]` (`id, title, project, projectTitle, wide`, in the Mac's order, grouped by project), `sections[]`, `instance{id, name}` (the MindWheel instance open on the Mac; see [Instances](#instances)), `launcher` (`{port}` or null; see [Starting MindWheel from the phone](#starting-mindmill-from-the-phone)), `features[]` (what this Mac can do that older ones couldn't: `liveVoiceTranscript` — live voice writes what is said into the session; `queue` — messages sent while a session works wait and go together; `senders` — items say who sent them; `testStop` — `test.stop` and `test.repair`; `restart` — `app.restart`; `dismissQuestion` — `session.dismissQuestion`; `archiveAsk` — `asksArchive` and `session.archiveAnswer`; `cancelMessage` — `canTakeBack` and `session.cancelMessage`; `quickWork` — `work.create`, `factory.queue` and `queued` on Up next cards; `factoryReview` — `waits.kind: review` and `factory.review`; missing on Macs before 2026-12-03), `owner{name, email, words}` and `you{owner: true}` (see [Other people's MindWheels](#other-peoples-mindmills)) |
 | `state` | | same as `hello` |
 | `entries.list` | `scope`, `section`, `query?`, `tags?[]`, `limit?` | `entries[]`: `id, section, scope, title, date, summary, tags[], fields{status, kind, owner, due, waiting_on, start, end, work_item, raised_in, proposed_by, reason}` |
 | `entries.search` | `query`, `scope?` | `entries[]` |
@@ -276,12 +276,12 @@ payload. Headers:
 | `session.dismissQuestion` | `id` | `dismissed` (false when nothing waited): the user dismisses what the session asks, stuck or no longer worth an answer. It stops waiting (`questionLeftBehind` turns true, or `asks` goes and the overview session drops its copy); a later question waits again. Only on Macs with the `dismissQuestion` feature |
 | `session.send` | `id`, `text`, `spoken?` (true: said out loud and the reply will be read aloud), `display?` (what the conversation shows instead of `text`, such as "📋 Pasted text · 42 lines" for a long paste; Mac 2026-12-11 and later, older Macs show `text`) | `sent`. While the session has `asks` (a question it put to the overview session, which the overview may also answer), the text answers that question: the session and the overview are both told, and `asks` goes away (Mac 2026-12-08 and later; show `asks.question` with its `options` as buttons above the box, the session's `state` is `waiting`). While a usage limit is reached it fails with `limited`, whose `message` says until when: keep the text in the box and let the user send it later |
 | `usage.get` | | How much of the plan's usage limits is used, as Claude Code reported it with its last turn: `brain`, `limited` (a limit is reached: nothing can be sent until it resets), `limit?{title, text, resetsAt?, resumeAt, since}` (`text` is a sentence to show as is; sessions it stopped carry on at `resumeAt`, Unix seconds), `checked?` (when it was reported), `windows[]{id (five_hour/seven_day/…), title (5-hour, Weekly…), percent?, resetsAt?, status (allowed/allowed_warning/rejected)}`. Show `limit.text` across every screen while `limited`, and lock every message box |
-| `session.new` | `space`, `title?`, `scope?`, `message?`, `spoken?` (as for `session.send`), `assistant?` (Plan only: an assistant session, as `assistant.open` makes), `ask?` (started from Ask Mindmill: listed under Questions, apart from the work sessions), `incognito?` (nothing of it is kept; see [Asking and incognito](#asking-and-incognito)), `factory?` (a factory id: a Build session about that factory, told what it is doing, in its scope unless `scope` is given; listed with `aboutFactory`. Mac 2026-12-08 and later) | `id` |
-| `session.keeping` | `id`, `keeping` (`saved`/`incognito`) | `keeping`. Sessions are saved by their first message (Mac 2026-12-08 and later): show no Save or Abandon. `keeping: undecided` only means nothing is written in it yet; the Mac drops such a session when the user leaves it. Offer an Incognito switch when starting a session, before anything is written (`session.new` `incognito`), and show a quiet line on an incognito session. An incognito session is never written to disk, the AI is told to keep nothing from it, `session.get` gives it no `suggestions`, archiving it deletes it, and it is gone (its transcript too) when Mindmill closes. Sessions without `keeping` are saved |
-| `session.capture` | `id`, `url`, `text`, `title?`, `browser?` (where it was opened, as Claude is told: "the Mindmill app's browser" from Windows; default "the Mindmill app on my phone") | `shared`, `words`. A page the user opened on the phone, where they are signed in, for a reply's `capture` block: the Mac saves its text and tells the session where it is, and the conversation shows "🌐 Shared “title” (N words)" (Mac 2026-12-11 and later). A reply ending with a fenced `capture` block (one URL per line) asks for this: show a button per URL that opens it in the app's own browser with a Share with Mindmill button, which sends the page's visible text here. On an older Mac (`unknown method`) say it can't take pages yet |
+| `session.new` | `space`, `title?`, `scope?`, `message?`, `spoken?` (as for `session.send`), `assistant?` (Plan only: an assistant session, as `assistant.open` makes), `ask?` (started from Ask MindWheel: listed under Questions, apart from the work sessions), `incognito?` (nothing of it is kept; see [Asking and incognito](#asking-and-incognito)), `factory?` (a factory id: a Build session about that factory, told what it is doing, in its scope unless `scope` is given; listed with `aboutFactory`. Mac 2026-12-08 and later) | `id` |
+| `session.keeping` | `id`, `keeping` (`saved`/`incognito`) | `keeping`. Sessions are saved by their first message (Mac 2026-12-08 and later): show no Save or Abandon. `keeping: undecided` only means nothing is written in it yet; the Mac drops such a session when the user leaves it. Offer an Incognito switch when starting a session, before anything is written (`session.new` `incognito`), and show a quiet line on an incognito session. An incognito session is never written to disk, the AI is told to keep nothing from it, `session.get` gives it no `suggestions`, archiving it deletes it, and it is gone (its transcript too) when MindWheel closes. Sessions without `keeping` are saved |
+| `session.capture` | `id`, `url`, `text`, `title?`, `browser?` (where it was opened, as Claude is told: "the MindWheel app's browser" from Windows; default "the MindWheel app on my phone") | `shared`, `words`. A page the user opened on the phone, where they are signed in, for a reply's `capture` block: the Mac saves its text and tells the session where it is, and the conversation shows "🌐 Shared “title” (N words)" (Mac 2026-12-11 and later). A reply ending with a fenced `capture` block (one URL per line) asks for this: show a button per URL that opens it in the app's own browser with a Share with MindWheel button, which sends the page's visible text here. On an older Mac (`unknown method`) say it can't take pages yet |
 | `session.backgroundAnswer` | `id`, `option` | `answered`. Picks a choice in what a background session waits for (`background.prompt`, see [Background sessions](#background-sessions)); `gone` when it no longer waits for it (Mac 2026-12-11 and later) |
 | `session.trust` | `id`, `trust` (bool) | `trusted`. Answers a session's `trustAsk {folders[], why}` (in `session.get`'s `session`): it asked to have folders trusted in Claude Code, which `claude --bg` needs. Show it as a card with the folders, `why`, and Trust / Not Now buttons; trusting writes Claude Code's own setting on the Mac and the session goes on (Mac 2026-12-11 and later) |
-| `session.file` | `id`, `space` (`plan`/`build`) | `space`. Keeps a conversation started from Ask Mindmill (`ask: true`) as work: it leaves Questions and lists with the sessions of `space`, moving there when it was in the other one (Mac 2026-12-11 and later). See [Asking and incognito](#asking-and-incognito) |
+| `session.file` | `id`, `space` (`plan`/`build`) | `space`. Keeps a conversation started from Ask MindWheel (`ask: true`) as work: it leaves Questions and lists with the sessions of `space`, moving there when it was in the other one (Mac 2026-12-11 and later). See [Asking and incognito](#asking-and-incognito) |
 | `session.abandon` | `id` | `abandoned`: the session is deleted with what Claude Code kept of it. Kept for older apps |
 | `session.restore` | `id` | Brings an archived session back (Mac 2026-12-08 and later; older Macs: `session.archive` `archived: false`). Ask the user first ("Bring it back?"); Cancel does nothing. `{restored: true, session}` (as in `sessions.list`; missing for a linked conversation, which only leaves the archive): open it. When Claude Code no longer has its conversation, the session carries on from the messages the Mac kept. `{gone: true, message}`: nothing of it was left, so the Mac deleted it: drop it from the list and show `message`. The Mac also deletes archived sessions by itself after the days set in its Settings (a month unless changed) |
 | `session.stop` | `id` | `stopped`: stops what the session is doing, without asking (Mac 2026-11-24 and later; before that, run the `session.stop` action, which asks first) |
@@ -331,8 +331,8 @@ action does the same for sessions.
 
 ### Background sessions
 
-A project's own skill can start Claude Code background sessions (`claude --bg`) from a Mindmill session, as the twin
-contract does for its platform sessions. Mindmill doesn't run them: it finds them in `claude agents` and lists them as
+A project's own skill can start Claude Code background sessions (`claude --bg`) from a MindWheel session, as the twin
+contract does for its platform sessions. MindWheel doesn't run them: it finds them in `claude agents` and lists them as
 members under the session that started them (Mac 2026-12-11 and later), with their transcript and state; `blocked`
 means one waits in Claude Code for a permission or an answer. Such a session carries `background {id, name, attach}`. It is `busy` (state `working`) while Claude Code runs its turn and also while a helper it started in the background still works after its turn has ended, with `activity` saying what it or the helper does.
 Its lead talks to it, and the user can too: show the message box as for any session, with a line that Claude Code
@@ -403,14 +403,14 @@ What `session.get` gives is the Mac's transcript as is:
 #### Who a message is from
 
 Claude reads everything it is sent as a user turn, but not all of it is the user's: another session writes to it,
-Mindmill tells it a limit has reset, a software factory gives it its next step, the voice assistant passes on what
+MindWheel tells it a limit has reset, a software factory gives it its next step, the voice assistant passes on what
 the user said. Those items have `from{name, kind}`:
 
 | `kind` | Who | `name`, for example |
 |---|---|---|
 | `session` | another session (a lead, a member, a reviewer) | Session “Login screen” (lead) |
 | `overview` | the overview session | Overview |
-| `app` | Mindmill itself: carry on after a limit, a build's result, an offer | Mindmill |
+| `app` | MindWheel itself: carry on after a limit, a build's result, an offer | MindWheel |
 | `factory` | a software factory | The factory |
 | `voice` | the voice assistant of live voice: what it handed to the session, and what it said out loud | Voice |
 | `cli` | the `kb` command line | The command line |
@@ -424,7 +424,7 @@ and the voice assistant's (role `assistant`, `from.kind` `voice`).
 
 #### Asking and incognito
 
-Ask Mindmill (the phone's home card, the Mac's Ask window) starts a conversation that is kept
+Ask MindWheel (the phone's home card, the Mac's Ask window) starts a conversation that is kept
 like any other, but isn't work: `session.new` with `ask: true` (and `assistant: true` in Plan). It lists with
 `ask: true`: in Plan under its `kind` (Assistant or Questions); in Build with `kind: "questions"` and `kindTitle:
 "Questions"`, in a Questions section after the scopes' sessions, never among them. It counts toward "needs you" as
@@ -438,7 +438,7 @@ stays in the session. Incognito ones aren't asked about. A Mac without `fileGues
 `incognito: true` on `session.new` (or `voice.start`'s `newSession`) starts it incognito, as `session.keeping`
 `incognito` makes an open one: the Mac never writes it to disk, Claude keeps no transcript of it, and it isn't added
 to prompt history. It lists with `keeping: "incognito"` while it exists; archiving it deletes it, and it is gone when
-Mindmill quits. Offer it as a switch where a question is started, and mark incognito sessions with an icon in lists
+MindWheel quits. Offer it as a switch where a question is started, and mark incognito sessions with an icon in lists
 and in the chat.
 
 ### Merged and closed pull requests
@@ -531,7 +531,7 @@ Saving:
 
 ### Instances
 
-A Mindmill **instance** is a knowledge base of its own: a folder on the Mac with its own projects and scopes, and
+A MindWheel **instance** is a knowledge base of its own: a folder on the Mac with its own projects and scopes, and
 its own sessions, factories and tests on the Mac. The user keeps as many as they like (work and private, one per
 client…). One is open at a time; `hello` names it.
 
@@ -539,15 +539,15 @@ client…). One is open at a time; `hello` names it.
 |---|---|---|
 | `instances.list` | | `current` (the open instance's id), `instances[]{id, name, path, exists, projects}`: `path` starts with `~` for the home folder, `exists` is false when its folder is gone, `projects` is how many projects it has |
 | `instance.create` | `name`, `path` (a folder under the home folder: new, empty, or a knowledge base already), `open?` (true: switch to it as `instance.switch` does) | `id`, `switching` (true when it opens it). Fails with `bad_params` and a message to show as is (the name is taken, the folder holds other files…) |
-| `instance.switch` | `id` | `switching`: true when the Mac now restarts Mindmill on that instance, false when it was open already. Fails with `unavailable` where the computer can't switch from the phone |
+| `instance.switch` | `id` | `switching`: true when the Mac now restarts MindWheel on that instance, false when it was open already. Fails with `unavailable` where the computer can't switch from the phone |
 
-After `switching: true` the connection closes while Mindmill restarts on the Mac (a few seconds). Reconnect with the
+After `switching: true` the connection closes while MindWheel restarts on the Mac (a few seconds). Reconnect with the
 backoff above; the new `hello` names the instance and its `scopes[]`. Forget the current scope when it isn't among
 them, and refresh what is on screen. Renaming and removing instances is done on the Mac.
 
 ### Actions
 
-Everything in Mindmill on the Mac can be done through the same action layer the Mac's buttons, voice and Claude
+Everything in MindWheel on the Mac can be done through the same action layer the Mac's buttons, voice and Claude
 sessions use, so a change made from the phone shows on the Mac at once.
 
 | Method | Params | Result |
@@ -569,7 +569,7 @@ list; the Mac adds actions over time. The areas and what they hold are in [Actio
 
 ### Assistant
 
-A general Claude session that can do anything Mindmill can, through the same actions as below (it asks before risky
+A general Claude session that can do anything MindWheel can, through the same actions as below (it asks before risky
 ones), and uses `kb` for the rest. Use it when the user doesn't know where something is: "start a meeting and
 transcribe it", "make a factory for the bugs in Billing", "what did we decide about login?". It is an ordinary Plan
 session: it shows in the Mac's session list (Plan → Sessions, under Assistant), in `sessions.list` with
@@ -785,7 +785,7 @@ The phone never stores an API key and never gets one back: it can send one the u
 | `voice.state` | `conversation, state (listening/thinking/speaking)` | API engine: show the state |
 | `voice.clear` | `conversation` | API engine: the user barged in; drop queued audio now |
 | `voice.session` | `conversation, session` | Live voice for a new session started it with the user's first request: show that session, with this conversation going on in it |
-| `voice.fallback` | `conversation, reason (badKey/quota/network/keyLocked/other), speech, message?` | Speak `speech`, then carry on keyless in the same conversation; show `message` (why, and what to do). `keyLocked`: the Mac is waiting for its user to allow reading the key (macOS asks for the login password once, when Mindmill moves a key it kept in the Keychain); sending the key again with `voice.key.set` also fixes it. `message` quotes the provider's own words when it gave any |
+| `voice.fallback` | `conversation, reason (badKey/quota/network/keyLocked/other), speech, message?` | Speak `speech`, then carry on keyless in the same conversation; show `message` (why, and what to do). `keyLocked`: the Mac is waiting for its user to allow reading the key (macOS asks for the login password once, when MindWheel moves a key it kept in the Keychain); sending the key again with `voice.key.set` also fixes it. `message` quotes the provider's own words when it gave any |
 
 ### Testing and deliveries
 
@@ -813,11 +813,11 @@ compile"… `fixes` are, in the order to offer them:
 |---|---|---|
 | `retry` | Build again | `test.deliver` for the same target |
 | `repair` | Fix testing | the `test.repair` action: stops builds that hang, Gradle's background processes and dev servers, reads the Mac's shell settings (PATH, JAVA_HOME, the Android SDK) again and looks at its tools again |
-| `restart` | Restart Mindmill | [Restarting Mindmill from the phone](#restarting-mindmill-from-the-phone) |
+| `restart` | Restart MindWheel | [Restarting MindWheel from the phone](#restarting-mindmill-from-the-phone) |
 
 While a target builds, offer "Stop" (the `test.stop` action) and "Show output" (`test.log`, which has what it has
 printed so far). Asking `test.deliver` for a target that is building fails with a message saying what it is doing
-and since when. Keep "Fix testing" and "Restart Mindmill" reachable on the Test screen even when nothing failed, in a
+and since when. Keep "Fix testing" and "Restart MindWheel" reachable on the Test screen even when nothing failed, in a
 Troubleshooting section, for when it misbehaves in a way it can't tell.
 
 | Event | Data | What to do |
@@ -889,7 +889,7 @@ answers `push.register` with `registered: false` and a `message`; the phone carr
 ## Action areas
 
 Every action, by area, in the order `actions.list` gives them (`risk`: `read` changes nothing, `write` changes
-Mindmill, `destructive` and `external` answer `needs_confirmation` first). A `?` marks an optional parameter; `scope`
+MindWheel, `destructive` and `external` answer `needs_confirmation` first). A `?` marks an optional parameter; `scope`
 means the current project when left out. Read `actions.list` at run time for the exact JSON schemas; this list is for
 planning screens. Every result has `speech` (show it, or speak it when talking); the `data` that screens need is
 described after the tables.
@@ -968,9 +968,9 @@ described after the tables.
 | `note.add` | write | `text`, `title?`, `scope?` | Write a note down. |
 | `notes.list` | read | `scope?` | The user's open notes, newest first: `entries[]`. |
 | `note.append` | write | `id`, `text` | Add to a note the user already has. |
-| `tasks.list` | read | `scope?`, `kind?` (task/pbi/bug/feature/all, default task), `done?` (boolean) | Items in Mindmill's own tracker: `items[]{id, kind, title, state, parent}`. A scope tracked in Azure DevOps, Jira or GitHub answers that it uses the backlog actions. |
-| `task.create` | write | `title`, `scope?`, `kind?` (task/pbi/bug/feature), `description?`, `parent?` (integer) | Add an item to Mindmill's own tracker: `id`. |
-| `task.update` | write | `id` (integer), `scope?`, `state?`, `title?`, `description?` | Change an item in Mindmill's own tracker: `item`. |
+| `tasks.list` | read | `scope?`, `kind?` (task/pbi/bug/feature/all, default task), `done?` (boolean) | Items in MindWheel's own tracker: `items[]{id, kind, title, state, parent}`. A scope tracked in Azure DevOps, Jira or GitHub answers that it uses the backlog actions. |
+| `task.create` | write | `title`, `scope?`, `kind?` (task/pbi/bug/feature), `description?`, `parent?` (integer) | Add an item to MindWheel's own tracker: `id`. |
+| `task.update` | write | `id` (integer), `scope?`, `state?`, `title?`, `description?` | Change an item in MindWheel's own tracker: `item`. |
 | `note.discuss` | write | `id`, `spoken?` (boolean: the user talks out loud) | Talk a note through in its session: it summarises, asks the user to confirm and suggests where things belong. Returns `session`. |
 | `note.sort` | write | `id` | Suggest where each part of a note belongs (facts, decisions, ideas, follow-ups…). Returns `session`. |
 | `note.status` | write | `id`, `status` (open/filed) | Set a note's status. |
@@ -1038,7 +1038,7 @@ described after the tables.
 | `workitem.tasks` | external | `ids` (list), `state` (New/In Progress/Done) | Set the state of tasks under a work item. |
 | `workitem.implement` | external | `id` (integer), `mode?` (ask/guided/fast), `strategy?`, `scope?` | Start implementing a work item in a Build session (moves it to in progress). `ask`: the session reads the project's instructions, skills and commands first and asks the user how to start, with a choices block. Left out, the project decides: `ask` when its repository has ways of its own to start work (skills or commands but no `implement` skill, or instructions that start sessions of their own), else `guided`. Sessions it starts show under it, and it leads them. |
 | `workitem.session` | write | `id` (integer), `scope?` | Open a Build session for a work item without a first message: the one already on it, else a new one. Data `session` (its id). |
-| `workitem.tags.align` | external | `id` (integer), `scope?` | Write a work item's aligned Mindmill tags to the tracker. |
+| `workitem.tags.align` | external | `id` (integer), `scope?` | Write a work item's aligned MindWheel tags to the tracker. |
 | `backlog.proposed` | read | `scope?` | Backlog items proposed in the knowledge base, not yet in the tracker. |
 | `backlog.propose` | write | `title`, `details?`, `bug?` (boolean), `source?`, `scope?` | Propose a PBI or bug in the knowledge base (not yet in the tracker). |
 | `backlog.create` | external | `id`, `sprint?` (current/next/none), `parent?` (number or none), `related?` (strings), `not_duplicate?` (boolean) | Create a proposed backlog item in the tracker, linked to its parent (the entry's, else the one its text or source names) and as Related to its `related` items. Refused while it may duplicate an existing item, unless `not_duplicate` (which records it). |
@@ -1050,8 +1050,8 @@ described after the tables.
 
 ### Sprints
 
-Sprint awareness works for Azure DevOps and Mindmill's own tracker. Jira and other trackers reached through Claude
-show as `reachable: false`, `state: unknown`: Mindmill can't read their sprints, so these actions refuse them and the
+Sprint awareness works for Azure DevOps and MindWheel's own tracker. Jira and other trackers reached through Claude
+show as `reachable: false`, `state: unknown`: MindWheel can't read their sprints, so these actions refuse them and the
 Mac offers a Plan session that reviews the sprint with Claude's connector instead.
 
 | Action | Risk | Params | Does |
@@ -1059,7 +1059,7 @@ Mac offers a Plan session that reviews the sprint with Claude's connector instea
 | `sprint.status` | read | `scope?` | Each tracker's previous, current and next sprint; whether a new sprint started or the last one ended with none after it; and a sprint review waiting. Without `scope`, every tracker. |
 | `sprint.review` | read | `owner?` (me/meAndUnassigned/everyone, default me), `scope?` | What the previous sprint (or the one whose review is waiting) left unfinished, each item with a suggested decision. |
 | `sprint.apply` | external | `decisions?` (list of `id:action`), `accept_suggestions?` (boolean), `owner?`, `scope?` | Carry out decisions in the tracker. `action` is `done`, `resolved`, `move` (to the new sprint), `backlog`, `remove`, `keep` or `state:<name>`. With `accept_suggestions`, every other item `owner` shows gets its suggestion. Open tasks move with their item and are finished with it. Each item is applied on its own. |
-| `sprint.create` | write | `name?`, `start?`, `finish?` (YYYY-MM-DD), `scope?` | Add the next sprint to Mindmill's own tracker: by default the same length as the last, starting the day after it ends (today if that has passed), its number one up. Azure DevOps answers with where to add it. |
+| `sprint.create` | write | `name?`, `start?`, `finish?` (YYYY-MM-DD), `scope?` | Add the next sprint to MindWheel's own tracker: by default the same length as the last, starting the day after it ends (today if that has passed), its number one up. Azure DevOps answers with where to add it. |
 | `sprint.dismiss` | write | `how` (not_now/done), `scope?` | Put the waiting review off until tomorrow, or mark it done. |
 
 ### Pull Requests
@@ -1152,14 +1152,14 @@ Mac offers a Plan session that reviews the sprint with Claude's connector instea
 | `scan.stop` | destructive | `id` | Stop a scan. |
 | `scan.apply` | write | `id`, `findings?` (list) | Add a scan's findings to the knowledge base. |
 | `repos.pull` | write | `scope?` | Pull the latest of a project's repositories (fast-forward only). |
-| `people.list` | read | `query?` | People Mindmill knows: names, emails. |
+| `people.list` | read | `query?` | People MindWheel knows: names, emails. |
 | `people.refresh` | write |  | Read the people directory again. |
 
 ### Settings
 
 | Action | Risk | Params | Does |
 |---|---|---|---|
-| `settings.get` | read |  | Mindmill's settings: the AI brain and models, voice, meetings, calendar and general ones. |
+| `settings.get` | read |  | MindWheel's settings: the AI brain and models, voice, meetings, calendar and general ones. |
 | `settings.ai` | write | `task` (brain/work/ask/meetings/voice/background/calendar), `model?`, `provider?` | Choose the brain or the model for a task. |
 | `settings.voice` | write | `engine?` (keyless/api), `rate?` (number), `language?` (auto/da-DK/en-US), `barge_in?` (boolean) | Change voice settings. |
 | `settings.meetings` | write | `language?`, `microphone?` (boolean), `computer_audio?` (boolean) | Change how meetings are transcribed. |
@@ -1242,5 +1242,5 @@ too. Past meetings: `meetings.list` (a day), `entry.read`, and the `meeting.get`
 `references`, `inbox`, `build`, `factory` (`id`: a factory id or name), `session` (`id`), `test` (`id`: a scope),
 `strategies` (`id`: a slug to select), `settings` (`id`: `general`, `appearance`, `knowledgeBase`, `ai`, `meetings`,
 `sources`, `connections`, `voice`, `remote`, `shortcuts`, `about`), `entry` (`id`: an entry id), `meeting` (`id`: opens
-its window), `ask` (`id?`: the scope to ask in), `assistant`. It brings Mindmill on the Mac to the front there: for "show me the backlog" said to
+its window), `ask` (`id?`: the scope to ask in), `assistant`. It brings MindWheel on the Mac to the front there: for "show me the backlog" said to
 the Mac, or a "Show on Mac" button on the phone.

@@ -1,6 +1,6 @@
 ---
 name: notes
-description: The user's notes in the KB that don't fit anywhere yet: write one down, talk it through (summarise, check with the user, suggest where things belong), and sort it into facts, decisions, ideas, follow-ups, references and the rest. Use for "make a note", "write this down", "let's go through my note", "where does this belong?", and when the Mindmill app sends `/mindmill:notes <action> <id>`.
+description: The user's notes in the KB that don't fit anywhere yet: write one down, talk it through (summarise, check with the user, suggest where things belong), and sort it into facts, decisions, ideas, follow-ups, references and the rest. Use for "make a note", "write this down", "let's go through my note", "where does this belong?", and when the MindWheel app sends `/mindmill:notes <action> <id>`.
 allowed-tools: Bash(kb:*), Read, Edit, Grep, Glob
 ---
 

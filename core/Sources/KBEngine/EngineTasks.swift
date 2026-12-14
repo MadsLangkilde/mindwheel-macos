@@ -1,9 +1,9 @@
 import Foundation
 import KBCore
 
-/// Tasks in Mindmill's own tracker (`work.json`), by voice and the other action channels. A project whose work
+/// Tasks in MindWheel's own tracker (`work.json`), by voice and the other action channels. A project whose work
 /// lives in Azure DevOps, Jira or GitHub says so, pointing at the backlog actions instead.
-extension MindmillEngine {
+extension MindWheelEngine {
     func registerTaskActions() {
         let a = actions
 
@@ -68,7 +68,7 @@ extension MindmillEngine {
         }
     }
 
-    /// The scope a task action names, when its work is in Mindmill's own tracker.
+    /// The scope a task action names, when its work is in MindWheel's own tracker.
     private func ownTrackerScope(_ p: JSONValue) throws -> String {
         let scope = try scopeParam(p)
         let kind = tracker.kind(scope)

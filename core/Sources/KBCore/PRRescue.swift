@@ -1,7 +1,7 @@
 import Foundation
 
 /// Approved pull requests that can't be completed because of a failed or stuck build or merge conflicts: what
-/// the Mindmill app reports to the overview session, and the brief for the session that gets them all completed.
+/// the MindWheel app reports to the overview session, and the brief for the session that gets them all completed.
 public enum PRRescue {
     /// Blockers that clear by themselves soon.
     static let passing = [PRBlocker.buildRunning, PRBlocker.mergeChecking, PRBlocker.buildExpired]
@@ -144,5 +144,5 @@ public enum ReviewVote: String, CaseIterable, Sendable, Identifiable {
     }
 
     /// A vote doesn't end a review: the author may answer and ask for another round.
-    public static let afterVote = "After the vote, never offer to archive this session, whatever the vote: the author may change the pull request and ask for another round here. Mindmill watches the pull request and asks me about archiving once it is merged or abandoned."
+    public static let afterVote = "After the vote, never offer to archive this session, whatever the vote: the author may change the pull request and ask for another round here. MindWheel watches the pull request and asks me about archiving once it is merged or abandoned."
 }

@@ -26,7 +26,7 @@ struct ContentView: View {
             } else if model.mode == .build {
                 BuildView()
                     .modifier(ModeFadeIn())
-            } else if let id = model.selectedMindmill {
+            } else if let id = model.selectedMindWheel {
                 RemotePlanScreen(id: id)
                     .modifier(ModeFadeIn())
             } else {
@@ -72,7 +72,7 @@ struct ContentView: View {
             ToolbarItem(placement: .navigation) { ModePicker() }
             #endif
             if !model.showOnboarding {
-                ToolbarItem(placement: .navigation) { MindmillSwitcher() }
+                ToolbarItem(placement: .navigation) { MindWheelSwitcher() }
                 ToolbarItem(placement: .navigation) { ScopeSwitcher() }
             }
             if !model.showOnboarding { ToolbarItem(placement: .primaryAction) { UsageButton() } }
@@ -82,7 +82,7 @@ struct ContentView: View {
                     .help("Settings: appearance, \(Brain.name), meetings, shortcuts and more (⌘,)")
             }
         }
-        .navigationTitle(model.mode == .build ? "Mindmill — Build" : model.windowTitle)
+        .navigationTitle(model.mode == .build ? "MindWheel — Build" : model.windowTitle)
         .sheet(item: $model.newLeadRequest) { request in
             NewLeadSheet(request: request)
         }
@@ -114,7 +114,7 @@ struct ContentView: View {
         } message: {
             Text("Your changes will be lost if you don’t save them.")
         }
-        .alert("Mindmill", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
+        .alert("MindWheel", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
             Button("OK", role: .cancel) { model.errorMessage = nil }
         } message: {
             Text(model.errorMessage ?? "")
@@ -197,11 +197,11 @@ struct ContentView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { model.handle(url: url) }
             }
         }
-        .background(WindowTitleSetter(title: model.mode == .build ? "Mindmill — Build" : model.windowTitle))
+        .background(WindowTitleSetter(title: model.mode == .build ? "MindWheel — Build" : model.windowTitle))
     }
 }
 
-/// Keeps the window title as "Mindmill — <project>" even when a column sets its own navigation title.
+/// Keeps the window title as "MindWheel — <project>" even when a column sets its own navigation title.
 struct EntryContextMenu: ViewModifier {
     @Environment(AppModel.self) private var model
     let id: EntryID

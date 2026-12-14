@@ -10,13 +10,13 @@ import Testing
     var root: URL { base.appendingPathComponent("main") }
     let defaults = UserDefaults(suiteName: "kb-inst-\(UUID().uuidString)")!
 
-    func makeEngine() throws -> MindmillEngine {
+    func makeEngine() throws -> MindWheelEngine {
         try Registry.createKnowledgeBase(root: root)
         let config = base.appendingPathComponent("config.json")
         try #"{"root": "\#(root.path)"}"#.write(to: config, atomically: true, encoding: .utf8)
         let platform = EnginePlatform(name: "Windows", machineWord: "PC", secrets: MemorySecretStore(), transport: FakeTransport(),
                                       defaults: defaults, pluginRoot: { "/nonexistent" })
-        let engine = MindmillEngine(rootPath: root.path, platform: platform, remoteFolder: base.appendingPathComponent("remote"))
+        let engine = MindWheelEngine(rootPath: root.path, platform: platform, remoteFolder: base.appendingPathComponent("remote"))
         engine.isolate(in: base.appendingPathComponent("data"))
         engine.configURL = config
         engine.instance = InstanceList.load(configURL: config).open

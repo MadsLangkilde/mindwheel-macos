@@ -43,7 +43,7 @@ struct TestView: View {
                     if plan.targets.isEmpty {
                         ListEmptyState(title: "Nothing to test found", systemImage: "magnifyingglass",
                                        message: model.repositories(of: scope).work.contains { $0.checkout != nil }
-                                        ? "Mindmill didn't recognise an app, site, service or firmware in this project's repositories."
+                                        ? "MindWheel didn't recognise an app, site, service or firmware in this project's repositories."
                                         : "This project has no repository on this Mac. Add a location in Edit Projects and Scopes.") {
                             Button("Look Again") {
                                 model.detectTestTargets(scope)
@@ -601,7 +601,7 @@ private struct LogBox: View {
     }
 }
 
-/// For when testing misbehaves in a way it can't tell: Fix Testing and Restart Mindmill, always at hand.
+/// For when testing misbehaves in a way it can't tell: Fix Testing and Restart MindWheel, always at hand.
 private struct TroubleshootingCard: View {
     @Environment(AppModel.self) private var model
     let scope: String
@@ -609,7 +609,7 @@ private struct TroubleshootingCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Troubleshooting").font(.headline)
-            Text("When builds keep failing for no clear reason, or one never ends: Fix Testing stops what hangs (builds, Gradle's background processes, dev servers), reads your shell's settings again and looks at this Mac's tools again. If that doesn't help, restart Mindmill.")
+            Text("When builds keep failing for no clear reason, or one never ends: Fix Testing stops what hangs (builds, Gradle's background processes, dev servers), reads your shell's settings again and looks at this Mac's tools again. If that doesn't help, restart MindWheel.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ChipRow(spacing: 8) {
                 FixButtons(scope: scope, fixes: [.repair, .restart])
@@ -651,7 +651,7 @@ private struct FixButtons: View {
                 .help("Stop what hangs, read your shell's settings again and look at this Mac's tools again")
             case .restart:
                 Button { model.restartApp() } label: { Label(fix.title, systemImage: "power") }
-                    .help("Quit Mindmill and open it again")
+                    .help("Quit MindWheel and open it again")
             }
         }
     }
@@ -727,7 +727,7 @@ private struct DeliveryRow: View {
             ChipRow(spacing: 8) {
                 if d.wentWrong, d.fix?.pending != true, !asking {
                     Button { asking = true } label: { Label("Fix It", systemImage: "wrench.and.screwdriver") }
-                        .help("Have a session fix it; Mindmill then builds and delivers it again")
+                        .help("Have a session fix it; MindWheel then builds and delivers it again")
                 }
                 if d.state == .failed, let dx = d.diagnosis, isLatest {
                     FixButtons(scope: d.scope, delivery: d, fixes: dx.fixes)
@@ -763,8 +763,8 @@ private struct DeliveryRow: View {
     @ViewBuilder private func fixComposer(_ d: TestDelivery) -> some View {
         let own = d.session.flatMap { model.session($0) }.flatMap { $0.space == .build ? $0 : nil }
         VStack(alignment: .leading, spacing: 6) {
-            Text(own.map { "“\(SessionTitle.split($0.title).text)” is asked to fix it, with the build's log. When it's done, Mindmill builds it again and delivers it." }
-                 ?? "A new Build session is asked to fix it, with the build's log. When it's done, Mindmill builds it again and delivers it.")
+            Text(own.map { "“\(SessionTitle.split($0.title).text)” is asked to fix it, with the build's log. When it's done, MindWheel builds it again and delivers it." }
+                 ?? "A new Build session is asked to fix it, with the build's log. When it's done, MindWheel builds it again and delivers it.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             TextField("Anything to add (optional)", text: $note, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
@@ -821,7 +821,7 @@ private struct FixStatusRow: View {
     private func text(_ state: TestFix.State, _ name: String) -> String {
         let next = fix.next.flatMap { id in model.testing.deliveries.first { $0.id == id } }
         switch state {
-        case .working: return "\(name) is fixing it. When it's done, Mindmill builds it again and delivers it."
+        case .working: return "\(name) is fixing it. When it's done, MindWheel builds it again and delivers it."
         case .needsYou: return "\(name) asks you something before it can finish. Answer it; the build follows."
         case .stopped: return "\(name) stopped before it finished. Tell it to go on, and the build follows."
         case .building: return "Building the fixed version…"

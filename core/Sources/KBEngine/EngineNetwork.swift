@@ -1,9 +1,9 @@
 import Foundation
 import KBCore
 
-/// The owner's side of other people's Mindmills, for the owner's phones (docs/remote-api.md): settings, people,
+/// The owner's side of other people's MindWheels, for the owner's phones (docs/remote-api.md): settings, people,
 /// join requests, invites, team lists and each factory's sharing. Guests never reach these.
-extension MindmillEngine {
+extension MindWheelEngine {
     func registerNetworkMethods() {
         let m = methods
         m.register("network.get") { [unowned self] _, _ in networkJSON() }

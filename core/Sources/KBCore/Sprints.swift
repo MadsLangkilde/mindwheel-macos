@@ -1,6 +1,6 @@
 import Foundation
 
-/// A sprint as every tracker gives it: Azure DevOps iterations (`path` is the iteration path), Mindmill's own tracker
+/// A sprint as every tracker gives it: Azure DevOps iterations (`path` is the iteration path), MindWheel's own tracker
 /// (`path` is the name), and whatever a tracker added later reports.
 public struct SprintInfo: Codable, Equatable, Sendable, Hashable {
     public var name: String
@@ -53,9 +53,9 @@ public struct TrackerSprints: Codable, Equatable, Sendable, Identifiable {
     public var previous: SprintInfo?
     public var next: SprintInfo?
     public var daysSinceEnd: Int?
-    /// Mindmill can add the next sprint itself (its own tracker).
+    /// MindWheel can add the next sprint itself (its own tracker).
     public var canCreate: Bool
-    /// Where to add the next sprint by hand, when Mindmill can't.
+    /// Where to add the next sprint by hand, when MindWheel can't.
     public var createURL: String
     public var note: String
 
@@ -105,14 +105,14 @@ public struct TrackerSprints: Codable, Equatable, Sendable, Identifiable {
     public static func trackerName(_ kind: String) -> String {
         switch kind {
         case "azure-devops": return "Azure DevOps"
-        case "local": return "Mindmill's tracker"
+        case "local": return "MindWheel's tracker"
         case "jira": return "Jira"
         case "github": return "GitHub"
         default: return kind.prefix(1).uppercased() + kind.dropFirst()
         }
     }
 
-    /// Only Claude can read it (Jira, GitHub, Linear and the like), so Mindmill can't notice its sprints by itself.
+    /// Only Claude can read it (Jira, GitHub, Linear and the like), so MindWheel can't notice its sprints by itself.
     public var throughClaude: Bool { !["azure-devops", "local"].contains(kind) }
 }
 
@@ -133,7 +133,7 @@ public struct SprintReport: Codable, Equatable, Sendable {
     public func tracker(scope: String) -> TrackerSprints? { trackers.first { $0.scopes.contains(scope) } }
 }
 
-/// What Mindmill remembers of each tracker's sprints between launches, in Application Support (never in the KB): the
+/// What MindWheel remembers of each tracker's sprints between launches, in Application Support (never in the KB): the
 /// last current sprint it saw, and the review of a finished sprint waiting for the user.
 public struct SprintWatch: Codable, Equatable, Sendable {
     public struct Pending: Codable, Equatable, Sendable {

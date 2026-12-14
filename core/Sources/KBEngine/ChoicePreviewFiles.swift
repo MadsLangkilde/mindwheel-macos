@@ -4,7 +4,7 @@ import KBCore
 /// A reply's previews, copied out of the session's folders into one folder of their own beside the test builds, so
 /// `preview.get` serves them to the phones and other Macs and the Mac shows them the same way: `index.html` is the
 /// slideshow, each option a `slideN` file (an image) or folder (a page and what it loads).
-extension MindmillEngine {
+extension MindWheelEngine {
     static let previewFileLimit = 15 * 1024 * 1024
     static let previewFolderLimit = 60 * 1024 * 1024
 

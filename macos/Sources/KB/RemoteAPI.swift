@@ -24,7 +24,7 @@ extension AppModel {
 
     private func orUnknown(_ method: String, _ result: JSONValue?) throws -> JSONValue {
         guard let result else {
-            throw RemoteError(code: "unknown_method", message: "The Mac doesn't know \(method). Update Mindmill on the Mac.")
+            throw RemoteError(code: "unknown_method", message: "The Mac doesn't know \(method). Update MindWheel on the Mac.")
         }
         return result
     }

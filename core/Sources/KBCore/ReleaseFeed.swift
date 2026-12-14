@@ -208,11 +208,11 @@ public enum UpdateCheckFailure: Error, Equatable, Sendable {
     public var message: String {
         switch self {
         case .offline: "This Mac isn't connected to the internet."
-        case .unreachable(let host): "Mindmill couldn't reach \(host)."
-        case .httpStatus(404, let host): "\(host) has no update information for Mindmill (HTTP 404)."
+        case .unreachable(let host): "MindWheel couldn't reach \(host)."
+        case .httpStatus(404, let host): "\(host) has no update information for MindWheel (HTTP 404)."
         case .httpStatus(let code, let host): "\(host) answered with an error (HTTP \(code))."
         case .unreadable(let host): "The update information from \(host) couldn't be read."
-        case .noVersion: "This build of Mindmill has no version number to compare."
+        case .noVersion: "This build of MindWheel has no version number to compare."
         }
     }
 }
@@ -223,6 +223,6 @@ public enum UpdateCheck {
 
     /// A plain User-Agent: the app and its version, nothing about the person or the Mac.
     public static func userAgent(version: String?) -> String {
-        "Mindmill/\(version.flatMap(ReleaseFeed.nonEmpty) ?? "0")"
+        "MindWheel/\(version.flatMap(ReleaseFeed.nonEmpty) ?? "0")"
     }
 }

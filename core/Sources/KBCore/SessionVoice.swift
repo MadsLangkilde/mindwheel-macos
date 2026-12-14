@@ -22,8 +22,8 @@ public enum SessionVoice {
 
     /// `session` nil: a new session, which the first `send_to_session` starts.
     public static func instructions(session: String?, project: String?) -> String {
-        let which = session.map { "the user's Mindmill work session \"\($0)\"" }
-            ?? "a new Mindmill work session, which starts with the first thing you hand to it"
+        let which = session.map { "the user's MindWheel work session \"\($0)\"" }
+            ?? "a new MindWheel work session, which starts with the first thing you hand to it"
         return """
         You are the voice of \(which)\(project.map { " in the project \($0)" } ?? ""). \
         The user talks to you out loud while they're away from the screen. A capable assistant in that session does the \

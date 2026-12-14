@@ -3,8 +3,8 @@ import KBCore
 import Observation
 import SwiftUI
 
-/// Asks software.guldfisklabs.com whether a newer Mindmill is out (`UpdateCheck.feedURL`): once a few seconds after
-/// launch, quietly and never about a version the user skipped, and whenever they pick Mindmill → Check for Updates….
+/// Asks software.guldfisklabs.com whether a newer MindWheel is out (`UpdateCheck.feedURL`): once a few seconds after
+/// launch, quietly and never about a version the user skipped, and whenever they pick MindWheel → Check for Updates….
 @MainActor
 @Observable
 final class UpdateChecker {
@@ -60,7 +60,7 @@ final class UpdateChecker {
         self.offer = nil
     }
 
-    /// Reads the feed and finds what is newer than this Mindmill: nil when nothing is.
+    /// Reads the feed and finds what is newer than this MindWheel: nil when nothing is.
     static func check() async -> Result<UpdateOffer?, UpdateCheckFailure> {
         let url = UpdateCheck.feedURL
         let host = url.host ?? url.absoluteString
@@ -87,7 +87,7 @@ enum UpdateCheckResult: Equatable {
 
     var title: String {
         switch self {
-        case .upToDate(let version): "Mindmill \(version) is the newest version."
+        case .upToDate(let version): "MindWheel \(version) is the newest version."
         case .failed: "Couldn't Check for Updates"
         }
     }
@@ -119,7 +119,7 @@ struct UpdatePrompts: ViewModifier {
     }
 }
 
-/// Mindmill → Check for Updates…: brings the main window forward, where the answer shows.
+/// MindWheel → Check for Updates…: brings the main window forward, where the answer shows.
 struct CheckForUpdatesButton: View {
     let updates: UpdateChecker
     @Environment(\.openWindow) private var openWindow
@@ -133,7 +133,7 @@ struct CheckForUpdatesButton: View {
     }
 }
 
-/// A newer Mindmill is out: what's new since this one, newest first, and Download, Skip This Version or Later.
+/// A newer MindWheel is out: what's new since this one, newest first, and Download, Skip This Version or Later.
 struct UpdateSheet: View {
     @Environment(AppModel.self) private var model
     let offer: UpdateOffer
@@ -146,7 +146,7 @@ struct UpdateSheet: View {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 56, height: 56)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("Mindmill \(offer.newest.version) is available")
+                        Text("MindWheel \(offer.newest.version) is available")
                             .font(.title2.weight(.semibold))
                             .fixedSize(horizontal: false, vertical: true)
                         if offer.newest.beta { BetaChip() }
@@ -168,7 +168,7 @@ struct UpdateSheet: View {
             Divider()
             HStack(spacing: 10) {
                 Button("Skip This Version") { updates.skip(offer) }
-                    .help("Mindmill won't bring up \(offer.newest.version) again when it opens. Check for Updates… still shows it.")
+                    .help("MindWheel won't bring up \(offer.newest.version) again when it opens. Check for Updates… still shows it.")
                 Spacer()
                 Button("Later") { updates.offer = nil }
                     .keyboardShortcut(.cancelAction)

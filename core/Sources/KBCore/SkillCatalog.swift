@@ -14,7 +14,7 @@ public struct SkillInfo: Equatable, Sendable, Identifiable {
         case user
         /// The user's own, in a project's repository.
         case project
-        /// A command with no file Mindmill knows of (built in, or listed by the session only).
+        /// A command with no file MindWheel knows of (built in, or listed by the session only).
         case command
     }
 

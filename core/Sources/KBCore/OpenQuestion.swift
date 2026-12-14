@@ -35,8 +35,8 @@ public enum OpenQuestion {
     }
 
     public static func request(_ question: String) -> String {
-        "[From the Mindmill app] Your reply ended with a question and no options: “\(question)”. If it is for the user, ask it again in one short message: a bold question, at most one line of context, then a `choices` block with the options, your recommendation first marked \"(Recommended)\". If it isn't for the user (it's for someone else, or rhetorical), reply in one line saying so, without a question."
+        "[From the MindWheel app] Your reply ended with a question and no options: “\(question)”. If it is for the user, ask it again in one short message: a bold question, at most one line of context, then a `choices` block with the options, your recommendation first marked \"(Recommended)\". If it isn't for the user (it's for someone else, or rhetorical), reply in one line saying so, without a question."
     }
 
-    public static let status = "That ended with a question but no options. Mindmill asked Claude to give you options to pick from."
+    public static let status = "That ended with a question but no options. MindWheel asked Claude to give you options to pick from."
 }

@@ -27,7 +27,7 @@ public enum PreviewAsk {
         return isVisual(reply)
     }
 
-    public static let request = "[From the Mindmill app] Your question is about something the user has to see, but your reply shows nothing to look at, and the user is often on their phone. Render it now (a screenshot or image, or a self-contained HTML page, of each option or of the one thing) and ask the same question again in one short message, with a ```previews block (`Title | /absolute/path` per line) just before the choices block. If there is truly nothing that can be shown, ask the same question again exactly as before."
+    public static let request = "[From the MindWheel app] Your question is about something the user has to see, but your reply shows nothing to look at, and the user is often on their phone. Render it now (a screenshot or image, or a self-contained HTML page, of each option or of the one thing) and ask the same question again in one short message, with a ```previews block (`Title | /absolute/path` per line) just before the choices block. If there is truly nothing that can be shown, ask the same question again exactly as before."
 
-    public static let status = "That asks about something to see without showing it. Mindmill asked Claude to attach previews."
+    public static let status = "That asks about something to see without showing it. MindWheel asked Claude to attach previews."
 }

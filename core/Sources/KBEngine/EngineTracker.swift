@@ -3,9 +3,9 @@ import KBCore
 
 /// The tracker and pull request actions over the engine's `TrackerCache` and the `kb` CLI. The Mac registers its own
 /// versions over some of these (busy marks, its caches of past sprints and PR threads).
-extension MindmillEngine {
+extension MindWheelEngine {
     /// The scope whose tracker holds work item `id`, seen from a scope: the item's own scope when the backlog has
-    /// it. Azure DevOps, Mindmill's own tracker and the rest number their items separately.
+    /// it. Azure DevOps, MindWheel's own tracker and the rest number their items separately.
     public func workItemScope(_ id: Int, from scope: String?) -> String? {
         guard let scope else { return nil }
         return tracker.items(scope: scope).first { $0.id == id }?.scope ?? scope
@@ -282,7 +282,7 @@ extension MindmillEngine {
     }
 }
 
-extension MindmillEngine {
+extension MindWheelEngine {
     /// Pull requests waiting for the user's review, from "my work" (fetched now when it's missing or old).
     func reviewsToDo() async throws -> [MyWork.Review] {
         if let work = tracker.myWork, let at = tracker.myWorkFetched, Date().timeIntervalSince(at) < 120 { return work.reviews }

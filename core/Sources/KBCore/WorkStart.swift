@@ -27,7 +27,7 @@ public enum WorkStart: String, Sendable {
     /// The sheet's title and what the session shows it was asked.
     public var verb: String { self == .implement ? "Implement" : "Start" }
 
-    /// The task for a session investigating `ref`; `brief` is the item itself when Mindmill keeps the tracker.
+    /// The task for a session investigating `ref`; `brief` is the item itself when MindWheel keeps the tracker.
     public static func investigateMessage(ref: String, id: Int, scope: String, local: Bool, brief: String?) -> String {
         let read = brief == nil ? "Read it (`kb tracker item \(id)`), then tell" : "Tell"
         let note = "`kb tracker note \(id) --text \"<findings>\" --project \(scope) " + (local ? "--heading Findings`" : "--comment`")

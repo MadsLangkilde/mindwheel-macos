@@ -42,11 +42,11 @@ public struct TestEnvironmentFacts: Codable, Equatable, Sendable {
     public var xcodeAccount: Bool?
     /// An App Store Connect API key (.p8) on this Mac.
     public var appStoreConnectKey = false
-    /// The Mindmill app on a phone is connected right now.
+    /// The MindWheel app on a phone is connected right now.
     public var companionConnected = false
     /// A phone has been paired with this Mac at some point.
     public var companionPaired = false
-    /// The phones paired with Mindmill: name and what they run (`android`/`ios`, nil when the phone hasn't said).
+    /// The phones paired with MindWheel: name and what they run (`android`/`ios`, nil when the phone hasn't said).
     public var phones: [Phone] = []
     public var gathered: Date?
 
@@ -71,7 +71,7 @@ public struct TestEnvironmentFacts: Codable, Equatable, Sendable {
         return phones.filter { $0.platform == nil || $0.platform == platform }
     }
 
-    /// Whether Mindmill on a phone for `platform` is paired. Without the list of phones, any paired phone counts.
+    /// Whether MindWheel on a phone for `platform` is paired. Without the list of phones, any paired phone counts.
     public func phonePaired(_ platform: String?) -> Bool {
         phones.isEmpty ? companionPaired || companionConnected : !phones(for: platform).isEmpty
     }
@@ -230,10 +230,10 @@ public enum TestAdapters {
 enum Checks {
     static func phone(_ c: TestContext, platform: String? = nil, required: Bool = true) -> ChecklistItem {
         let phone = TestAskText.phoneName(platform)
-        return ChecklistItem(id: "phone", title: "Mindmill on \(phone.article) is paired", required: required,
+        return ChecklistItem(id: "phone", title: "MindWheel on \(phone.article) is paired", required: required,
                              status: c.facts.phonePaired(platform) ? .ok : .missing,
-                             help: ["Install Mindmill on \(phone.the).", "On this Mac: Settings → Remote → turn it on → Show Pairing Code.",
-                                    "On \(phone.the): open Mindmill and scan the code."])
+                             help: ["Install MindWheel on \(phone.the).", "On this Mac: Settings → Remote → turn it on → Show Pairing Code.",
+                                    "On \(phone.the): open MindWheel and scan the code."])
     }
 
     static func tool(_ c: TestContext, _ name: String, title: String, help: [String], required: Bool = true) -> ChecklistItem {
@@ -263,8 +263,8 @@ public struct AndroidTestAdapter: TestAdapter {
     public init() {}
     public let type = ProjectType.android
     public let methods = [
-        TestMethod(id: "companion", title: "Install on the phone through Mindmill",
-                   why: "The Mac builds the APK and Mindmill on the phone downloads and installs it. No cable or wireless debugging, and it works away from home over Tailscale.", kind: .apk),
+        TestMethod(id: "companion", title: "Install on the phone through MindWheel",
+                   why: "The Mac builds the APK and MindWheel on the phone downloads and installs it. No cable or wireless debugging, and it works away from home over Tailscale.", kind: .apk),
         TestAdapters.preview,
     ]
 
@@ -279,9 +279,9 @@ public struct AndroidTestAdapter: TestAdapter {
                           status: c.listing == nil ? .unknown : (c.has(file: "gradlew") || c.facts.has("gradle") ? .ok : .missing),
                           help: ["Add the Gradle wrapper to the project (`gradle wrapper`), or install Gradle."]),
             Checks.phone(c, platform: RemotePlatform.android),
-            Checks.confirm(c, "install-allowed", "Mindmill on the phone may install apps", help: [
-                "On the phone: Settings → Apps → Mindmill → Install unknown apps → Allow from this source.",
-                "Mindmill asks for this the first time it installs a build; this ticks itself after the first install.",
+            Checks.confirm(c, "install-allowed", "MindWheel on the phone may install apps", help: [
+                "On the phone: Settings → Apps → MindWheel → Install unknown apps → Allow from this source.",
+                "MindWheel asks for this the first time it installs a build; this ticks itself after the first install.",
             ], required: false),
             Checks.tailscale(c, required: false),
         ]
@@ -293,7 +293,7 @@ public struct WebTestAdapter: TestAdapter {
     public let type = ProjectType.web
     public let methods = [
         TestMethod(id: "tailscale-url", title: "Open the local version on the phone",
-                   why: "The Mac runs the dev server and the phone opens it at the Mac's address, in Mindmill or the browser. Changes show on reload, at home or away over Tailscale.", kind: .url),
+                   why: "The Mac runs the dev server and the phone opens it at the Mac's address, in MindWheel or the browser. Changes show on reload, at home or away over Tailscale.", kind: .url),
         TestAdapters.preview,
     ]
 

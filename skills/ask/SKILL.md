@@ -1,6 +1,6 @@
 ---
 name: ask
-description: Answer a question about a project from every knowledge source it has: the knowledge base, the code and docs, related projects, and configured sources such as the Azure DevOps wiki, work items and repos, Teams, email, documentation sites, MCP servers and custom commands. Cites each claim. Use for "what do we know about…", "why does…", "who decided…", "where is … documented", "ask the KB", and every question sent from the Mindmill app's Ask panel.
+description: Answer a question about a project from every knowledge source it has: the knowledge base, the code and docs, related projects, and configured sources such as the Azure DevOps wiki, work items and repos, Teams, email, documentation sites, MCP servers and custom commands. Cites each claim. Use for "what do we know about…", "why does…", "who decided…", "where is … documented", "ask the KB", and every question sent from the MindWheel app's Ask panel.
 allowed-tools: Bash(kb:*), Bash(curl:*), Bash(git:*), Read, Grep, Glob, WebFetch, WebSearch, mcp__claude_ai_Microsoft_365__chat_message_search, mcp__claude_ai_Microsoft_365__teams_list_chats, mcp__claude_ai_Microsoft_365__teams_list_channel_messages, mcp__claude_ai_Microsoft_365__outlook_email_search, mcp__claude_ai_Microsoft_365__read_resource, mcp__claude_ai_Microsoft_365__sharepoint_search
 ---
 

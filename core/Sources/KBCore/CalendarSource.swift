@@ -1,6 +1,6 @@
 import Foundation
 
-/// The calendar the calendar sync mirrors as meeting files, read through one of Claude's connectors. Mindmill works
+/// The calendar the calendar sync mirrors as meeting files, read through one of Claude's connectors. MindWheel works
 /// without one, so it stays none until the user picks one and nothing waits on a calendar they don't use.
 public struct CalendarSource: Codable, Equatable, Sendable, Identifiable {
     public enum Kind: String, Codable, Sendable {
@@ -35,7 +35,7 @@ public struct CalendarSource: Codable, Equatable, Sendable, Identifiable {
 
     public var note: String {
         switch kind {
-        case .none: return "Mindmill works without one: you add meetings yourself. You can pick a calendar any time in Settings → Connections."
+        case .none: return "MindWheel works without one: you add meetings yourself. You can pick a calendar any time in Settings → Connections."
         case .microsoft365: return "Outlook and Teams meetings, through Claude's Microsoft 365 connector."
         case .google: return "Through Claude's Google Calendar connector."
         case .other: return "Through the \(title) connector."
@@ -58,7 +58,7 @@ public struct CalendarSource: Codable, Equatable, Sendable, Identifiable {
 
     /// For the calendar skill: the connector to read and how to tell its tools.
     public var brief: String {
-        guard isSet else { return "No calendar is connected to Mindmill." }
+        guard isSet else { return "No calendar is connected to MindWheel." }
         return "Read the calendar from the `\(server)` connector (\(title)); its tools are named `\(Self.toolPrefix(server))__…`."
     }
 
@@ -93,7 +93,7 @@ public struct CalendarSource: Codable, Equatable, Sendable, Identifiable {
         return out
     }
 
-    /// Before Mindmill asked, the calendar sync always read the claude.ai Microsoft 365 connector: whoever has it keeps
+    /// Before MindWheel asked, the calendar sync always read the claude.ai Microsoft 365 connector: whoever has it keeps
     /// it, and anyone else starts with none.
     public static func adopted(from servers: [ClaudeConnectors.Server]) -> CalendarSource {
         servers.contains { $0.name == microsoft365.server } ? .microsoft365 : .none

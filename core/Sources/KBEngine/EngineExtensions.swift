@@ -1,12 +1,12 @@
 import Foundation
 import KBCore
 
-/// What sessions can use beyond Mindmill: the AI's skills and commands, its plugins and its tools (MCP servers);
+/// What sessions can use beyond MindWheel: the AI's skills and commands, its plugins and its tools (MCP servers);
 /// and, for the phone, entries' sharing and the suggestions waiting on a session or a note.
-extension MindmillEngine {
+extension MindWheelEngine {
     public var brainHasPlugins: Bool { aiSetup.brainProvider.id == AIProvider.claudeCode.id }
     public var skillHome: SkillCatalog.Home { .of(brain: aiSetup.brainProvider.id) }
-    /// Puts Mindmill's skills where the assistants in use read them, and takes them away where none does.
+    /// Puts MindWheel's skills where the assistants in use read them, and takes them away where none does.
     public func placeSkills() {
         let root = URL(fileURLWithPath: KBConfig.expandTilde(pluginRootPath))
         let setup = aiSetup
@@ -33,7 +33,7 @@ extension MindmillEngine {
                                          currentDirectory: cwd ?? FileManager.default.homeDirectoryForCurrentUser)
     }
 
-    /// The installed plugins, from `claude plugin list --json`, kept for a minute; Mindmill's own plugin is
+    /// The installed plugins, from `claude plugin list --json`, kept for a minute; MindWheel's own plugin is
     /// always there, since every session loads it.
     public func installedPlugins(refresh: Bool = false) async -> [AIExtensions.InstalledPlugin] {
         guard brainHasPlugins else { return [] }

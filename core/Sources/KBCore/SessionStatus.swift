@@ -142,7 +142,7 @@ public struct SessionBadges: Equatable, Sendable {
     }
 }
 
-/// When the Mindmill app asks a quiet session that nothing tracks whether its work is done, so the user can archive it.
+/// When the MindWheel app asks a quiet session that nothing tracks whether its work is done, so the user can archive it.
 /// A session whose work is done is asked about before it is archived: it stays in the list, marked Done, with an
 /// Archive question, and is archived by itself only once nobody answered for `grace`.
 public enum DoneArchive {

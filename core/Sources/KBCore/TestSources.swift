@@ -14,7 +14,7 @@ public enum TestSources {
         }
     }
 
-    /// `git worktree list --porcelain`: the main folder first, then each separate copy. Mindmill's own copies of the
+    /// `git worktree list --porcelain`: the main folder first, then each separate copy. MindWheel's own copies of the
     /// latest main (`snapshotFolder`) are left out: they are nobody's work.
     public static func checkouts(porcelain: String) -> [Checkout] {
         var out: [Checkout] = []
@@ -33,7 +33,7 @@ public enum TestSources {
 
     // MARK: The latest main
 
-    /// Where Mindmill keeps its own copy of each repository's latest main branch to build from, outside the
+    /// Where MindWheel keeps its own copy of each repository's latest main branch to build from, outside the
     /// repository, so the project's own folder (its branch, its uncommitted work) is never touched.
     public static let snapshotFolder = "mindmill-test-checkouts"
 

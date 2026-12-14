@@ -59,9 +59,9 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
     public var limitStopped: Bool?
     /// What became of its pull request once it was merged or closed, and what the user answered.
     public var prOutcome: PROutcome?
-    /// Whether the user keeps it; nil (sessions from before the choice existed, and ones started by Mindmill) is saved.
+    /// Whether the user keeps it; nil (sessions from before the choice existed, and ones started by MindWheel) is saved.
     public var keeping: SessionKeeping?
-    /// Started with Ask Mindmill or a question: listed under Questions, apart from the work sessions.
+    /// Started with Ask MindWheel or a question: listed under Questions, apart from the work sessions.
     public var ask: Bool?
     /// When it was archived, for cleaning the archive up; nil for sessions archived before this was kept.
     public var archivedAt: Date?
@@ -73,7 +73,7 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
     public var dismissedQuestions: [Date]?
     /// It asked to be archived without the user saying so: it waits for the user's yes or no.
     public var archiveAsk: Bool?
-    /// Claude Code runs it in the background, started by a project's own skill; Mindmill shows its transcript.
+    /// Claude Code runs it in the background, started by a project's own skill; MindWheel shows its transcript.
     public var background: BackgroundRun?
     /// It asked the user to trust folders in Claude Code and waits for the answer.
     public var trustAsk: TrustAsk?
@@ -165,7 +165,7 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
     /// Research and notes keep their session as long as they exist.
     public var keptWithItsEntry: Bool { isResearch || about?.hasPrefix("note:") == true }
 
-    /// `about` of the general assistant: a Plan session that can do anything in Mindmill through its actions.
+    /// `about` of the general assistant: a Plan session that can do anything in MindWheel through its actions.
     public static let assistantAbout = "assistant"
     public var isAssistant: Bool { about == Self.assistantAbout }
 
@@ -178,13 +178,13 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
 
 /// Whether a session the user started is kept. Until something is written in it, it is undecided: nothing is saved,
 /// leaving it empty drops it, and the user may turn incognito on or off. The first message saves it, unless it is
-/// incognito: never written to disk, nothing from it goes into the knowledge base, and gone when Mindmill closes
+/// incognito: never written to disk, nothing from it goes into the knowledge base, and gone when MindWheel closes
 /// (archiving deletes it sooner).
 public enum SessionKeeping: String, Codable, Sendable, CaseIterable {
     case undecided, saved, incognito
 
     /// Sessions the user starts and sees start undecided; the overview, crew members, the assistant and sessions
-    /// Mindmill starts in the background (factories) are saved from the start.
+    /// MindWheel starts in the background (factories) are saved from the start.
     public static func initial(role: SessionRole, parentID: String?, shown: Bool, about: String?) -> SessionKeeping? {
         guard shown, parentID == nil, role == .solo || role == .lead, about != SessionRecord.assistantAbout else { return nil }
         return .undecided
@@ -243,7 +243,7 @@ public enum ArchiveCleanup {
 }
 
 /// Bringing an archived session back: Claude Code goes on with the conversation it kept, or, once that is gone (it
-/// deletes old ones), a new conversation starts from the messages Mindmill kept. With neither, it is gone for good.
+/// deletes old ones), a new conversation starts from the messages MindWheel kept. With neither, it is gone for good.
 public enum SessionRestore: Equatable, Sendable {
     case resume, reseed, gone
 

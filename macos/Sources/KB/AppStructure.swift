@@ -9,8 +9,8 @@ extension AppModel {
         engine.sidebarBadge(section, project: project)
     }
 
-    static let planningOrderKey = MindmillEngine.planningOrderKey
-    static let workOrderKey = MindmillEngine.workOrderKey
+    static let planningOrderKey = MindWheelEngine.planningOrderKey
+    static let workOrderKey = MindWheelEngine.workOrderKey
 
     func appStructure(scope: String?) -> JSONValue { engine.appStructure(scope: scope) }
 

@@ -18,7 +18,7 @@ public struct EnginePlatform {
     public var tools: ToolLocating
     public var secrets: SecretStore
     public var transport: CompanionTransport
-    /// Connecting to other people's Mindmills; nil where the platform can't yet.
+    /// Connecting to other people's MindWheels; nil where the platform can't yet.
     public var dialer: CompanionDialing?
     public var defaults: UserDefaults
     /// The plugin folder `kb` and Claude Code sessions run from (read each time: Settings can change it).
@@ -83,7 +83,7 @@ public final class RemoteMethods {
 /// (`mindmill-engine`) owns it and the desktop shell is one more client of its hub.
 @MainActor
 @Observable
-public final class MindmillEngine {
+public final class MindWheelEngine {
     public static let lastScopeKey = "lastProjectID"
 
     public private(set) var rootPath: String
@@ -166,15 +166,15 @@ public final class MindmillEngine {
     /// Something to tell the user (`report`): the host's notice bar or error alert.
     @ObservationIgnored public var onReport: ((String, Bool) -> Void)?
     /// The instance this engine has open; nil before the host says.
-    @ObservationIgnored public var instance: MindmillInstance?
+    @ObservationIgnored public var instance: MindWheelInstance?
     /// kb's config, where the instances are listed.
     @ObservationIgnored public var configURL = KBConfig.defaultConfigURL
     /// Opens another instance (the Mac restarts on it); nil where the host can't, and the phone is told so.
-    @ObservationIgnored public var onSwitchInstance: ((MindmillInstance) -> Void)?
+    @ObservationIgnored public var onSwitchInstance: ((MindWheelInstance) -> Void)?
     /// Quits and opens again (`app.restart`); `force` loses unsaved changes. Returns why it won't (unsaved changes),
     /// or nil when it restarts once the answer is out. nil hook: the host can't restart itself.
     @ObservationIgnored public var onRestart: ((_ force: Bool) -> String?)?
-    /// The launcher's port while a paired phone may start this computer's Mindmill, sent in `hello`.
+    /// The launcher's port while a paired phone may start this computer's MindWheel, sent in `hello`.
     @ObservationIgnored public var launcherPort: Int?
     /// What Build sessions and factory sessions are told about this machine's testing for a scope.
     @ObservationIgnored public lazy var testingNote: (String?) -> String = { [unowned self] scope in tests.sessionNote(scope) }
@@ -189,9 +189,9 @@ public final class MindmillEngine {
     @ObservationIgnored public private(set) lazy var tracker = TrackerCache(engine: self)
     /// The software factories.
     @ObservationIgnored public private(set) lazy var factories = FactoryLoop(engine: self)
-    /// Other people's Mindmills: who may join, and what they may do with the factories.
+    /// Other people's MindWheels: who may join, and what they may do with the factories.
     @ObservationIgnored public private(set) lazy var network = NetworkCenter(engine: self, folder: remote.folder)
-    /// The other people's Mindmills this one connects to, and the factories they share.
+    /// The other people's MindWheels this one connects to, and the factories they share.
     @ObservationIgnored public private(set) lazy var links = NetworkLinks(engine: self, folder: remote.folder)
     /// Project scans.
     @ObservationIgnored public private(set) lazy var scans = ScanRunner(engine: self)
@@ -307,7 +307,7 @@ public final class MindmillEngine {
         return env
     }
 
-    /// `KB_ME`: who "me" is in Mindmill's own tracker, the same name the app assigns local work items to.
+    /// `KB_ME`: who "me" is in MindWheel's own tracker, the same name the app assigns local work items to.
     private func withMe(_ env: [String: String]) -> [String: String] {
         var env = env
         if let me = sprints.workItemNames.first { env["KB_ME"] = me }
@@ -421,7 +421,7 @@ public final class MindmillEngine {
         if let feature = Self.platformFeature(of: method) {
             throw RemoteError.unavailable(platform.unavailable(feature))
         }
-        throw RemoteError(code: "unknown_method", message: "Mindmill on this \(platform.machineWord) doesn't know \(method). Update it.")
+        throw RemoteError(code: "unknown_method", message: "MindWheel on this \(platform.machineWord) doesn't know \(method). Update it.")
     }
 
     /// Methods that belong to a feature some platforms don't have; without a handler they answer `unavailable`.

@@ -24,7 +24,7 @@ public struct PROutcome: Codable, Equatable, Sendable {
     public var inMain: Bool
     /// The user's own pull request, not someone else's that the session worked on.
     public var mine: Bool
-    /// When Mindmill noticed.
+    /// When MindWheel noticed.
     public var at: Date
     public var answer: Answer?
 

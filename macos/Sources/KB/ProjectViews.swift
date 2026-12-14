@@ -591,7 +591,7 @@ private struct FindingRow: View {
                     }
                 }
                 if f.status == .applied, !f.entry.isEmpty {
-                    Button("Open in Mindmill") { model.openFinding(f) }.buttonStyle(.link).font(.caption)
+                    Button("Open in MindWheel") { model.openFinding(f) }.buttonStyle(.link).font(.caption)
                 }
             }
         }

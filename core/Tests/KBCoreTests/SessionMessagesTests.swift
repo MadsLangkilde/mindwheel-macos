@@ -7,7 +7,7 @@ import Testing
         #expect(lead == ChatSender(name: "Session “Login” (lead)", kind: .session, body: "Please add tests."))
         #expect(ChatSender.of(role: "user", text: "✉ the overview session\nHi", from: nil)?.kind == .overview)
         #expect(ChatSender.of(role: "user", text: "[From the factory]\nNext step", from: nil)?.kind == .factory)
-        #expect(ChatSender.of(role: "user", text: "✉ the Mindmill app\nThe build failed", from: nil)?.name == "Mindmill")
+        #expect(ChatSender.of(role: "user", text: "✉ the MindWheel app\nThe build failed", from: nil)?.name == "MindWheel")
     }
 
     @Test func theUsersOwnWordsHaveNoSender() {

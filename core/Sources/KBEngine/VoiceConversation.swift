@@ -25,7 +25,7 @@ public struct NewSessionPlan: Equatable, Sendable {
     public var project: String?
     /// Plan's assistant, which can do what the app can.
     public var assistant: Bool
-    /// Started with Ask Mindmill: listed under Questions.
+    /// Started with Ask MindWheel: listed under Questions.
     public var ask: Bool
     /// Kept nowhere.
     public var incognito: Bool

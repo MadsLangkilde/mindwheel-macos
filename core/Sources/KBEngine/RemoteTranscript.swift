@@ -2,7 +2,7 @@ import Foundation
 import KBCore
 import Observation
 
-/// A session on the owner's own Mindmill on another computer, open on screen: its transcript, kept up to date, and
+/// A session on the owner's own MindWheel on another computer, open on screen: its transcript, kept up to date, and
 /// replies to it.
 @MainActor
 @Observable
@@ -15,11 +15,11 @@ public final class RemoteTranscript {
     public private(set) var loaded = false
     public private(set) var problem: String?
 
-    @ObservationIgnored private weak var mindmill: RemoteMindmill?
+    @ObservationIgnored private weak var mindmill: RemoteMindWheel?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var loading = false
 
-    public init(sessionID: String, mindmill: RemoteMindmill) {
+    public init(sessionID: String, mindmill: RemoteMindWheel) {
         self.sessionID = sessionID
         self.mindmill = mindmill
     }

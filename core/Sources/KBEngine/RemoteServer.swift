@@ -14,7 +14,7 @@ public final class RemoteClient: @unchecked Sendable {
     public var isLocal = false
     /// A desktop shell on this machine signed in with the engine's token: not a phone, never listed or pushed to.
     public var isDesktop = false
-    /// Someone else's Mindmill that joined (`join`): only what the owner shares with them, never the owner's events.
+    /// Someone else's MindWheel that joined (`join`): only what the owner shares with them, never the owner's events.
     public var guest: NetworkGuest?
     public var guestDevice = ""
     public var guestPlatform: String?
@@ -446,7 +446,7 @@ public final class RemoteServer {
         let attempt = params["code"]?.string ?? ""
         if !openPairing {
             guard let code = pairing else {
-                client.send(.failure(id: id, code: "bad_code", message: "This Mac isn't showing a pairing code. Show one in Mindmill → Settings → Remote."))
+                client.send(.failure(id: id, code: "bad_code", message: "This Mac isn't showing a pairing code. Show one in MindWheel → Settings → Remote."))
                 return
             }
             guard code.accepts(attempt) else {
@@ -480,7 +480,7 @@ public final class RemoteServer {
         client.send(.response(id: id, result: ["token": .string(token), "device": .string(device.id)]))
     }
 
-    /// Other people's Mindmills connected now.
+    /// Other people's MindWheels connected now.
     public var guests: [RemoteClient] { clients.values.filter { $0.guest != nil } }
 
     /// Every connection, for closing a guest's or finding a waiting one.
@@ -492,7 +492,7 @@ public final class RemoteServer {
     }
 
     /// Sends an event to every signed-in phone, or with `platform` only to phones of that platform (and those that
-    /// don't say which they are). The owner's own Mindmills on other computers get the ones for every platform.
+    /// don't say which they are). The owner's own MindWheels on other computers get the ones for every platform.
     public func broadcast(_ name: String, _ data: JSONValue = .object([:]), platform: String? = nil) {
         for c in clients.values {
             let phone = c.deviceID != nil && RemotePlatform.accepts(phone: c.platform, item: platform)

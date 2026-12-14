@@ -1,4 +1,4 @@
-# Mindmill (macOS app)
+# MindWheel (macOS app)
 
 Native macOS app (SwiftUI, macOS 14+) for browsing and editing the knowledge base described in
 `../docs/format.md`. It reads and writes the Markdown files directly and watches the folder, so edits
@@ -7,9 +7,9 @@ made by Claude or another editor appear immediately.
 ## Build and install
 
 ```sh
-./build.sh            # swift build -c release, assembles and ad-hoc signs build/Mindmill.app
-./build.sh --install  # also copies it to ~/Applications/Mindmill.app and registers the kb:// scheme
-./build.sh --release  # also packs build/Mindmill-<version>.dmg (combine with --install as you like)
+./build.sh            # swift build -c release, assembles and ad-hoc signs build/MindWheel.app
+./build.sh --install  # also copies it to ~/Applications/MindWheel.app and registers the kb:// scheme
+./build.sh --release  # also packs build/MindWheel-<version>.dmg (combine with --install as you like)
 swift test            # the app target's own tests (the shared code's tests run in ../core)
 ```
 
@@ -22,7 +22,7 @@ the SwiftUI app and the macOS adapters (`MacPlatform.swift`, `MacCompanionTransp
 
 Read from `~/.config/kb/config.json` (`{"root": "~/projects/knowledge"}`); without that file the root is
 `~/projects/knowledge`. Change it in Settings (⌘,), which writes the same file. For one launch you can
-override it without touching the config: `open build/Mindmill.app --args --root /path/to/kb` or `KB_ROOT=/path`.
+override it without touching the config: `open build/MindWheel.app --args --root /path/to/kb` or `KB_ROOT=/path`.
 
 The app is project-first: pick a project at the top of the sidebar, and everything (sections, counts,
 timeline, search, new entries) is limited to that project. The last project is remembered. Search covers

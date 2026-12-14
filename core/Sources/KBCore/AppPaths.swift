@@ -1,8 +1,8 @@
 import Foundation
 
-/// Mindmill's own data (never the KB): crew state, scans, remote identity, histories.
+/// MindWheel's own data (never the KB): crew state, scans, remote identity, histories.
 /// macOS keeps the folder name from before the rename, `~/Library/Application Support/KB`; Windows uses
-/// `%APPDATA%\Mindmill`, the place `kb` (scripts/kb.py) and the engine host's `engine.json` use too.
+/// `%APPDATA%\MindWheel`, the place `kb` (scripts/kb.py) and the engine host's `engine.json` use too.
 public enum AppPaths {
     public static var data: URL { data(environment: ProcessInfo.processInfo.environment) }
 
@@ -17,7 +17,7 @@ public enum AppPaths {
     /// A file or folder in the data folder.
     public static func file(_ name: String) -> URL { data.appendingPathComponent(name) }
 
-    /// The open instance's own data (sessions, factories, tests, scans): `MindmillInstance.dataFolder(in:)`. Set once
+    /// The open instance's own data (sessions, factories, tests, scans): `MindWheelInstance.dataFolder(in:)`. Set once
     /// at launch, before anything reads it; nil is the data folder itself. The remote identity and paired phones stay
     /// in the data folder, shared by every instance.
     public nonisolated(unsafe) static var instanceFolder: URL?
@@ -37,9 +37,9 @@ public enum AppPaths {
         }
         if windows {
             if let appData = environment["APPDATA"], !appData.isEmpty {
-                return URL(fileURLWithPath: appData, isDirectory: true).appendingPathComponent("Mindmill", isDirectory: true)
+                return URL(fileURLWithPath: appData, isDirectory: true).appendingPathComponent("MindWheel", isDirectory: true)
             }
-            return applicationSupport.appendingPathComponent("Mindmill", isDirectory: true)
+            return applicationSupport.appendingPathComponent("MindWheel", isDirectory: true)
         }
         return applicationSupport.appendingPathComponent("KB", isDirectory: true)
     }

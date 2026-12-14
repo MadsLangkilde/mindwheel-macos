@@ -103,7 +103,7 @@ extension AppModel {
         return TrackerLink.url(kind: t.kind, organization: t.organization, project: t.project, item: item)
     }
 
-    /// The name of the scope's tracker: Azure DevOps, Jira, Mindmill…
+    /// The name of the scope's tracker: Azure DevOps, Jira, MindWheel…
     func trackerName(_ project: String) -> String { TrackerLink.name(tracker(for: project).kind) }
 
     /// The work item a session is about, if any.
@@ -121,7 +121,7 @@ extension AppModel {
         Task {
             do {
                 let raw = try await engine.backlog.propose(title: r.title, details: r.note, bug: bug, scope: scope, source: nil)
-                guard let id = EntryID(raw) else { throw ActionError("Mindmill didn't say which entry it made.") }
+                guard let id = EntryID(raw) else { throw ActionError("MindWheel didn't say which entry it made.") }
                 reload()
                 backlogBatchRequest = BacklogBatchRequest(entries: [id], context: "the reminder")
             } catch {
@@ -148,7 +148,7 @@ extension AppModel {
         }
     }
 
-    /// Shows a work item of Mindmill's own tracker under Plan → Backlog.
+    /// Shows a work item of MindWheel's own tracker under Plan → Backlog.
     func showLocalItem(_ number: Int, project: String) {
         navigate { [self] in
             mode = .plan

@@ -22,7 +22,7 @@ struct ScreenRow: View {
                     }
                     Text(w.name).font(.caption).lineLimit(1).truncationMode(.middle)
                         .layoutPriority(-1)
-                        .help("Mindmill reads the text in “\(w.name)”\(s.area == nil ? "" : " (the area you chose)") when it changes and adds what is new to the transcript")
+                        .help("MindWheel reads the text in “\(w.name)”\(s.area == nil ? "" : " (the area you chose)") when it changes and adds what is new to the transcript")
                     if s.area != nil {
                         Image(systemName: "crop").font(.caption).foregroundStyle(.tint).help("Only the area you chose")
                     }
@@ -58,7 +58,7 @@ struct ScreenRow: View {
                     Button { picking = true } label: {
                         Label("Read Along With a Window or Screen…", systemImage: "macwindow.on.rectangle").lineLimit(1)
                     }
-                    .help("Pick the call, the shared slides or a whole screen, and optionally an area of it. Mindmill reads its text on this Mac and adds what is new to the transcript, so \(Brain.name) knows what is on screen.")
+                    .help("Pick the call, the shared slides or a whole screen, and optionally an area of it. MindWheel reads its text on this Mac and adds what is new to the transcript, so \(Brain.name) knows what is on screen.")
                     Spacer()
                 }
             }
@@ -79,7 +79,7 @@ struct ScreenRow: View {
                 if s.permissionMissing {
                     HStack(spacing: 8) {
                         Button("Reset Permission") { LiveTranscriber.resetScreenPermission() }
-                        Button("Reopen Mindmill") { LiveTranscriber.relaunch() }
+                        Button("Reopen MindWheel") { LiveTranscriber.relaunch() }
                     }
                 }
             }
@@ -137,7 +137,7 @@ struct ScreenAreaPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Choose an Area").font(.title3.weight(.semibold))
-            Text("Drag over the part Mindmill should read, like the slide in a call or one panel of a dashboard. \(Brain.name) then only gets the text of that part, and pictures show only that part.")
+            Text("Drag over the part MindWheel should read, like the slide in a call or one panel of a dashboard. \(Brain.name) then only gets the text of that part, and pictures show only that part.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Group {
                 if let image {
@@ -209,7 +209,7 @@ struct WindowPicker: View {
         let s = c.screen
         VStack(alignment: .leading, spacing: 8) {
             Text("Follow a Window or Screen").font(.title3.weight(.semibold))
-            Text("Only what you pick. Mindmill reads its text on this Mac when it changes; the text goes into the transcript and to \(Brain.name). Choose an area of it afterwards from ⋯. Pictures go to \(Brain.name) only when you press Show \(Brain.name) This, or turn on Show \(Brain.name) Each New Slide.")
+            Text("Only what you pick. MindWheel reads its text on this Mac when it changes; the text goes into the transcript and to \(Brain.name). Choose an area of it afterwards from ⋯. Pictures go to \(Brain.name) only when you press Show \(Brain.name) This, or turn on Show \(Brain.name) Each New Slide.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

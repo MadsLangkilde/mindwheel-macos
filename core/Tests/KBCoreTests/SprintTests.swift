@@ -75,7 +75,7 @@ struct SprintWatchTests {
         let moments = SprintMoment.list(report, watch: w, today: "2026-11-30")
         #expect(moments.count == 1)
         #expect(moments[0].needsNextSprint)
-        #expect(moments[0].headline == "Sprint 42 ended yesterday; no next sprint in Mindmill's tracker yet")
+        #expect(moments[0].headline == "Sprint 42 ended yesterday; no next sprint in MindWheel's tracker yet")
         w.observe(TrackerSprints(key: key, kind: "local", scopes: ["app"], state: .running, current: s43, previous: s42), today: "2026-12-01")
         #expect(w.pending(key, today: "2026-12-01")?.target == s43)
         #expect(w.pending(key, today: "2026-12-01")?.sprint == s42)

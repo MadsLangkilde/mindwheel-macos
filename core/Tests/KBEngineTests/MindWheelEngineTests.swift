@@ -4,7 +4,7 @@ import Testing
 @testable import KBEngine
 
 @MainActor
-@Suite struct MindmillEngineTests {
+@Suite struct MindWheelEngineTests {
     final class Shown: Presenter {
         var shown: [(String, String?)] = []
         func show(screen: String, id: String?) throws { shown.append((screen, id)) }
@@ -19,14 +19,14 @@ import Testing
         try text.write(to: url, atomically: true, encoding: .utf8)
     }
 
-    func makeEngine(platform name: String = "Windows") throws -> MindmillEngine {
+    func makeEngine(platform name: String = "Windows") throws -> MindWheelEngine {
         try write("kb.json", #"{"version": 1, "projects": [{"id": "alpha", "title": "Alpha", "paths": []}, {"id": "beta", "title": "Beta"}]}"#)
         try write("projects/alpha/facts/one.md", "---\ntitle: One\n---\nFirst.\n")
         try write("projects/alpha/facts/two.md", "---\ntitle: Two\nrelated: [alpha/facts/one]\n---\n")
         try write("projects/alpha/inbox/new-fact.md", "---\ntitle: Maybe\nkind: fact\n---\n")
         let platform = EnginePlatform(name: name, machineWord: "PC", secrets: MemorySecretStore(), transport: FakeTransport(),
                                       defaults: defaults, pluginRoot: { "/nonexistent" })
-        let engine = MindmillEngine(rootPath: root.path, platform: platform,
+        let engine = MindWheelEngine(rootPath: root.path, platform: platform,
                                     remoteFolder: root.appendingPathComponent("remote-data"))
         engine.isolate(in: root.appendingPathComponent("app-data"))
         engine.reload()
@@ -44,7 +44,7 @@ import Testing
         engine.reload()
         #expect(reloaded == 1)
         #expect(engine.selectScope("beta"))
-        #expect(defaults.string(forKey: MindmillEngine.lastScopeKey) == "beta")
+        #expect(defaults.string(forKey: MindWheelEngine.lastScopeKey) == "beta")
         #expect(!engine.selectScope("nope"))
     }
 
@@ -119,8 +119,8 @@ import Testing
     }
 
     @Test func voiceFramesSayTheirRate() {
-        #expect(MindmillEngine.sampleRate("pcm24k") == 24000)
-        #expect(MindmillEngine.sampleRate("pcm16k") == 16000)
-        #expect(MindmillEngine.sampleRate(nil) == 16000)
+        #expect(MindWheelEngine.sampleRate("pcm24k") == 24000)
+        #expect(MindWheelEngine.sampleRate("pcm16k") == 16000)
+        #expect(MindWheelEngine.sampleRate(nil) == 16000)
     }
 }

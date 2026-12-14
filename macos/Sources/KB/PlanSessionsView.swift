@@ -242,7 +242,7 @@ struct PlanSessionsList: View {
                 Button {
                     Task { _ = await model.assistantSession(scope: project.id, new: true, show: true) }
                 } label: { Label("Assistant", systemImage: "wand.and.stars") }
-                .help("A session that can do anything in Mindmill for you: start a meeting, make a factory, change a setting… (⌥⌘A)")
+                .help("A session that can do anything in MindWheel for you: start a meeting, make a factory, change a setting… (⌥⌘A)")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)

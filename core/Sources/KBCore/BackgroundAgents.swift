@@ -1,17 +1,17 @@
 import Foundation
 
-/// Starting Mindmill without the user at the Mac: at login, and when a paired phone asks. Both are launchd agents of
+/// Starting MindWheel without the user at the Mac: at login, and when a paired phone asks. Both are launchd agents of
 /// the user's own (no administrator needed), written only while the user has them on.
 ///
 /// The launcher listens on the remote port + 1. For each connection launchd runs a small script with the socket as
-/// its input and output: it asks the phone to prove it is paired (docs/remote-api.md, "Starting Mindmill from the
-/// phone") against the paired phones' token hashes in `launcher-keys`, and opens Mindmill in the background.
+/// its input and output: it asks the phone to prove it is paired (docs/remote-api.md, "Starting MindWheel from the
+/// phone") against the paired phones' token hashes in `launcher-keys`, and opens MindWheel in the background.
 public enum BackgroundAgents {
     public static let launcherLabel = "dk.langkilde.kb.launcher"
     public static let loginLabel = "dk.langkilde.kb.login"
     /// Bumped when the script changes, so an installed launcher is rewritten.
     public static let launcherVersion = 2
-    /// The launch argument that opens Mindmill without its window, in the menu bar.
+    /// The launch argument that opens MindWheel without its window, in the menu bar.
     public static let backgroundArgument = "--background"
 
     public static func agentsFolder(home: String = NSHomeDirectory()) -> URL {
@@ -40,13 +40,13 @@ public enum BackgroundAgents {
         background ? ["/usr/bin/open", "-g", "-j", "-a", app, "--args", backgroundArgument] : ["/usr/bin/open", "-a", app]
     }
 
-    /// `start` opens Mindmill; `running` succeeds when it runs already; `stop` asks it to quit and `kill` forces it, for
+    /// `start` opens MindWheel; `running` succeeds when it runs already; `stop` asks it to quit and `kill` forces it, for
     /// `RESTART`. All are shell commands.
     public static func launcherScript(keys: String, start: String, running: String, stop: String, kill: String) -> String {
         """
         #!/bin/bash
-        # Mindmill's launcher: launchd runs this for each connection to the launcher port while Settings → General →
-        # Let a paired phone start Mindmill is on. It opens Mindmill for a phone that proves it is paired, or restarts it.
+        # MindWheel's launcher: launchd runs this for each connection to the launcher port while Settings → General →
+        # Let a paired phone start MindWheel is on. It opens MindWheel for a phone that proves it is paired, or restarts it.
         # Version: \(launcherVersion)
         keys=\(LidAwake.shellQuoted(keys))
         nonce=$(/usr/bin/openssl rand -hex 16) || exit 0
@@ -85,7 +85,7 @@ public enum BackgroundAgents {
 
     public static func launcherScript(keys: URL, app: String) -> String {
         launcherScript(keys: keys.path, start: openCommand(app: app, background: true).map(LidAwake.shellQuoted).joined(separator: " "),
-                       running: "/usr/bin/pgrep -xq Mindmill", stop: "/usr/bin/pkill -x Mindmill", kill: "/usr/bin/pkill -9 -x Mindmill")
+                       running: "/usr/bin/pgrep -xq MindWheel", stop: "/usr/bin/pkill -x MindWheel", kill: "/usr/bin/pkill -9 -x MindWheel")
     }
 
     public static func launcherPlist(script: URL, port: Int) -> Data {
@@ -97,7 +97,7 @@ public enum BackgroundAgents {
         ])
     }
 
-    /// Opens Mindmill when the user logs in: in the menu bar when it keeps running in the background, else as usual.
+    /// Opens MindWheel when the user logs in: in the menu bar when it keeps running in the background, else as usual.
     public static func loginPlist(app: String, background: Bool) -> Data {
         plist(["Label": loginLabel, "ProgramArguments": openCommand(app: app, background: background), "RunAtLoad": true])
     }

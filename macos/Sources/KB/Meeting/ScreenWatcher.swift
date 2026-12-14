@@ -100,7 +100,7 @@ final class ScreenWatcher {
             displays = []
             permissionMissing = !CGPreflightScreenCaptureAccess()
             self.error = permissionMissing
-                ? "Mindmill may not see the screen. Allow it under System Settings → Privacy & Security → Screen & System Audio Recording, then reopen Mindmill."
+                ? "MindWheel may not see the screen. Allow it under System Settings → Privacy & Security → Screen & System Audio Recording, then reopen MindWheel."
                 : "Could not list the windows: \(error.localizedDescription)"
         }
     }
@@ -186,7 +186,7 @@ final class ScreenWatcher {
                 if failures >= 3 {
                     let name = w.name
                     stop()
-                    self.error = "Stopped watching \(name): Mindmill can no longer see it."
+                    self.error = "Stopped watching \(name): MindWheel can no longer see it."
                 }
             }
         }
@@ -197,7 +197,7 @@ final class ScreenWatcher {
         let frame: CGRect
         if w.isDisplay {
             guard let d = scDisplays[w.ref] else { throw WatchError.noWindow }
-            // Mindmill's own windows stay out of the picture.
+            // MindWheel's own windows stay out of the picture.
             filter = SCContentFilter(display: d, excludingApplications: ownApps, exceptingWindows: [])
             frame = d.frame
         } else {

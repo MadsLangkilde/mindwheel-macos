@@ -26,7 +26,7 @@ struct SessionsWindow: View {
                 }
                 ToolbarItem {
                     Button { model.newAssistantSession() } label: { Label("New Assistant Session", systemImage: "wand.and.stars") }
-                        .help("A session that can do anything in Mindmill for you (⌥⌘A)")
+                        .help("A session that can do anything in MindWheel for you (⌥⌘A)")
                 }
             }
         } detail: {
@@ -745,7 +745,7 @@ struct SessionView: View {
                 } else {
                     HStack(spacing: 8) {
                         Button("Not Now") { model.completeAsksDeclined.insert(pr.id) }
-                            .help("Stop asking in this session until Mindmill restarts. Complete stays in the session's menu.")
+                            .help("Stop asking in this session until MindWheel restarts. Complete stays in the session's menu.")
                         Button("Open PR") { model.openPRInBuild(pr.id) }
                         Button("Complete…") { model.completePRRequest = CompletePRRequest(id: pr.id) }
                             .buttonStyle(.borderedProminent)
@@ -1134,7 +1134,7 @@ struct UserMessageView: View {
     }
 }
 
-/// A message someone other than the user sent into this conversation (another session, the overview session, Mindmill,
+/// A message someone other than the user sent into this conversation (another session, the overview session, MindWheel,
 /// a factory, the voice assistant, someone the user shares a factory with): on the left, since the user didn't write
 /// it, folded to its sender and first words until opened, and formatted when open. While finding, one that holds the
 /// text opens by itself.
@@ -1561,7 +1561,7 @@ struct BackgroundPromptView: View {
                 }
             }
             if p.options.isEmpty {
-                Text("Mindmill can't answer this one for it. Open it in Terminal to answer.")
+                Text("MindWheel can't answer this one for it. Open it in Terminal to answer.")
                     .font(.caption).foregroundStyle(.secondary)
             } else if compact {
                 ChipRow(spacing: 8, alignment: .top) { buttons(p) }

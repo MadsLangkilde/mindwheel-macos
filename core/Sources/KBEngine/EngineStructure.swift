@@ -2,7 +2,7 @@ import Foundation
 import KBCore
 
 /// What `app.structure` needs that the knowledge base alone doesn't say: sessions, factories, pull requests, scans.
-/// The host fills it in (`MindmillEngine.structureExtras`); left at its defaults, those rows show no badge.
+/// The host fills it in (`MindWheelEngine.structureExtras`); left at its defaults, those rows show no badge.
 public struct StructureExtras {
     /// Open items of today's plan the user sees; nil counts every open item.
     public var todayOpen: Int?
@@ -23,7 +23,7 @@ public struct StructureExtras {
 }
 
 /// The sidebar of each mode as data: what the app shows, in the user's order (`app.structure` in remote-api.md).
-extension MindmillEngine {
+extension MindWheelEngine {
     public static let planningOrderKey = "sidebarPlanningOrder"
     public static let workOrderKey = "sidebarWorkOrder"
 

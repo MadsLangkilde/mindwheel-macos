@@ -31,7 +31,7 @@ import Testing
         #expect(XcodeSchemes.firstError("src/App.tsx:4:7 - error TS2304: Cannot find name 'foo'.") == "Cannot find name 'foo'.")
     }
 
-    @Test func theSessionIsToldWhatFailedWhereAndThatMindmillDeliversAfterwards() {
+    @Test func theSessionIsToldWhatFailedWhereAndThatMindWheelDeliversAfterwards() {
         var d = TestDelivery(scope: "alpha", target: "app", kind: .apk, title: "App")
         d.state = .failed
         d.message = "The build failed. Foo.kt:12:5: Unresolved reference 'bar'."
@@ -42,7 +42,7 @@ import Testing
         #expect(prompt.contains("It ran `./gradlew assembleDebug` in /r."))
         #expect(prompt.contains("The user says: it broke after the login change\n"))
         #expect(prompt.contains("BUILD FAILED in 3s"))
-        #expect(prompt.contains("Mindmill builds this version again and delivers it"))
+        #expect(prompt.contains("MindWheel builds this version again and delivers it"))
 
         var installing = TestDelivery(scope: "alpha", target: "app", kind: .apk, title: "App")
         installing.state = .sent

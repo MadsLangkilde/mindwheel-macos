@@ -1,6 +1,6 @@
 ---
 name: discussion
-description: Track an open discussion (an email thread, a chat in Teams or Slack, a debate across meetings) in the KB until it settles, and file what it produces as facts, decisions, follow-ups or backlog items. Use for "start a discussion from this mail", "what's the state of the X discussion", "check for new replies", "file the findings", "conclude it", and when the Mindmill app's Discussions buttons send `/mindmill:discussion <action> …`.
+description: Track an open discussion (an email thread, a chat in Teams or Slack, a debate across meetings) in the KB until it settles, and file what it produces as facts, decisions, follow-ups or backlog items. Use for "start a discussion from this mail", "what's the state of the X discussion", "check for new replies", "file the findings", "conclude it", and when the MindWheel app's Discussions buttons send `/mindmill:discussion <action> …`.
 allowed-tools: Bash(kb:*), Read, Edit, mcp__claude_ai_Microsoft_365__outlook_email_search, mcp__claude_ai_Microsoft_365__chat_message_search, mcp__claude_ai_Microsoft_365__teams_list_chats, mcp__claude_ai_Microsoft_365__read_resource
 ---
 

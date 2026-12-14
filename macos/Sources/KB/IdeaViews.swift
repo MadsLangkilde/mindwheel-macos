@@ -72,7 +72,7 @@ struct IdeasView: View {
             if all.isEmpty && !every.isEmpty {
                 ListEmptyState(title: "No ideas match “\(query)”", systemImage: "magnifyingglass")
             } else if all.isEmpty {
-                ListEmptyState(title: "No Ideas", systemImage: IdeaRow.icon, message: "Write down an idea while it's fresh, then brainstorm it with \(Brain.name). When it has grown, turn it into backlog items, facts, a decision, follow-ups, an architecture note, or a new project in Mindmill.") {
+                ListEmptyState(title: "No Ideas", systemImage: IdeaRow.icon, message: "Write down an idea while it's fresh, then brainstorm it with \(Brain.name). When it has grown, turn it into backlog items, facts, a decision, follow-ups, an architecture note, or a new project in MindWheel.") {
                     Button("New Idea…") { model.newIdea(project: project.id) }
                 }
             } else {

@@ -57,7 +57,7 @@ struct SprintMomentCard: View {
                             .help("The same length as the last one, starting the day after it ended (or today)")
                     } else if !t.createURL.isEmpty {
                         Button("Add It in \(t.trackerName)…") { model.createNextSprint(t) }
-                            .help("Mindmill doesn't create iterations in Azure DevOps. This opens the project's iteration settings: add the sprint there and select it for the team.")
+                            .help("MindWheel doesn't create iterations in Azure DevOps. This opens the project's iteration settings: add the sprint there and select it for the team.")
                     }
                 }
                 Button("Not Now") { model.snoozeSprint(t.key) }
@@ -221,7 +221,7 @@ struct ReadyToStartView: View {
 
     private func sprintLine(_ scope: String) -> String? {
         guard let t = model.sprintTracker(scope: scope) else { return nil }
-        if t.throughClaude { return "\(t.trackerName)'s sprints are read through \(Brain.name), so Mindmill can't tell when a new one starts. Review the last sprint from the Sprint menu." }
+        if t.throughClaude { return "\(t.trackerName)'s sprints are read through \(Brain.name), so MindWheel can't tell when a new one starts. Review the last sprint from the Sprint menu." }
         if !t.reachable { return "Can't read the sprints: \(t.note)" }
         switch t.state {
         case .running:

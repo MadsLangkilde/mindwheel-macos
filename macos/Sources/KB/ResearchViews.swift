@@ -11,7 +11,7 @@ struct NewResearchRequest: Identifiable {
 }
 
 extension AppModel {
-    static func researchKey(_ id: EntryID) -> String { MindmillEngine.researchKey(id) }
+    static func researchKey(_ id: EntryID) -> String { MindWheelEngine.researchKey(id) }
 
     func researchSession(_ id: EntryID) -> WorkSession? { engine.researchSession(id) }
 

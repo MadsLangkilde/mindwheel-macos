@@ -15,7 +15,7 @@ public struct NewLeadRequest: Identifiable {
     public var helperCount = 3
     /// Set when adding a session under a lead instead of starting a new lead.
     public var parent: String?
-    /// Never saved, nothing from it kept, and gone when Mindmill closes.
+    /// Never saved, nothing from it kept, and gone when MindWheel closes.
     public var incognito = false
 
     public init(title: String = "", project: String? = nil, about: String? = nil, brief: String = "", strategy: String? = nil,
@@ -234,7 +234,7 @@ extension SessionHub {
     /// Tells a running session about a change in the crew, without starting one that isn't.
     func deliverNote(_ text: String, to s: WorkSession) {
         guard s.chat.isRunning || s.claudeSessionID != nil else { return }
-        deliver(text, to: s, from: "the Mindmill app")
+        deliver(text, to: s, from: "the MindWheel app")
     }
 
     /// The user answers in the session what it asked through the overview session: the answer goes to the session,
@@ -244,7 +244,7 @@ extension SessionHub {
         guard let ask = s.overviewAsk, !a.isEmpty else { return }
         s.overviewAsk = nil
         message(s, "(Answering your question to the overview session, “\(ask.question)”:) \(a)")
-        if let o = overseer(of: s) { deliver(ask.answeredNote(sessionTitle: s.title, answer: a), to: o, from: "the Mindmill app") }
+        if let o = overseer(of: s) { deliver(ask.answeredNote(sessionTitle: s.title, answer: a), to: o, from: "the MindWheel app") }
         crewChanged()
         remoteChanged(s)
     }
@@ -573,7 +573,7 @@ extension SessionHub {
         engine.report("“\(s.title)” is archived.")
         if let o = overseer(of: s), o !== s {
             deliver("“\(s.title)” (`\(s.id.prefix(8))`) is archived. If you asked the user about archiving it, that's settled: reply in one line.",
-                    to: o, from: "the Mindmill app")
+                    to: o, from: "the MindWheel app")
         }
         crewChanged()
     }
@@ -618,7 +618,7 @@ extension SessionHub {
         guard !due.isEmpty else { return }
         for s in due {
             asked[s.id] = Date().timeIntervalSince1970
-            deliver(ClaudeModes.finishedCheck, to: s, from: "the Mindmill app")
+            deliver(ClaudeModes.finishedCheck, to: s, from: "the MindWheel app")
         }
         let known = Set(list.map(\.id))
         defaults.set(asked.filter { known.contains($0.key) }, forKey: Self.finishedAskedKey)
@@ -701,7 +701,7 @@ extension SessionHub {
     @discardableResult
     public func draftStrategy(space: SessionSpace, show: Bool = true) -> WorkSession {
         newSession(title: "New strategy",
-                   message: "Help me create a new strategy for my \(Brain.name) sessions in the Mindmill app. Read `kb strategy list` and one or two with `kb strategy show <slug>` to see the format. Ask me what the strategy should achieve (one question at a time), draft it, show it, and when I agree save it with `kb strategy new … --body-stdin`.",
+                   message: "Help me create a new strategy for my \(Brain.name) sessions in the MindWheel app. Read `kb strategy list` and one or two with `kb strategy show <slug>` to see the format. Ask me what the strategy should achieve (one question at a time), draft it, show it, and when I agree save it with `kb strategy new … --body-stdin`.",
                    display: "Create a new strategy with \(Brain.name)", show: show, space: space)
     }
 

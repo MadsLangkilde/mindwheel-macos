@@ -47,7 +47,7 @@ extension AppModel {
 
     static let pluginID = "mindmill@mindmill"
 
-    /// Whether `/mindmill` works in Claude Code outside KB: the plugin installed from Mindmill's own copy.
+    /// Whether `/mindmill` works in Claude Code outside KB: the plugin installed from MindWheel's own copy.
     func checkClaudePlugin() {
         guard case .found(let exe) = claudeAvailability else { return }
         let env = claudeEnvironment()
@@ -57,7 +57,7 @@ extension AppModel {
         }
     }
 
-    /// Adds Mindmill's plugin to Claude Code: its folder as a marketplace, then the plugin from it.
+    /// Adds MindWheel's plugin to Claude Code: its folder as a marketplace, then the plugin from it.
     func installClaudePlugin() {
         guard case .found(let exe) = claudeAvailability else { return }
         let env = claudeEnvironment()
@@ -73,7 +73,7 @@ extension AppModel {
             let list = await AzureCLISignIn.run(exe, ["plugin", "list"], environment: env)
             claudePluginInstalled = list.output.contains(Self.pluginID)
             if claudePluginInstalled != true {
-                errorMessage = "Claude Code didn't add Mindmill's plugin:\n\n" + String(r.output.suffix(600))
+                errorMessage = "Claude Code didn't add MindWheel's plugin:\n\n" + String(r.output.suffix(600))
             }
         }
     }
@@ -152,8 +152,8 @@ struct OnboardingView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Set Up Mindmill").font(.largeTitle.weight(.semibold))
-            Text("Mindmill works through an AI assistant: it reads your tracker, mail and calendar, and does the work, through the assistant's connections. A few short steps.")
+            Text("Set Up MindWheel").font(.largeTitle.weight(.semibold))
+            Text("MindWheel works through an AI assistant: it reads your tracker, mail and calendar, and does the work, through the assistant's connections. A few short steps.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ChipRow(alignment: .top) {
                 ForEach(OnboardingGate.Step.allCases, id: \.self) { s in
@@ -242,7 +242,7 @@ private struct RequirementRow<Action: View>: View {
     }
 }
 
-/// Step 1: pick the brain, the AI KB works through, which must be installed and signed in, and Mindmill's own pieces found,
+/// Step 1: pick the brain, the AI KB works through, which must be installed and signed in, and MindWheel's own pieces found,
 /// before anything else. Other models can take specific tasks.
 private struct AssistantStep: View {
     @Environment(AppModel.self) private var model
@@ -254,7 +254,7 @@ private struct AssistantStep: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("1. Your AI").font(.title2.weight(.semibold))
-            Text("Pick the brain: the AI that runs your sessions, answers your questions and keeps the knowledge base up to date. Mindmill names it in buttons and menus.")
+            Text("Pick the brain: the AI that runs your sessions, answers your questions and keeps the knowledge base up to date. MindWheel names it in buttons and menus.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             BrainPicker()
             FoldingDisclosure("Use other models for specific tasks", isExpanded: $showTasks) {
@@ -265,21 +265,21 @@ private struct AssistantStep: View {
             installed
             if case .found = model.claudeAvailability { signedIn }
             RequirementRow(ok: model.shell == nil ? nil : model.pythonFound, title: "Python 3",
-                           detail: model.pythonFound ? "Found." : "Mindmill's command line runs on Python 3. Installing Apple's command line tools brings it.") {
+                           detail: model.pythonFound ? "Found." : "MindWheel's command line runs on Python 3. Installing Apple's command line tools brings it.") {
                 if model.shell != nil, !model.pythonFound {
                     Button("Install…") { model.runInTerminal(["xcode-select --install"], name: "install-python") }
                 }
             }
-            RequirementRow(ok: model.pluginFound, title: "Mindmill plugin",
-                           detail: model.pluginFound ? (model.pluginLocation.source == .bundled ? "Comes with Mindmill." : KBConfig.abbreviateTilde(KBConfig.expandTilde(model.pluginRootPath)))
-                               : "Not found. Reinstall Mindmill, or choose the folder that has scripts/kb.py.") {
+            RequirementRow(ok: model.pluginFound, title: "MindWheel plugin",
+                           detail: model.pluginFound ? (model.pluginLocation.source == .bundled ? "Comes with MindWheel." : KBConfig.abbreviateTilde(KBConfig.expandTilde(model.pluginRootPath)))
+                               : "Not found. Reinstall MindWheel, or choose the folder that has scripts/kb.py.") {
                 if !model.pluginFound { Button("Choose…", action: choosePlugin) }
             }
             if case .found = model.claudeAvailability, model.pluginFound, model.aiSetup.brainProvider.id == AIProvider.claudeCode.id {
                 RequirementRow(ok: model.claudePluginInstalled,
-                               title: "Mindmill in Claude Code (optional)",
+                               title: "MindWheel in Claude Code (optional)",
                                detail: model.claudePluginInstalled == true ? "/mindmill works in Claude Code in Terminal too."
-                                   : "Adds Mindmill's skills to Claude Code, so /mindmill works in Terminal and your editor too. Mindmill itself works without it.") {
+                                   : "Adds MindWheel's skills to Claude Code, so /mindmill works in Terminal and your editor too. MindWheel itself works without it.") {
                     if model.installingClaudePlugin {
                         ProgressView().controlSize(.small)
                     } else if model.claudePluginInstalled != true {
@@ -303,8 +303,8 @@ private struct AssistantStep: View {
                 RequirementRow(ok: false, title: "\(provider.name) isn't installed",
                                detail: "Install it in Terminal with the command below, then press Check Again.") {
                     Button("Install in Terminal") {
-                        model.runInTerminal(["echo 'Installing \(provider.name) for Mindmill…'", "echo", provider.installCommand,
-                                             "echo", "echo 'Done. Go back to Mindmill and press Check Again.'"],
+                        model.runInTerminal(["echo 'Installing \(provider.name) for MindWheel…'", "echo", provider.installCommand,
+                                             "echo", "echo 'Done. Go back to MindWheel and press Check Again.'"],
                                             name: "install-claude")
                     }
                     Button("Check Again", action: checkAgain).disabled(checking)
@@ -372,7 +372,7 @@ private struct AssistantStep: View {
     }
 }
 
-/// Step 2: Mindmill's own folder for everything it keeps across projects, never a project's folder, and the projects
+/// Step 2: MindWheel's own folder for everything it keeps across projects, never a project's folder, and the projects
 /// in it. Continue waits for the first project.
 private struct KnowledgeBaseStep: View {
     @Environment(AppModel.self) private var model
@@ -384,10 +384,10 @@ private struct KnowledgeBaseStep: View {
         let isCurrent = model.hasKnowledgeBase && typedURL == model.rootURL
         VStack(alignment: .leading, spacing: 12) {
             Text("2. Knowledge Base").font(.title2.weight(.semibold))
-            Text("Mindmill's own folder for everything it learns across all your projects: decisions, meetings, facts and work, as Markdown files you own. It isn't a project's folder: pick a new or empty one, or a Mindmill knowledge base you already have. Your projects' code stays where it is; you add the projects below.")
+            Text("MindWheel's own folder for everything it learns across all your projects: decisions, meetings, facts and work, as Markdown files you own. It isn't a project's folder: pick a new or empty one, or a MindWheel knowledge base you already have. Your projects' code stays where it is; you add the projects below.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if !model.hasKnowledgeBase, case .inUse(let what) = KnowledgeBaseFolder.check(model.rootURL) {
-                Label("Mindmill was set to \(KBConfig.abbreviateTilde(model.rootURL.path)), which is \(what), not a knowledge base. Pick a new folder for it here; nothing in that folder was changed.",
+                Label("MindWheel was set to \(KBConfig.abbreviateTilde(model.rootURL.path)), which is \(what), not a knowledge base. Pick a new folder for it here; nothing in that folder was changed.",
                       systemImage: "exclamationmark.triangle")
                     .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
@@ -409,7 +409,7 @@ private struct KnowledgeBaseStep: View {
             if model.hasKnowledgeBase {
                 Text("Projects").font(.headline).padding(.top, 6)
                 if model.index.projects.isEmpty {
-                    Text("A project is one product or codebase, such as an app and its repository folders. Mindmill keeps each project's knowledge apart.")
+                    Text("A project is one product or codebase, such as an app and its repository folders. MindWheel keeps each project's knowledge apart.")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 } else {
                     ChipRow(alignment: .top) {
@@ -436,7 +436,7 @@ private struct KnowledgeBaseStep: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        panel.message = "Choose a new or empty folder for Mindmill's knowledge base, not a project's folder."
+        panel.message = "Choose a new or empty folder for MindWheel's knowledge base, not a project's folder."
         panel.prompt = "Use This Folder"
         if panel.runModal() == .OK, let url = panel.url { path = KBConfig.abbreviateTilde(url.path) }
     }
@@ -482,7 +482,7 @@ struct ToolsPicker: View {
                 Button { refresh() } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(.borderless).help("Check what \(Brain.name) is connected to again").disabled(loading)
             }
-            Text("Pick what you use. Claude then checks each one, walks you through connecting what's missing (most connect at claude.ai → Settings → Connectors) and saves Mindmill's settings. You can change it any time in Settings → Connections.")
+            Text("Pick what you use. Claude then checks each one, walks you through connecting what's missing (most connect at claude.ai → Settings → Connectors) and saves MindWheel's settings. You can change it any time in Settings → Connections.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 
             Text("Where do you track work?").font(.headline).padding(.top, 4)
@@ -494,8 +494,8 @@ struct ToolsPicker: View {
             }
 
             if let calendar {
-                Text("Which calendar should Mindmill read?").font(.headline).padding(.top, 4)
-                Text("Optional. Mindmill mirrors its meetings so you can prepare them and take notes; without one you add meetings yourself.")
+                Text("Which calendar should MindWheel read?").font(.headline).padding(.top, 4)
+                Text("Optional. MindWheel mirrors its meetings so you can prepare them and take notes; without one you add meetings yourself.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 ForEach(calendarChoices(calendar.wrappedValue)) { c in
                     choiceRow(selected: calendar.wrappedValue.id == c.id, title: c.title, note: c.note,
@@ -610,11 +610,11 @@ private struct VoiceStep: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Label("Voice is on", systemImage: "waveform").font(.title3.weight(.semibold))
-            Text("Talk to Mindmill on this Mac with ⌥⌘V, or from the Mindmill app on your phone. It uses the speech recognition and voices built into your Mac and phone, with \(Brain.name) doing the thinking. Nothing to set up.")
+            Text("Talk to MindWheel on this Mac with ⌥⌘V, or from the MindWheel app on your phone. It uses the speech recognition and voices built into your Mac and phone, with \(Brain.name) doing the thinking. Nothing to set up.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             FoldingDisclosure("Add an API key for smoother voice (optional)", isExpanded: $addKey) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("A real-time voice API answers faster and sounds more natural. The key stays on this Mac, readable only by your user; your phone talks through the Mac. If the key stops working, Mindmill switches back to the built-in voice by itself.")
+                    Text("A real-time voice API answers faster and sounds more natural. The key stays on this Mac, readable only by your user; your phone talks through the Mac. If the key stops working, MindWheel switches back to the built-in voice by itself.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     Picker("Provider", selection: $provider) {
                         ForEach(RealtimeProvider.all.filter(\.available)) { Text($0.name).tag($0.id) }

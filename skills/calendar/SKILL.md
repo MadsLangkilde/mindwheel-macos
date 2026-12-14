@@ -1,6 +1,6 @@
 ---
 name: calendar
-description: Mirror the user's calendar (Outlook, Google Calendar or another calendar connector) into the knowledge base as meeting files, so new, moved and cancelled meetings show up in the Mindmill app. Use for "sync my calendar", "update my meetings", from the morning routine, and when the Mindmill app's calendar sync starts it.
+description: Mirror the user's calendar (Outlook, Google Calendar or another calendar connector) into the knowledge base as meeting files, so new, moved and cancelled meetings show up in the MindWheel app. Use for "sync my calendar", "update my meetings", from the morning routine, and when the MindWheel app's calendar sync starts it.
 allowed-tools: Bash(kb:*), mcp__claude_ai_Microsoft_365__outlook_calendar_search, mcp__claude_ai_Google_Calendar
 ---
 
@@ -9,9 +9,9 @@ allowed-tools: Bash(kb:*), mcp__claude_ai_Microsoft_365__outlook_calendar_search
 The CLI is `kb` (or `"${CLAUDE_PLUGIN_ROOT}/bin/kb"`). The window is the dates you were given, or today and
 tomorrow.
 
-**Which calendar.** The Mindmill app tells you which connector to read. Without that, `kb tools` says which calendar
+**Which calendar.** The MindWheel app tells you which connector to read. Without that, `kb tools` says which calendar
 the user uses; read that one, never another that happens to be connected. When neither says, reply
-`ERROR No calendar is set in Mindmill. Choose one in Settings → Connections.`
+`ERROR No calendar is set in MindWheel. Choose one in Settings → Connections.`
 Only ever read the calendar: never create, change, accept or decline an event.
 
 1. Fetch every event in the window:
@@ -30,7 +30,7 @@ Only ever read the calendar: never create, change, accept or decline an event.
    - **Outlook**: these fields only, values copied exactly from the tool: `id`, `subject`, `start`, `end`,
      `organizerName`, `namedAttendees` as `[{"name": "…"}]`, `location`, `summary`, `isAllDay`, `isCancelled`,
      `webLink`.
-   - **Any other calendar**: one object per event in Mindmill's own shape: `id` (the event's id, the same for
+   - **Any other calendar**: one object per event in MindWheel's own shape: `id` (the event's id, the same for
      the same occurrence every time), `title`, `start` and `end` (`YYYY-MM-DDTHH:MM` in the user's time zone, or
      `YYYY-MM-DD` for all-day), `all_day`, `cancelled`, `response` (`declined` when the user declined, else
      empty), `organizer` and `attendees` (display names; skip anyone with no name), `location`, `online_url`

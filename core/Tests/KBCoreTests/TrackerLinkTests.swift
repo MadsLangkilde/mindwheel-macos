@@ -5,7 +5,7 @@ struct TrackerLinkTests {
     @Test func namesFollowTheTracker() {
         #expect(TrackerLink.name("azure-devops") == "Azure DevOps")
         #expect(TrackerLink.name("jira") == "Jira")
-        #expect(TrackerLink.name("local") == "Mindmill")
+        #expect(TrackerLink.name("local") == "MindWheel")
         #expect(TrackerLink.name(forURL: "https://acme.atlassian.net/browse/APP-1") == "Jira")
         #expect(TrackerLink.name(forURL: "https://dev.azure.com/x/y/_workitems/edit/1") == "Azure DevOps")
     }

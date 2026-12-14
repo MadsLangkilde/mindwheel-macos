@@ -5,7 +5,7 @@ import KBCore
 /// sharing, Ask), facts, the quiz, follow-ups, discussions, ideas, research, references, reminders, goals, the day's
 /// plan, syncing, people and repositories. The Mac registers its own handlers over some of these (busy marks, its
 /// open document, the Ask window, the meeting window) and calls the same functions underneath.
-extension MindmillEngine {
+extension MindWheelEngine {
     // MARK: Entries
 
     /// Deletes entries with `kb delete`; returns the failures.

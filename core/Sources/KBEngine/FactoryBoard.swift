@@ -379,7 +379,7 @@ extension FactoryLoop {
         } else {
             lines.append("It hasn't run yet.")
         }
-        lines.append("The user starts, pauses and stops it, and changes its rules, in the Mindmill app; tell them what to do there when that is what they need.")
+        lines.append("The user starts, pauses and stops it, and changes its rules, in the MindWheel app; tell them what to do there when that is what they need.")
         return lines.joined(separator: "\n")
     }
 }

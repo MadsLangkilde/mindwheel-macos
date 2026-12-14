@@ -66,7 +66,7 @@ extension AppModel {
     /// Saves the page's text on this Mac and tells the conversation where it is.
     func deliverCapture(_ request: WebCaptureRequest, title: String, text: String) {
         let page = PageCapture(url: request.url.absoluteString, title: title, text: text)
-        let browser = "the Mindmill app's browser"
+        let browser = "the MindWheel app's browser"
         switch request.target {
         case .clipboard:
             NSPasteboard.general.clearContents()
@@ -123,7 +123,7 @@ struct CaptureLinksView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("Opens the page in Mindmill's browser. Sign in there if asked, then press Share With \(Brain.name).")
+                    .help("Opens the page in MindWheel's browser. Sign in there if asked, then press Share With \(Brain.name).")
                 }
             }
         }
@@ -155,7 +155,7 @@ struct ShareWebPageButton: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("It opens in Mindmill's browser, where you can sign in. Then press Share With \(Brain.name).")
+            Text("It opens in MindWheel's browser, where you can sign in. Then press Share With \(Brain.name).")
         }
     }
 }
@@ -291,7 +291,7 @@ struct WebCaptureView: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                Text("Sign in here if the page asks; Mindmill remembers it. Nothing is sent or saved until you press a button above.")
+                Text("Sign in here if the page asks; MindWheel remembers it. Nothing is sent or saved until you press a button above.")
                     .font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 12)

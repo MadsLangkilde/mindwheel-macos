@@ -62,11 +62,11 @@ public final class RoutineCenter {
     @ObservationIgnored public var needsSignIn: () -> Bool = { false }
     @ObservationIgnored private var resolvingSource = false
 
-    public static let noCalendar = "No calendar is connected to Mindmill. Choose one in Settings → Connections."
+    public static let noCalendar = "No calendar is connected to MindWheel. Choose one in Settings → Connections."
 
-    @ObservationIgnored unowned let engine: MindmillEngine
+    @ObservationIgnored unowned let engine: MindWheelEngine
 
-    init(engine: MindmillEngine) {
+    init(engine: MindWheelEngine) {
         self.engine = engine
     }
 
@@ -263,7 +263,7 @@ public final class RoutineCenter {
             guard done else { return (false, "still syncing; the meeting files update when it finishes") }
             if let e = calendarSync.error {
                 return (false, needsSignIn()
-                    ? "\(engine.calendarChoice.title) needs signing in again. Ask the user to press Reconnect… on the banner in the Mindmill app (\(e))"
+                    ? "\(engine.calendarChoice.title) needs signing in again. Ask the user to press Reconnect… on the banner in the MindWheel app (\(e))"
                     : e)
             }
             return (true, calendarSync.summary ?? "synced")
@@ -297,7 +297,7 @@ public final class RoutineCenter {
     }
 }
 
-extension MindmillEngine {
+extension MindWheelEngine {
     /// The chosen calendar, none until there is one.
     public var calendarChoice: CalendarSource { calendarSource ?? .none }
 

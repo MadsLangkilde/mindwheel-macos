@@ -60,7 +60,7 @@ struct PRActionItems: View {
             Button("Complete !\(String(pr.id))…") { model.completePRRequest = CompletePRRequest(id: pr.id) }
         }
         Divider()
-        Button("Open !\(String(pr.id)) in Mindmill") { model.openPRInBuild(pr.id) }
+        Button("Open !\(String(pr.id)) in MindWheel") { model.openPRInBuild(pr.id) }
         if let url = URL(string: pr.url), !pr.url.isEmpty {
             Button("Open in Azure DevOps") { NSWorkspace.shared.open(url) }
         }
@@ -128,7 +128,7 @@ extension AppModel {
                 let out = try await cli.run(["pr", "vote", String(prID), "--vote", vote.rawValue])
                 let line = out.trimmingCharacters(in: .whitespacesAndNewlines)
                 notice = line.isEmpty ? "Voted on !\(prID)." : line
-                session?.chat.items.append(.init(role: .status, text: "You voted \(vote.title) on !\(prID) from Mindmill."))
+                session?.chat.items.append(.init(role: .status, text: "You voted \(vote.title) on !\(prID) from MindWheel."))
                 saveSessions()
                 refreshMyWork(force: true)
             } catch {

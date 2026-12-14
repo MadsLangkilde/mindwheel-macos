@@ -71,8 +71,8 @@ import CryptoKit
         #expect(AppPaths.dataFolder(windows: false, environment: [:], applicationSupport: support).path
             == "/Users/me/Library/Application Support/KB")
         #expect(AppPaths.dataFolder(windows: true, environment: ["APPDATA": "/appdata/Roaming"], applicationSupport: support).path
-            == "/appdata/Roaming/Mindmill")
-        #expect(AppPaths.dataFolder(windows: true, environment: [:], applicationSupport: support).lastPathComponent == "Mindmill")
+            == "/appdata/Roaming/MindWheel")
+        #expect(AppPaths.dataFolder(windows: true, environment: [:], applicationSupport: support).lastPathComponent == "MindWheel")
         #if os(macOS)
         #expect(AppPaths.file("crew").path.hasSuffix("/Library/Application Support/KB/crew"))
         #expect(CrewDir.url(environment: [:]) == AppPaths.file("crew"))

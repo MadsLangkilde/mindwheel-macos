@@ -1,7 +1,7 @@
 import Foundation
 
 /// Moving a work item to in progress when work on it starts, whichever tracker the scope uses: Azure DevOps through
-/// `kb tracker start`, Mindmill's own tracker in place, and anything reached through Claude (Jira, GitHub, Linear) by
+/// `kb tracker start`, MindWheel's own tracker in place, and anything reached through Claude (Jira, GitHub, Linear) by
 /// asking the session to do it with the connector for it.
 public enum TrackerStart {
     public enum Route: Equatable, Sendable {

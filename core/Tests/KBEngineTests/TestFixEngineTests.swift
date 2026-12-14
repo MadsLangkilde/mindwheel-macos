@@ -9,13 +9,13 @@ import Testing
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("kb-testfix-\(UUID().uuidString)")
     let defaults = UserDefaults(suiteName: "kb-testfix-\(UUID().uuidString)")!
 
-    func makeEngine() throws -> MindmillEngine {
+    func makeEngine() throws -> MindWheelEngine {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try #"{"version": 1, "projects": [{"id": "alpha", "title": "Alpha", "paths": []}]}"#
             .write(to: root.appendingPathComponent("kb.json"), atomically: true, encoding: .utf8)
         let platform = EnginePlatform(name: "Windows", machineWord: "PC", secrets: MemorySecretStore(), transport: FakeTransport(),
                                       defaults: defaults, pluginRoot: { "/nonexistent" })
-        let engine = MindmillEngine(rootPath: root.path, platform: platform, remoteFolder: root.appendingPathComponent("remote"))
+        let engine = MindWheelEngine(rootPath: root.path, platform: platform, remoteFolder: root.appendingPathComponent("remote"))
         engine.isolate(in: root.appendingPathComponent("data"))
         engine.reload()
         engine.tests.center.facts.gathered = Date()
@@ -25,7 +25,7 @@ import Testing
     func client() -> RemoteClient { RemoteClient(FakeConnection()) }
 
     /// An Android app whose build command is `build`, in a folder of its own.
-    func app(_ engine: MindmillEngine, build: String) throws -> TestTarget {
+    func app(_ engine: MindWheelEngine, build: String) throws -> TestTarget {
         let repo = root.appendingPathComponent("repo")
         try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
         var t = TestTarget(id: "app", type: .android, repo: repo.path, path: "", title: "App")
@@ -138,13 +138,13 @@ import Testing
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("kb-clone-\(UUID().uuidString)")
     let defaults = UserDefaults(suiteName: "kb-clone-\(UUID().uuidString)")!
 
-    func makeEngine() throws -> MindmillEngine {
+    func makeEngine() throws -> MindWheelEngine {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try #"{"version": 1, "projects": [{"id": "alpha", "title": "Alpha", "paths": []}]}"#
             .write(to: root.appendingPathComponent("kb.json"), atomically: true, encoding: .utf8)
         let platform = EnginePlatform(name: "Windows", machineWord: "PC", secrets: MemorySecretStore(), transport: FakeTransport(),
                                       defaults: defaults, pluginRoot: { "/nonexistent" })
-        let engine = MindmillEngine(rootPath: root.path, platform: platform, remoteFolder: root.appendingPathComponent("remote"))
+        let engine = MindWheelEngine(rootPath: root.path, platform: platform, remoteFolder: root.appendingPathComponent("remote"))
         engine.isolate(in: root.appendingPathComponent("data"))
         engine.reload()
         return engine

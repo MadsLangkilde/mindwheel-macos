@@ -179,10 +179,10 @@ final class MacTestPlatform: TestPlatform {
                 let serve = await run("tailscale serve --bg --set-path /mindmill/\(d.id) \(TestShell.quote(export.path))", timeout: 60)
                 guard serve.code == 0 else { return failed(&d, "Tailscale couldn't serve the build. Turn on HTTPS certificates for the tailnet.", log) }
                 d.url = DeliveryFiles.installLink(manifestURL: "\(base)/manifest.plist")
-                d.message = "Open the link on the iPhone (Mindmill shows a QR code in Test)."
+                d.message = "Open the link on the iPhone (MindWheel shows a QR code in Test)."
             }
         default:
-            return TestJobResult(delivery: d, failure: "Mindmill on the Mac doesn't build \(job.kind.rawValue) itself.")
+            return TestJobResult(delivery: d, failure: "MindWheel on the Mac doesn't build \(job.kind.rawValue) itself.")
         }
         return TestJobResult(delivery: d)
     }

@@ -157,7 +157,7 @@ struct ReferencesView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("It opens in Mindmill's browser, where you can sign in. Then press Save to References.")
+            Text("It opens in MindWheel's browser, where you can sign in. Then press Save to References.")
         }
     }
 
@@ -232,7 +232,7 @@ struct ReferenceBanner: View {
             Spacer(minLength: 8)
             if let url = entry.referenceURL, [.artifact, .web, .document].contains(kind) {
                 Button("Update Copy") { model.openCapture(url, for: .reference(entry.id)) }
-                    .help("Opens the page again in Mindmill's browser; Update Saved Copy replaces the text, keeping your note")
+                    .help("Opens the page again in MindWheel's browser; Update Saved Copy replaces the text, keeping your note")
             }
             Button {
                 model.askAbout(.entry(entry.id, title: entry.title))

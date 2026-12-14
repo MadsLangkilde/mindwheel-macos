@@ -385,8 +385,8 @@ struct FollowupRow: View {
                     if status != .open {
                         Chip(text: status.handledTitle, color: status == .done ? .green : .gray)
                         if entry.closedByKB {
-                            Chip(text: "by Mindmill", color: .accentColor, systemImage: "sparkles")
-                                .help("Mindmill found it handled by something you saved. Reopen it if that's wrong.")
+                            Chip(text: "by MindWheel", color: .accentColor, systemImage: "sparkles")
+                                .help("MindWheel found it handled by something you saved. Reopen it if that's wrong.")
                         }
                     } else if entry.latestUpdate != nil {
                         Chip(text: "Updated", color: .accentColor, systemImage: "arrow.triangle.2.circlepath")

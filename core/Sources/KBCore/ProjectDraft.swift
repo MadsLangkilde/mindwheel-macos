@@ -382,7 +382,7 @@ public enum FolderListing {
         do {
             try FileManager.default.createDirectory(atPath: full, withIntermediateDirectories: false)
         } catch {
-            throw bad("Mindmill couldn't make the folder: \(error.localizedDescription)")
+            throw bad("MindWheel couldn't make the folder: \(error.localizedDescription)")
         }
         return ["name": .string(name), "path": .string(Registry.tildePath(full, home: root)), "repository": false]
     }
@@ -518,9 +518,9 @@ public enum GitHost: Equatable, Sendable {
     /// Where to make an access token to clone with, when known.
     public var tokenPage: String? {
         switch self {
-        case .github: return "https://github.com/settings/tokens/new?scopes=repo&description=Mindmill"
+        case .github: return "https://github.com/settings/tokens/new?scopes=repo&description=MindWheel"
         case .azureDevOps(let org): return org.map { "https://dev.azure.com/\($0)/_usersSettings/tokens" }
-        case .gitlab: return "https://gitlab.com/-/user_settings/personal_access_tokens?name=Mindmill&scopes=read_repository,write_repository"
+        case .gitlab: return "https://gitlab.com/-/user_settings/personal_access_tokens?name=MindWheel&scopes=read_repository,write_repository"
         case .other: return nil
         }
     }
@@ -536,7 +536,7 @@ public enum GitHost: Equatable, Sendable {
     }
 }
 
-/// Git credential helpers for a clone: one per sign-in Mindmill can use, given to git with `-c credential.helper=…`.
+/// Git credential helpers for a clone: one per sign-in MindWheel can use, given to git with `-c credential.helper=…`.
 public enum GitCredentialHelper {
     /// Answers from the GitHub CLI's sign-in (`gh auth git-credential`).
     public static func githubCLI(_ gh: String) -> String { "!" + shellQuote(gh) + " auth git-credential" }

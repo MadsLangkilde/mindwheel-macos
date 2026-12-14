@@ -1,9 +1,9 @@
 import Foundation
 import KBCore
 
-/// Claude Code background sessions a Mindmill session started itself (a project's skill running `claude --bg`): they
+/// Claude Code background sessions a MindWheel session started itself (a project's skill running `claude --bg`): they
 /// show under it as its crew, with their transcripts and state, while Claude Code runs them. Their lead talks to them
-/// its own way; the user can write to one from Mindmill too, or open it in a terminal.
+/// its own way; the user can write to one from MindWheel too, or open it in a terminal.
 extension SessionHub {
     /// A session's command started background sessions: look for them for a few minutes.
     func expectBackground(from lead: String, names: [String], resumes: [String] = []) {
@@ -37,7 +37,7 @@ extension SessionHub {
         }
     }
 
-    /// The `claude --bg` commands Build sessions ran (whether or not the hook saw them, and before Mindmill last
+    /// The `claude --bg` commands Build sessions ran (whether or not the hook saw them, and before MindWheel last
     /// started): the sessions they started or woke are theirs whenever they show up. Sessions quiet for a day are let go.
     func noteBackgroundCommands(now: Date) {
         backgroundSpawns.removeAll { sp in sp.anyTime && (session(sp.lead).map { now.timeIntervalSince($0.updated) > 86_400 } ?? true) }
@@ -185,7 +185,7 @@ extension SessionHub {
         }
     }
 
-    /// Answers what a background session waits for with one of its choices: Mindmill presses the keys in it.
+    /// Answers what a background session waits for with one of its choices: MindWheel presses the keys in it.
     public func answerBackground(_ s: WorkSession, option: Int) async throws {
         guard let b = s.background, let p = s.backgroundPrompt, p.options.indices.contains(option) else { return }
         var args = ["crew", "press", b.id] + p.keys(for: option)
@@ -206,7 +206,7 @@ extension SessionHub {
     }
 
     /// A lead whose background sessions still run must be running too: they send it their reports by name, and a
-    /// lead that isn't running gets none of them (Claude Code says nobody by that name is reachable). After Mindmill
+    /// lead that isn't running gets none of them (Claude Code says nobody by that name is reachable). After MindWheel
     /// was quit, or the lead's process ended, it starts the lead again without a message.
     func keepLeadsReachable(now: Date = Date()) {
         let leads = Set(backgroundMembers.filter { $0.backgroundState != .stopped }.compactMap(\.parentID))
@@ -218,7 +218,7 @@ extension SessionHub {
         }
     }
 
-    /// A report a background session couldn't deliver because its lead wasn't running: Mindmill gives it to the
+    /// A report a background session couldn't deliver because its lead wasn't running: MindWheel gives it to the
     /// lead itself (which starts it), once, and only the session's latest message, from the last day.
     func bringUndelivered(now: Date = Date()) {
         var done = defaults.stringArray(forKey: Self.deliveredKey) ?? []
@@ -231,7 +231,7 @@ extension SessionHub {
             done.append(m.toolUseID)
             added = true
             let name = s.background?.name ?? s.title
-            send("\(name) couldn't reach you (you weren't running), so Mindmill brings you its message. You are now reachable as \(Self.agentName(lead)).\n\n\(m.message)",
+            send("\(name) couldn't reach you (you weren't running), so MindWheel brings you its message. You are now reachable as \(Self.agentName(lead)).\n\n\(m.message)",
                  in: lead, display: "Message from \(name) that couldn't reach it: \(m.summary.isEmpty ? "report" : m.summary)")
         }
         if added { defaults.set(Array(done.suffix(200)), forKey: Self.deliveredKey) }
@@ -271,7 +271,7 @@ extension SessionHub {
         return norm(a) == norm(b)
     }
 
-    /// The user's message to a background session. While it runs, Mindmill writes it in as if typed there (`kb crew
+    /// The user's message to a background session. While it runs, MindWheel writes it in as if typed there (`kb crew
     /// type`, through `claude attach`); once stopped, it wakes it with `claude --bg --resume <id> -- <message>` and no
     /// other flags, which keeps its id and options. It shows at once; its transcript doesn't add it a second time.
     func sendToBackground(_ text: String, in s: WorkSession, display: String? = nil) {
@@ -311,7 +311,7 @@ extension SessionHub {
                         .trimmingCharacters(in: .whitespacesAndNewlines) ?? "it failed"
                 }
             } else {
-                failure = "Mindmill doesn't know its Claude Code session"
+                failure = "MindWheel doesn't know its Claude Code session"
             }
             if let failure {
                 s.backgroundEcho.removeAll { $0 == text }

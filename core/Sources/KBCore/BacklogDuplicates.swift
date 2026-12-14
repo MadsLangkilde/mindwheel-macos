@@ -125,7 +125,7 @@ public struct DuplicateFinding: Codable, Equatable, Sendable {
     public var best: DuplicateMatch? { matches.first }
 
     /// Something very like it was already created (a work item in the tracker, or a backlog entry created from
-    /// Mindmill): the suggestion leaves the list until the user looks at it. Another suggestion doesn't count.
+    /// MindWheel): the suggestion leaves the list until the user looks at it. Another suggestion doesn't count.
     public var alreadyCreated: DuplicateMatch? {
         matches.first { $0.verdict == .likely && $0.kind != .proposal }
     }

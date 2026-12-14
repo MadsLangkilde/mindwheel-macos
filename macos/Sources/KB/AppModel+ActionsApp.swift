@@ -176,7 +176,7 @@ extension AppModel {
     func show(screen: String, id: String?) throws {
         BackgroundMode.comeForward()
         func front() {
-            if let w = NSApp.windows.first(where: { $0.title.hasPrefix("Mindmill") }) { w.makeKeyAndOrderFront(nil) }
+            if let w = NSApp.windows.first(where: { $0.title.hasPrefix("MindWheel") }) { w.makeKeyAndOrderFront(nil) }
             else { openWindowAction?("main", nil) }
         }
         if let section = KBSection(rawValue: screen) {

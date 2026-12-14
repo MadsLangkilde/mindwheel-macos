@@ -381,7 +381,7 @@ struct DocScanSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Documentation in the Repository").font(.title2.weight(.semibold))
-            Text("Pick the docs to read and edit in Architecture. They stay in the repository; Mindmill lists them and keeps your edits as drafts until you save them to the project.")
+            Text("Pick the docs to read and edit in Architecture. They stay in the repository; MindWheel lists them and keeps your edits as drafts until you save them to the project.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if let error {

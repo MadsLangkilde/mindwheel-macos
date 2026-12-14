@@ -1,13 +1,13 @@
 ---
 name: prep
-description: Prepare a meeting: find it in the calendar, look back at earlier meetings in the series and everything since, gather what the knowledge base, the code, the tracker and recent chats and email say about its topic, and write a prepared meeting file with context and topics or questions. Use for "prepare my 10:00", "help me prepare for the retro", "what should I bring up at the planning", "prep the retry sync", from the morning routine, and when the Mindmill app's Prepare with Claude asks for it.
+description: Prepare a meeting: find it in the calendar, look back at earlier meetings in the series and everything since, gather what the knowledge base, the code, the tracker and recent chats and email say about its topic, and write a prepared meeting file with context and topics or questions. Use for "prepare my 10:00", "help me prepare for the retro", "what should I bring up at the planning", "prep the retry sync", from the morning routine, and when the MindWheel app's Prepare with Claude asks for it.
 allowed-tools: Bash(kb:*), Bash(curl:*), Bash(git:*), Read, Grep, Glob, Write, Edit, mcp__claude_ai_Microsoft_365__outlook_calendar_search, mcp__claude_ai_Microsoft_365__outlook_email_search, mcp__claude_ai_Microsoft_365__chat_message_search, mcp__claude_ai_Microsoft_365__teams_list_chats, mcp__claude_ai_Microsoft_365__read_resource
 ---
 
 # Prepare a meeting
 
 The CLI is `kb` (or `"${CLAUDE_PLUGIN_ROOT}/bin/kb"`). The output is the meeting file with `status: prepared`.
-The Mindmill app shows `## Prep`, `## Suggested questions` and `## Questions` in its meeting window. Your questions
+The MindWheel app shows `## Prep`, `## Suggested questions` and `## Questions` in its meeting window. Your questions
 are suggestions: the user picks the ones for the meeting into `## Questions` and marks the meeting `ready`.
 
 ## 1. Find the meeting

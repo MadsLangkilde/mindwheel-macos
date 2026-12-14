@@ -3,7 +3,7 @@ import KBCore
 
 /// The remote API methods (docs/remote-api.md) the engine answers by itself, and the desktop methods of
 /// docs/engine-host.md. Hosts register the rest on `methods`.
-extension MindmillEngine {
+extension MindWheelEngine {
     func registerMethods() {
         let m = methods
         m.register(["hello", "state"]) { _ in { [unowned self] _, _ in helloResult() } }

@@ -4,7 +4,7 @@ import Observation
 
 /// Desktop-only methods of docs/engine-host.md: the tools check for onboarding, phone pairing and devices, and the
 /// events that keep the shell's chrome current (`desktop.needsYou`, `remote.changed`).
-extension MindmillEngine {
+extension MindWheelEngine {
     func registerDesktopExtras() {
         let m = methods
         m.register("desktop.tools") { [unowned self] client, p in
@@ -50,7 +50,7 @@ extension MindmillEngine {
     }
 
     private func desktopOnly(_ client: RemoteClient) throws {
-        guard client.isDesktop else { throw RemoteError(code: "unauthorized", message: "Only Mindmill's own window can do that.") }
+        guard client.isDesktop else { throw RemoteError(code: "unauthorized", message: "Only MindWheel's own window can do that.") }
     }
 
     // MARK: Tools

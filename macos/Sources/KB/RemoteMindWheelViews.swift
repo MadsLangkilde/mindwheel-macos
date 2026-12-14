@@ -8,7 +8,7 @@ extension AppModel {
 
     var links: NetworkLinks { engine.links }
 
-    /// Build's selection when it shows another Mindmill (`remote:<id>`) or one of its factories (`remote:<id>/<factory>`).
+    /// Build's selection when it shows another MindWheel (`remote:<id>`) or one of its factories (`remote:<id>/<factory>`).
     var remoteSelection: (mindmill: String, factory: String?)? {
         guard let raw = buildSelection, raw.hasPrefix(Self.remoteTag) else { return nil }
         let parts = raw.dropFirst(Self.remoteTag.count).split(separator: "/", maxSplits: 1).map(String.init)
@@ -18,8 +18,8 @@ extension AppModel {
 
     func showRemote(_ mindmill: String, factory: String? = nil) {
         mode = .build
-        if selectedMindmill != mindmill {
-            selectedMindmill = mindmill
+        if selectedMindWheel != mindmill {
+            selectedMindWheel = mindmill
             remoteScope = nil
         }
         buildSelection = Self.remoteTag + mindmill + (factory.map { "/" + $0 } ?? "")
@@ -38,7 +38,7 @@ extension AppModel {
 
 /// A dot for a connection's state.
 struct LinkDot: View {
-    let state: RemoteMindmill.State?
+    let state: RemoteMindWheel.State?
 
     var body: some View {
         let color: Color = switch state {
@@ -51,8 +51,8 @@ struct LinkDot: View {
     }
 }
 
-/// Connect to a Mindmill nearby, or by an invite link.
-struct ConnectMindmillSheet: View {
+/// Connect to a MindWheel nearby, or by an invite link.
+struct ConnectMindWheelSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var invite = ""
@@ -63,7 +63,7 @@ struct ConnectMindmillSheet: View {
             Form {
                 Section("Nearby") {
                     if links.nearby.isEmpty {
-                        Text("No Mindmill on this network shows itself right now.").foregroundStyle(.secondary)
+                        Text("No MindWheel on this network shows itself right now.").foregroundStyle(.secondary)
                     }
                     ForEach(links.nearby) { link in
                         AdaptiveCardLayout(minInfoWidth: 180) {
@@ -85,7 +85,7 @@ struct ConnectMindmillSheet: View {
                         model.openInvite(invite)
                         dismiss()
                     }
-                    .disabled(MindmillLink.parse(invite: invite) == nil)
+                    .disabled(MindWheelLink.parse(invite: invite) == nil)
                 } header: {
                     Text("Invite link")
                 } footer: {
@@ -104,9 +104,9 @@ struct ConnectMindmillSheet: View {
     }
 }
 
-// MARK: - A Mindmill
+// MARK: - A MindWheel
 
-struct RemoteMindmillView: View {
+struct RemoteMindWheelView: View {
     @Environment(AppModel.self) private var model
     let id: String
 
@@ -142,14 +142,14 @@ struct RemoteMindmillView: View {
         } else if let link = model.links.all.first(where: { $0.id == id }) {
             VStack(alignment: .leading, spacing: 10) {
                 Text(link.name).font(.title2.weight(.semibold))
-                Text(link.owner.isEmpty ? "Someone else's Mindmill nearby." : "\(link.owner)'s Mindmill, nearby. Not yours.")
+                Text(link.owner.isEmpty ? "Someone else's MindWheel nearby." : "\(link.owner)'s MindWheel, nearby. Not yours.")
                     .foregroundStyle(.secondary)
                 Button("Connect") { model.links.connect(link) }.buttonStyle(.borderedProminent)
             }
             .padding(20)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else {
-            ListEmptyState(title: "That Mindmill is gone", systemImage: "desktopcomputer") {}
+            ListEmptyState(title: "That MindWheel is gone", systemImage: "desktopcomputer") {}
         }
     }
 }
@@ -164,10 +164,10 @@ func statusTitle(_ f: SharedFactory) -> String {
     }
 }
 
-/// Whose Mindmill this is, the connection, and connect, disconnect or forget.
+/// Whose MindWheel this is, the connection, and connect, disconnect or forget.
 private struct RemoteOwnerHeader: View {
     @Environment(AppModel.self) private var model
-    let mindmill: RemoteMindmill
+    let mindmill: RemoteMindWheel
 
     var body: some View {
         let m = mindmill
@@ -177,7 +177,7 @@ private struct RemoteOwnerHeader: View {
                     Image(systemName: "desktopcomputer").font(.title2).foregroundStyle(Color.accentColor)
                     Text(m.link.name).font(.title2.weight(.semibold))
                 }
-                Label(m.displayOwner.isEmpty ? "Someone else's Mindmill" : "\(m.displayOwner)'s Mindmill · not yours",
+                Label(m.displayOwner.isEmpty ? "Someone else's MindWheel" : "\(m.displayOwner)'s MindWheel · not yours",
                       systemImage: "person.crop.circle")
                     .foregroundStyle(.secondary)
                 if m.youAreOwner { Label("They marked you as the owner: you may do everything", systemImage: "checkmark.seal").foregroundStyle(.secondary) }
@@ -200,7 +200,7 @@ private struct RemoteOwnerHeader: View {
                 if model.links.isSaved(m.link.id) {
                     Button("Forget") {
                         model.links.forget(m.link.id)
-                        model.selectMindmill(nil)
+                        model.selectMindWheel(nil)
                     }
                 }
             }
@@ -208,7 +208,7 @@ private struct RemoteOwnerHeader: View {
     }
 }
 
-// MARK: - A factory on another Mindmill
+// MARK: - A factory on another MindWheel
 
 /// Someone else's factory: its board and questions, and only the controls its owner allows.
 struct RemoteFactoryView: View {
@@ -245,7 +245,7 @@ struct RemoteFactoryView: View {
         }
     }
 
-    private func header(_ m: RemoteMindmill, _ f: SharedFactory) -> some View {
+    private func header(_ m: RemoteMindWheel, _ f: SharedFactory) -> some View {
         AdaptiveCardLayout(minInfoWidth: 260) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 10) {
@@ -284,7 +284,7 @@ struct RemoteFactoryView: View {
         }
     }
 
-    private func questions(_ m: RemoteMindmill, _ f: SharedFactory) -> some View {
+    private func questions(_ m: RemoteMindWheel, _ f: SharedFactory) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Questions · \(f.questions.count)").font(.headline)
             ForEach(f.questions) { q in
@@ -308,11 +308,11 @@ struct RemoteFactoryView: View {
         }
     }
 
-    private func act(_ m: RemoteMindmill, _ action: String, _ f: SharedFactory) {
+    private func act(_ m: RemoteMindWheel, _ action: String, _ f: SharedFactory) {
         run(m) { try await m.run(action, ["factory": .string(f.id)]) }
     }
 
-    private func run(_ m: RemoteMindmill, _ work: @escaping () async throws -> JSONValue) {
+    private func run(_ m: RemoteMindWheel, _ work: @escaping () async throws -> JSONValue) {
         working = true
         problem = nil
         Task {
@@ -364,7 +364,7 @@ private struct RemoteBoard: View {
 /// The settings the owner lets me change, and only those.
 private struct RemoteFactorySettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
-    let mindmill: RemoteMindmill
+    let mindmill: RemoteMindWheel
     let factory: SharedFactory
     @State private var editable: [String] = []
     @State private var rules: [String: JSONValue] = [:]
@@ -527,7 +527,7 @@ struct CouplingSheet: View {
         return parts.isEmpty ? "Leaves what the other works on alone." : parts.joined(separator: " · ")
     }
 
-    private func couple(_ options: [(RemoteMindmill, SharedFactory)]) {
+    private func couple(_ options: [(RemoteMindWheel, SharedFactory)]) {
         guard let (m, sf) = options.first(where: { $0.0.link.id + "/" + $0.1.id == partner }) else { return }
         let w = waits.filter { !$0.whenTagged.trimmingCharacters(in: .whitespaces).isEmpty && !$0.waitFor.trimmingCharacters(in: .whitespaces).isEmpty }
         model.links.couple(factoryID, FactoryCoupling(mindmill: m.link.id, mindmillName: m.link.name, owner: m.displayOwner,
@@ -565,9 +565,9 @@ struct FactoryCouplingLine: View {
     }
 }
 
-// MARK: - Build's sidebar on another Mindmill
+// MARK: - Build's sidebar on another MindWheel
 
-/// Build's sidebar while another Mindmill is chosen: the Mindmill itself, then the factories it shares with me from
+/// Build's sidebar while another MindWheel is chosen: the MindWheel itself, then the factories it shares with me from
 /// the chosen project.
 struct RemoteBuildSidebar: View {
     @Environment(AppModel.self) private var model
@@ -586,7 +586,7 @@ struct RemoteBuildSidebar: View {
                 HStack(spacing: 8) {
                     Image(systemName: "desktopcomputer").foregroundStyle(.secondary).frame(width: 18)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(link?.name ?? model.selectedMindmillName).font(.body.weight(.medium)).lineLimit(2)
+                        Text(link?.name ?? model.selectedMindWheelName).font(.body.weight(.medium)).lineLimit(2)
                         Text(subtitle(link, m)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     }
                     Spacer(minLength: 4)
@@ -635,10 +635,10 @@ struct RemoteBuildSidebar: View {
                 if let m, m.youAreOwner, m.state == .admitted {
                     Button { newSession = true } label: { Label("New Session…", systemImage: "plus.circle") }
                     Spacer()
-                    Button { model.selectMindmill(nil) } label: { Image(systemName: "desktopcomputer") }
+                    Button { model.selectMindWheel(nil) } label: { Image(systemName: "desktopcomputer") }
                         .help("Back to this Mac")
                 } else {
-                    Button { model.selectMindmill(nil) } label: {
+                    Button { model.selectMindWheel(nil) } label: {
                         Label("Back to This Mac", systemImage: "desktopcomputer")
                     }
                     Spacer()
@@ -655,7 +655,7 @@ struct RemoteBuildSidebar: View {
         }
     }
 
-    private func subtitle(_ link: MindmillLink?, _ m: RemoteMindmill?) -> String {
+    private func subtitle(_ link: MindWheelLink?, _ m: RemoteMindWheel?) -> String {
         let owner = m?.displayOwner ?? link?.owner ?? ""
         let who = owner.isEmpty ? "" : owner + " · "
         guard let m else { return who + "Nearby" }

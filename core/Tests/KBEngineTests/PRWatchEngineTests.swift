@@ -10,13 +10,13 @@ import Testing
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("kb-prwatch-\(UUID().uuidString)")
     let defaults = UserDefaults(suiteName: "kb-prwatch-\(UUID().uuidString)")!
 
-    func makeEngine() throws -> MindmillEngine {
+    func makeEngine() throws -> MindWheelEngine {
         let url = root.appendingPathComponent("kb.json")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try #"{"version": 1, "projects": [{"id": "alpha", "title": "Alpha", "paths": []}]}"#.write(to: url, atomically: true, encoding: .utf8)
         let platform = EnginePlatform(name: "Windows", machineWord: "PC", secrets: MemorySecretStore(), transport: FakeTransport(),
                                       defaults: defaults, pluginRoot: { "/nonexistent" })
-        let engine = MindmillEngine(rootPath: root.path, platform: platform, remoteFolder: root.appendingPathComponent("remote"))
+        let engine = MindWheelEngine(rootPath: root.path, platform: platform, remoteFolder: root.appendingPathComponent("remote"))
         engine.isolate(in: root.appendingPathComponent("data"))
         engine.reload()
         return engine

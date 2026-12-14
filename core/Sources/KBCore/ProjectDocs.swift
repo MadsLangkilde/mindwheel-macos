@@ -107,7 +107,7 @@ public enum ProjectDocPath {
             .joined(separator: "\n")
         let why = note.trimmingCharacters(in: .whitespacesAndNewlines)
         return """
-        Put these documentation changes from the Mindmill app into the repository with a pull request. The user said yes to the branch, the commit, the push and the pull request.
+        Put these documentation changes from the MindWheel app into the repository with a pull request. The user said yes to the branch, the commit, the push and the pull request.
         \(list)
         \(why.isEmpty ? "" : "\nWhat changed and why, in the user's words: \(why)\n")
         `kb docs diff --scope \(scope)` shows the changes.

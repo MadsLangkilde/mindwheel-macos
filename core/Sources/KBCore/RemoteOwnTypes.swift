@@ -1,6 +1,6 @@
 import Foundation
 
-/// A session on the owner's own Mindmill on another computer, as `sessions.list` gives it.
+/// A session on the owner's own MindWheel on another computer, as `sessions.list` gives it.
 public struct RemoteSession: Equatable, Sendable, Identifiable {
     public var id: String
     public var title: String
@@ -55,7 +55,7 @@ public struct RemoteSessionItem: Equatable, Sendable, Identifiable {
     public var role: String
     public var text: String
     public var at: Date?
-    /// A reply's options to look at: their folder on that Mindmill (`preview.get`) and titles.
+    /// A reply's options to look at: their folder on that MindWheel (`preview.get`) and titles.
     public var previews: Previews?
 
     public struct Previews: Equatable, Sendable {
@@ -87,7 +87,7 @@ extension KBIndex {
             groups.append(KBGroup(id: gid, title: p["title"]?.string ?? gid, scopes: mine.map(\.id)))
         }
         var index = KBIndex(root: URL(fileURLWithPath: "/"), projects: scopes, entries: [:], groups: groups)
-        // Every Mindmill that can share is on the split layout, where the project-wide scope shows everything.
+        // Every MindWheel that can share is on the split layout, where the project-wide scope shows everything.
         index.overviewSpansAll = true
         return index
     }
@@ -106,7 +106,7 @@ extension CrewSessionState {
     }
 }
 
-/// An entry in another Mindmill's `entries.list`.
+/// An entry in another MindWheel's `entries.list`.
 public struct RemoteEntrySummary: Equatable, Sendable, Identifiable {
     public var id: String
     public var title: String

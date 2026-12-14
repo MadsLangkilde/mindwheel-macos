@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs><filter id="s" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-opacity="0.28"/></filter></defs><rect x="100" y="100" width="824" height="824" rx="185" fill="#FFFFFF" filter="url(#s)"/><g transform="translate(212.00 212.00) scale(3.0000)"><circle cx="100" cy="100" r="74" fill="none" stroke="#0B4F5C" stroke-width="9"/>
+<line x1="100" y1="100" x2="100.00" y2="30.00" stroke="#0B4F5C" stroke-width="9" stroke-linecap="round"/>
+<line x1="100" y1="100" x2="137.30" y2="69.79" stroke="#0B4F5C" stroke-width="9" stroke-linecap="round"/>
+<circle cx="137.30" cy="69.79" r="11" fill="#0B4F5C"/>
+<line x1="100" y1="100" x2="168.21" y2="115.75" stroke="#0B4F5C" stroke-width="9" stroke-linecap="round"/>
+<line x1="100" y1="100" x2="118.41" y2="137.75" stroke="#0B4F5C" stroke-width="9" stroke-linecap="round"/>
+<circle cx="118.41" cy="137.75" r="11" fill="#0B4F5C"/>
+<line x1="100" y1="100" x2="69.31" y2="162.92" stroke="#0B4F5C" stroke-width="9" stroke-linecap="round"/>
+<line x1="100" y1="100" x2="47.38" y2="112.15" stroke="#0B4F5C" stroke-width="9" stroke-linecap="round"/>
+<circle cx="47.38" cy="112.15" r="11" fill="#0B4F5C"/>
+<line x1="100" y1="100" x2="64.25" y2="71.05" stroke="#0B4F5C" stroke-width="9" stroke-linecap="round"/>
+<circle cx="64.25" cy="71.05" r="12" fill="#E8613C"/>
+<circle cx="100" cy="100" r="16" fill="#0B4F5C"/></g></svg>

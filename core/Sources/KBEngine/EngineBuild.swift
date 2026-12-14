@@ -3,7 +3,7 @@ import KBCore
 
 /// Build mode in the engine: the sessions, the crew, the factories and the tracker cache, as remote-api methods and
 /// actions. A host may register richer handlers over these (the Mac adds busy marks and navigation).
-extension MindmillEngine {
+extension MindWheelEngine {
     // MARK: Messages for the user
 
     /// Tells the user something: the desktop shells' notice bar, and the host's own (`onReport`).
@@ -310,7 +310,7 @@ extension MindmillEngine {
                   !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw RemoteError.badParams("id, url and text") }
             let page = PageCapture(url: url, title: p["title"]?.string ?? "", text: text)
             do {
-                let browser = p["browser"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? "the Mindmill app on my phone"
+                let browser = p["browser"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? "the MindWheel app on my phone"
                 try sessions.share(page, in: s, browser: browser)
             } catch {
                 throw RemoteError(code: "failed", message: "The Mac couldn't save the page: \(error.localizedDescription)")
@@ -834,7 +834,7 @@ extension MindmillEngine {
     }
 }
 
-extension MindmillEngine {
+extension MindWheelEngine {
     /// A transcript item for the phones: `at` (ISO 8601) only when the time is known.
     static func itemJSON(_ item: ClaudeChat.Item) -> JSONValue {
         let role = item.role == .voice ? ClaudeChat.Role.assistant : item.role

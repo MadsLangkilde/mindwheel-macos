@@ -24,11 +24,11 @@ public enum CrewMessage {
         return (rest, "")
     }
 
-    /// Who sent it, for the message's header: "Overview", "Mindmill", "Session “Login” (lead)".
+    /// Who sent it, for the message's header: "Overview", "MindWheel", "Session “Login” (lead)".
     public static func sender(_ from: String) -> String {
         switch from {
         case "the overview session": return "Overview"
-        case "the Mindmill app": return "Mindmill"
+        case "the MindWheel app", "the Mindmill app": return "MindWheel"
         case "the command line": return "The command line"
         default:
             if from.hasSuffix(" (lead)") { return "Session “\(from.dropLast(7))” (lead)" }

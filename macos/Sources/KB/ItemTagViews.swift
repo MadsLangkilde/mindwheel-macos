@@ -9,7 +9,7 @@ extension AppModel {
 
     func localTags(_ item: TrackerBacklog.Item) -> [String] { itemTags.tags(itemTagKey(item)) }
 
-    /// Mindmill's tags and the tool's together, for filtering a backlog.
+    /// MindWheel's tags and the tool's together, for filtering a backlog.
     func allTags(_ item: TrackerBacklog.Item) -> [String] { EntryTags.normalized(localTags(item) + item.tags) }
 
     func updateItemTags(_ change: (inout ItemTags) -> Void) {
@@ -41,7 +41,7 @@ extension AppModel {
     }
 }
 
-/// On a work item: the tool's own tags, read-only, and Mindmill's tags beside them, with the opt-in to write some to the tool.
+/// On a work item: the tool's own tags, read-only, and MindWheel's tags beside them, with the opt-in to write some to the tool.
 struct WorkItemTagRows: View {
     @Environment(AppModel.self) private var model
     let item: TrackerBacklog.Item
@@ -56,7 +56,7 @@ struct WorkItemTagRows: View {
             GridRow {
                 Text("Tags in \(tool == "Azure DevOps" ? tool : "tracker")").foregroundStyle(.secondary)
                 ChipRow(spacing: 4) { ForEach(item.tags, id: \.self) { Chip(text: $0) } }
-                    .help("The tool's own tags. Mindmill never changes them.")
+                    .help("The tool's own tags. MindWheel never changes them.")
             }
         }
         GridRow {

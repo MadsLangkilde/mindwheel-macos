@@ -1,6 +1,6 @@
 ---
 name: email
-description: Scan the user's new email for things they must do or should remember, and propose them as reminders (or as project knowledge for the inbox), skipping newsletters, marketing and tool notifications. Use for "check my email for todos", "scan my mail", "did I miss anything in email", from the morning routine, and when the Mindmill app's email sync starts it.
+description: Scan the user's new email for things they must do or should remember, and propose them as reminders (or as project knowledge for the inbox), skipping newsletters, marketing and tool notifications. Use for "check my email for todos", "scan my mail", "did I miss anything in email", from the morning routine, and when the MindWheel app's email sync starts it.
 allowed-tools: Bash(kb:*), Read, Edit, mcp__claude_ai_Microsoft_365__outlook_email_search, mcp__claude_ai_Microsoft_365__read_resource
 ---
 
@@ -18,7 +18,7 @@ words the user never wants), and `reminder_sources` (emails already turned into 
 ## 2. Read the new mail
 
 Read the mail tool `kb tools` names, never another that happens to be connected (none set: reply
-`ERROR No mail tool is set in Mindmill (Settings → Connections → What you use).`). Search for messages received
+`ERROR No mail tool is set in MindWheel (Settings → Connections → What you use).`). Search for messages received
 after `since` in the inbox, newest first, 25 per page, at most 4 pages (Microsoft 365: `outlook_email_search`;
 Gmail: a search like `in:inbox after:<date>`). Read a message in full (Microsoft 365: `read_resource`) only
 when the preview isn't enough to judge it.

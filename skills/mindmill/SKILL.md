@@ -1,6 +1,6 @@
 ---
 name: mindmill
-description: Open, search or manage the knowledge base. Use when the user runs /mindmill, asks to be reminded of something, asks to open the Mindmill app (once called the KB app), to show or find notes, decisions, facts or meetings, to add a fact or architecture note, to register a new project or link related projects, or to commit the knowledge base.
+description: Open, search or manage the knowledge base. Use when the user runs /mindmill, asks to be reminded of something, asks to open the MindWheel app (once called the KB app), to show or find notes, decisions, facts or meetings, to add a fact or architecture note, to register a new project or link related projects, or to commit the knowledge base.
 allowed-tools: Bash(kb:*)
 ---
 
@@ -23,7 +23,7 @@ The CLI is `kb` (or `"${CLAUDE_PLUGIN_ROOT}/bin/kb"`). Format: `${CLAUDE_PLUGIN_
 | a PBI or bug | the `mindmill:work-item` skill |
 | to see or act on proposals | `kb inbox list`, `kb inbox approve\|reject <id>` |
 | a fact that may no longer hold | `kb fact challenge <fact id> --by <what showed it> --question "…" [--body-stdin]`; never edit it yourself. Pending ones: `kb fact changes`; the user decides with `kb fact resolve <id> --update\|--keep\|--remove` |
-| the Build-mode sessions (only inside the Mindmill app) | `kb crew status`; `kb crew send <id\|me\|lead\|overseer\|title> "…"`; `kb crew start --title "…" --under me "<brief>"`; `kb crew stop <ref>` |
+| the Build-mode sessions (only inside the MindWheel app) | `kb crew status`; `kb crew send <id\|me\|lead\|overseer\|title> "…"`; `kb crew start --title "…" --under me "<brief>"`; `kb crew stop <ref>` |
 | strategies for Build sessions | `kb strategy list\|show\|new\|delete` |
 | a personal reminder ("remind me to…", a course to finish) | `kb reminder add --title "…" [--due YYYY-MM-DD] [--project p] [--note "…"]`; turn "tomorrow", "next week" into a date, and leave `--due` out when there is none |
 | to see or tick reminders | `kb reminder list`, `kb reminder done <id>`, `kb reminder due <id> <date|none>` |

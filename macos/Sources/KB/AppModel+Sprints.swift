@@ -52,7 +52,7 @@ extension AppModel {
             return
         }
         guard t.reachable else {
-            errorMessage = "Mindmill can't read \(t.trackerName)'s sprints: \(t.note)"
+            errorMessage = "MindWheel can't read \(t.trackerName)'s sprints: \(t.note)"
             return
         }
         guard let previous = t.previous else {
@@ -63,7 +63,7 @@ extension AppModel {
         sprintReviewRequest = SprintReviewRequest(key: t.key, scope: t.scopes.first ?? scope, sprint: previous)
     }
 
-    /// Jira, GitHub and the like: Mindmill can't read their sprints, so a Plan session does the review with
+    /// Jira, GitHub and the like: MindWheel can't read their sprints, so a Plan session does the review with
     /// Claude's connector, asking before it changes anything.
     func reviewSprintWithClaude(scope: String, kind: String) {
         let name = TrackerSprints.trackerName(kind)
@@ -72,7 +72,7 @@ extension AppModel {
                    display: "Review the last sprint in \(name)", space: .plan)
     }
 
-    /// Adds the next sprint where Mindmill can (its own tracker); for Azure DevOps it opens the page to do it.
+    /// Adds the next sprint where MindWheel can (its own tracker); for Azure DevOps it opens the page to do it.
     func createNextSprint(_ t: TrackerSprints) {
         guard t.canCreate, let scope = t.scopes.first else {
             if let url = URL(string: t.createURL), !t.createURL.isEmpty { NSWorkspace.shared.open(url) }

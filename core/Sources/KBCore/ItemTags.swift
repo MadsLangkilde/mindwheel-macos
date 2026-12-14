@@ -1,6 +1,6 @@
 import Foundation
 
-/// Mindmill's own tags on work items from the connected tracker (Azure DevOps, Jira, the local tracker…), kept in the KB
+/// MindWheel's own tags on work items from the connected tracker (Azure DevOps, Jira, the local tracker…), kept in the KB
 /// only. The tool's own tags are never changed by them: a local tag reaches the tool only when the user aligns it, for
 /// the item or for every item, and then it is added beside the tool's tags, never in place of them.
 public struct ItemTags: Codable, Equatable, Sendable {

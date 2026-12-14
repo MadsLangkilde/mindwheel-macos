@@ -91,7 +91,7 @@ struct PushSettingsView: View {
 
     var body: some View {
         let _ = tick
-        Text("So an iPhone hears when a review is ready, a factory asks or a session needs you, even when Mindmill on it is closed. The key stays on this Mac.")
+        Text("So an iPhone hears when a review is ready, a factory asks or a session needs you, even when MindWheel on it is closed. The key stays on this Mac.")
             .font(.callout).foregroundStyle(.secondary)
         LabeledContent("Key (.p8)") {
             HStack {

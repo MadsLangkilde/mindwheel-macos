@@ -152,8 +152,8 @@ extension AppModel {
         #!/bin/zsh -il
         cd \(quote(rootURL.path))
         clear
-        echo "Sign in for Mindmill: choose \(server.map { "“\($0)”" } ?? "the tool that needs it") → Authenticate, finish in the browser,"
-        echo "then type /exit and go back to Mindmill. Mindmill checks again by itself."
+        echo "Sign in for MindWheel: choose \(server.map { "“\($0)”" } ?? "the tool that needs it") → Authenticate, finish in the browser,"
+        echo "then type /exit and go back to MindWheel. MindWheel checks again by itself."
         echo
         \(quote(exe.path)) /mcp
         """

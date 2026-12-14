@@ -25,9 +25,9 @@ public final class PlanCenter {
 
     @ObservationIgnored private var quizStatsCache: QuizStats?
     @ObservationIgnored private var rejectedLoaded = false
-    @ObservationIgnored unowned let engine: MindmillEngine
+    @ObservationIgnored unowned let engine: MindWheelEngine
 
-    init(engine: MindmillEngine) {
+    init(engine: MindWheelEngine) {
         self.engine = engine
     }
 
@@ -453,7 +453,7 @@ public final class PlanCenter {
                 parts.append("handled \(report.handled.count) follow-up\(report.handled.count == 1 ? "" : "s") (\(titles.joined(separator: ", "))\(report.handled.count > 2 ? ", …" : ""))")
             }
             if !report.updated.isEmpty { parts.append("updated \(report.updated.count)") }
-            engine.report("Mindmill " + parts.joined(separator: " and ") + " from what you saved. See Follow-ups.")
+            engine.report("MindWheel " + parts.joined(separator: " and ") + " from what you saved. See Follow-ups.")
         }
         if !followupWatch.pending.isEmpty {
             Task { @MainActor [weak self] in

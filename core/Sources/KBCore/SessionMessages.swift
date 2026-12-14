@@ -16,8 +16,8 @@ public struct ChatSender: Equatable, Sendable {
         self.body = body
     }
 
-    /// The label for messages Mindmill itself sends.
-    public static let app = "the Mindmill app"
+    /// The label for messages MindWheel itself sends.
+    public static let app = "the MindWheel app"
     /// The label for what live voice's voice model hands to a session or says out loud.
     public static let voice = "the voice assistant"
 

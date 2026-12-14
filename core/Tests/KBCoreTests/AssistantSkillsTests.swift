@@ -24,7 +24,7 @@ import Testing
     @Test func adaptingRenamesDropsClaudesToolListAndCallsSkillsTheAssistantsWay() {
         let text = "---\nname: notes\ndescription: D.\nallowed-tools: Bash(kb:*)\n---\n\n# Notes\nUse `mindmill:work-item`, or `/mindmill:notes sort <id>`.\n"
         let codex = AssistantSkills.adapt(text, skill: "notes", provider: AIProvider.codex.id, kbCommand: "/p/bin/kb")
-        #expect(codex.hasPrefix("---\nname: mindmill-notes\ndescription: D.\n---\n\n> Mindmill's command line is `kb`"))
+        #expect(codex.hasPrefix("---\nname: mindmill-notes\ndescription: D.\n---\n\n> MindWheel's command line is `kb`"))
         #expect(!codex.contains("allowed-tools"))
         #expect(codex.contains("`mindmill-work-item`"))
         #expect(codex.contains("`$mindmill-notes sort <id>`"))

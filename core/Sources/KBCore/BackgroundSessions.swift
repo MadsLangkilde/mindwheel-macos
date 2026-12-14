@@ -1,7 +1,7 @@
 import Foundation
 
 /// A Claude Code background session (`claude --bg`), as `claude agents --json --all` lists it. A project's own skill
-/// can start these from a Mindmill session (a twin run starting its platform sessions); Mindmill shows them under
+/// can start these from a MindWheel session (a twin run starting its platform sessions); MindWheel shows them under
 /// that session, as its crew, without running them itself.
 public struct BackgroundSession: Equatable, Sendable {
     /// The short id `claude attach`, `logs` and `stop` take.
@@ -36,7 +36,7 @@ public struct BackgroundSession: Equatable, Sendable {
         }
     }
 
-    /// What Mindmill shows for its state. `blocked` waits for the user in Claude Code (a permission, a question).
+    /// What MindWheel shows for its state. `blocked` waits for the user in Claude Code (a permission, a question).
     public static func crewState(_ raw: String) -> CrewSessionState {
         switch raw.lowercased() {
         case "working", "running", "busy", "starting": return .working
@@ -47,7 +47,7 @@ public struct BackgroundSession: Equatable, Sendable {
     }
 }
 
-/// A session Mindmill shows but Claude Code runs in the background: the short id its commands take, and its name.
+/// A session MindWheel shows but Claude Code runs in the background: the short id its commands take, and its name.
 public struct BackgroundRun: Codable, Equatable, Sendable {
     public var id: String
     public var name: String
@@ -61,7 +61,7 @@ public struct BackgroundRun: Codable, Equatable, Sendable {
     public var attachCommand: String { "claude attach \(id)" }
 }
 
-/// What a Mindmill session's command started: `claude --bg`, with the names it gave (`-n`), when.
+/// What a MindWheel session's command started: `claude --bg`, with the names it gave (`-n`), when.
 public struct BackgroundSpawn: Equatable, Sendable {
     public var lead: String
     public var names: [String]
@@ -76,7 +76,7 @@ public struct BackgroundSpawn: Equatable, Sendable {
         self.resumes = resumes
     }
 
-    /// Found again from the session's own earlier commands (after Mindmill restarted): theirs whenever they started.
+    /// Found again from the session's own earlier commands (after MindWheel restarted): theirs whenever they started.
     public var anyTime = false
 
     /// What `claude --bg` commands a session ran started: the names they gave and the sessions they woke.
@@ -144,7 +144,7 @@ public struct BackgroundSpawn: Equatable, Sendable {
     }
 }
 
-/// A Claude Code transcript (`~/.claude/projects/<folder>/<session id>.jsonl`) as the lines a Mindmill conversation
+/// A Claude Code transcript (`~/.claude/projects/<folder>/<session id>.jsonl`) as the lines a MindWheel conversation
 /// shows: what was asked, the replies, and each tool call.
 public enum ClaudeTranscript {
     public struct Entry: Equatable, Sendable {
@@ -477,7 +477,7 @@ public enum BackgroundActivity {
 }
 
 /// A message a background session sent with SendMessage that Claude Code couldn't deliver because nobody by that
-/// name was running: its lead had stopped (Mindmill quit, or the lead's process ended). Only its latest message
+/// name was running: its lead had stopped (MindWheel quit, or the lead's process ended). Only its latest message
 /// counts, so one it sent again successfully afterwards is not brought twice.
 public struct UndeliveredMessage: Equatable, Sendable {
     public var toolUseID: String

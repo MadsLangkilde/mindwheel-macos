@@ -23,7 +23,7 @@ extension AppModel {
             connectorsChecked = Date()
             guard let r else { return }
             let servers = ClaudeConnectors.parse(r.stdout)
-            // Only for a setup finished before Mindmill asked; a new one picks the calendar in its Tools step.
+            // Only for a setup finished before MindWheel asked; a new one picks the calendar in its Tools step.
             if r.status == 0, onboardingCompleted { engine.adoptCalendarSource(from: servers) }
             guard !servers.isEmpty else { return }
             connectorServers = servers

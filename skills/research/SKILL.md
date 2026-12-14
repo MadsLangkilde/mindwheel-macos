@@ -1,6 +1,6 @@
 ---
 name: research
-description: Research something with the user and keep what is found in the KB — alone, or for a PBI, idea or discussion — then finish it with a summary, takeaways for the PBI, and facts worth keeping. Use for "research X", "look into X for #1234", "find out whether…", and when the Mindmill app's Research buttons send `/mindmill:research <action> <id>`.
+description: Research something with the user and keep what is found in the KB — alone, or for a PBI, idea or discussion — then finish it with a summary, takeaways for the PBI, and facts worth keeping. Use for "research X", "look into X for #1234", "find out whether…", and when the MindWheel app's Research buttons send `/mindmill:research <action> <id>`.
 allowed-tools: Bash(kb:*), Read, Edit, Grep, Glob, WebSearch, WebFetch
 ---
 
@@ -25,7 +25,7 @@ line short and specific. Tick an open question in the file once it is answered a
 ## `start <id>` and `continue <id>`
 
 Read the file (`kb show <id>`). If it is for a work item, read it: `kb tracker item <n> --json`, or `kb work show <n>`
-when the scope uses Mindmill's own tracker. If it is for an idea or discussion, read that entry. For `continue`, pick up
+when the scope uses MindWheel's own tracker. If it is for an idea or discussion, read that entry. For `continue`, pick up
 from the findings and open questions already there.
 
 Then look where the answer is likely to be: `kb search` and related decisions and facts first (something may be

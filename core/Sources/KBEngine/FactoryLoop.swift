@@ -36,7 +36,7 @@ public final class FactoryLoop {
     /// A factory was deleted (the host moves away from it).
     @ObservationIgnored public var onDeleted: ((String) -> Void)?
 
-    @ObservationIgnored unowned let engine: MindmillEngine
+    @ObservationIgnored unowned let engine: MindWheelEngine
     @ObservationIgnored public private(set) var loaded = false
     @ObservationIgnored public var lastTick = Date.distantPast
     @ObservationIgnored public var assigning: Set<Int> = []
@@ -44,7 +44,7 @@ public final class FactoryLoop {
     /// Where the factories are saved; tests point it elsewhere.
     @ObservationIgnored public var storeURL = AppPaths.instanceFile("factories.json")
 
-    init(engine: MindmillEngine) {
+    init(engine: MindWheelEngine) {
         self.engine = engine
     }
 

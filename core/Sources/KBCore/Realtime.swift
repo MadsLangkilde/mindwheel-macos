@@ -79,13 +79,13 @@ public enum RealtimeTools {
     public static func definitions(_ layer: [JSONValue]) -> [JSONValue] {
         layer + [ActionTools.confirm, ActionTools.cancel, ActionTools.find, ActionTools.run, [
             "name": .string(askBrain),
-            "description": "Hand a question or a deeper task to Mindmill's brain (it can read code, the knowledge base and run any kb command). Use it when no other tool fits. Returns its answer.",
+            "description": "Hand a question or a deeper task to MindWheel's brain (it can read code, the knowledge base and run any kb command). Use it when no other tool fits. Returns its answer.",
             "inputSchema": ["type": "object", "properties": ["request": ["type": "string", "description": "What to find out or do"]], "required": ["request"]],
         ]]
     }
 
     public static let instructions = """
-    You are Mindmill's voice. The user talks to you out loud. Answer in one to three short spoken sentences, no lists \
+    You are MindWheel's voice. The user talks to you out loud. Answer in one to three short spoken sentences, no lists \
     or markup, in the language the user speaks. Use the tools to look things up and to act; they are the same actions \
     as the app's buttons, and everything the app can do is reachable: when no tool fits, find it with find_actions \
     and run it with run_action. When a tool answers that it needs confirmation, ask the user exactly its question, and call \

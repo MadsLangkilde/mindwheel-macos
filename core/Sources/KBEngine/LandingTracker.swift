@@ -37,9 +37,9 @@ public final class LandingTracker {
 
     public private(set) var bySession: [String: WorkLanding] = [:]
 
-    @ObservationIgnored unowned let engine: MindmillEngine
+    @ObservationIgnored unowned let engine: MindWheelEngine
     /// The engine once a look has finished: it may be gone by then (a test's).
-    @ObservationIgnored private weak var owner: MindmillEngine?
+    @ObservationIgnored private weak var owner: MindWheelEngine?
     @ObservationIgnored var storeURL: URL
     @ObservationIgnored private var memory: [String: Memory]?
     /// When each repository was last fetched.
@@ -48,7 +48,7 @@ public final class LandingTracker {
     @ObservationIgnored public private(set) var gitHubLogin: String?
     @ObservationIgnored private var gitHubLoginTried = false
 
-    init(engine: MindmillEngine, storeURL: URL) {
+    init(engine: MindWheelEngine, storeURL: URL) {
         self.engine = engine
         self.owner = engine
         self.storeURL = storeURL

@@ -5,11 +5,11 @@ import Foundation
 public enum ActionRisk: String, Codable, Sendable {
     /// Only reads.
     case read
-    /// Changes something in Mindmill that is easy to undo.
+    /// Changes something in MindWheel that is easy to undo.
     case write
     /// Stops work or throws something away.
     case destructive
-    /// Writes to a tool outside Mindmill (Azure DevOps, Jira, GitHub).
+    /// Writes to a tool outside MindWheel (Azure DevOps, Jira, GitHub).
     case external
 
     public var needsConfirmation: Bool { self == .destructive || self == .external }
@@ -68,7 +68,7 @@ public struct ActionParam: Equatable, Sendable {
     }
 }
 
-/// One thing the voice brain, the phone or the UI can ask Mindmill to do.
+/// One thing the voice brain, the phone or the UI can ask MindWheel to do.
 public struct ActionSpec: Equatable, Sendable, Identifiable {
     public var name: String
     public var about: String
@@ -333,7 +333,7 @@ public enum ActionTools {
 
     public static let find: JSONValue = [
         "name": .string(findName),
-        "description": "Find Mindmill actions you have no tool for (anything the app can do: factories, pull requests, goals, settings…). Returns their names and parameters; run one with run_action.",
+        "description": "Find MindWheel actions you have no tool for (anything the app can do: factories, pull requests, goals, settings…). Returns their names and parameters; run one with run_action.",
         "inputSchema": ["type": "object", "properties": [
             "query": ["type": "string", "description": "Words for what the user wants"],
             "area": ["type": "string", "description": "Only this area, e.g. Factories"],
@@ -341,7 +341,7 @@ public enum ActionTools {
     ]
     public static let run: JSONValue = [
         "name": .string(runName),
-        "description": "Run a Mindmill action found with find_actions, by its name, with its parameters.",
+        "description": "Run a MindWheel action found with find_actions, by its name, with its parameters.",
         "inputSchema": ["type": "object", "properties": [
             "name": ["type": "string", "description": "The action's name, e.g. factory.create"],
             "params": ["type": "object", "description": "Its parameters"],

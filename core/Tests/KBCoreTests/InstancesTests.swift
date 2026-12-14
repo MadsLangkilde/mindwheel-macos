@@ -12,17 +12,17 @@ import Testing
     }
 
     @Test func aConfigWithOnlyARootIsTheMainInstance() throws {
-        try writeConfig(#"{"root": "~/Mindmill/knowledgebase"}"#)
+        try writeConfig(#"{"root": "~/MindWheel/knowledgebase"}"#)
         let list = InstanceList.load(configURL: config)
-        #expect(list.instances == [MindmillInstance(id: "main", name: "Main", root: "~/Mindmill/knowledgebase")])
+        #expect(list.instances == [MindWheelInstance(id: "main", name: "Main", root: "~/MindWheel/knowledgebase")])
         #expect(list.current == "main")
         let base = URL(fileURLWithPath: "/data")
         #expect(list.open.dataFolder(in: base) == base)
-        #expect(MindmillInstance(id: "work", name: "Work", root: "/w").dataFolder(in: base).path == "/data/instances/work")
+        #expect(MindWheelInstance(id: "work", name: "Work", root: "/w").dataFolder(in: base).path == "/data/instances/work")
     }
 
     @Test func theRootPicksTheOpenInstanceAndAMovedFolderKeepsItsInstance() {
-        let listed = [MindmillInstance(id: "main", name: "Main", root: "/kb/main"), MindmillInstance(id: "work", name: "Work", root: "/kb/work")]
+        let listed = [MindWheelInstance(id: "main", name: "Main", root: "/kb/main"), MindWheelInstance(id: "work", name: "Work", root: "/kb/work")]
         #expect(InstanceList.resolve(listed, root: "/kb/work", named: "main").current == "work")
         let moved = InstanceList.resolve(listed, root: "/elsewhere/work", named: "work")
         #expect(moved.current == "work" && moved.instance("work")?.root == "/elsewhere/work" && moved.instances.count == 2)
@@ -31,7 +31,7 @@ import Testing
     }
 
     @Test func addingRenamingAndForgetting() throws {
-        var list = InstanceList(instances: [MindmillInstance(id: "main", name: "Main", root: "/kb/main")], current: "main")
+        var list = InstanceList(instances: [MindWheelInstance(id: "main", name: "Main", root: "/kb/main")], current: "main")
         let work = try list.add(name: " Work ", root: "/kb/work")
         #expect(work.id == "work" && work.name == "Work")
         #expect(throws: InstanceError.self) { try list.add(name: "work", root: "/kb/other") }
@@ -99,10 +99,10 @@ import Testing
         #expect(((launcher["Sockets"] as? [String: Any])?["Listeners"] as? [String: Any])?["SockServiceName"] as? String == "7879")
         #expect(launcher["ProgramArguments"] as? [String] == ["/bin/bash", "/d/launcher.sh"])
         let login = try #require(try PropertyListSerialization.propertyList(
-            from: BackgroundAgents.loginPlist(app: "/A/Mindmill.app", background: true), format: nil) as? [String: Any])
+            from: BackgroundAgents.loginPlist(app: "/A/MindWheel.app", background: true), format: nil) as? [String: Any])
         #expect(login["RunAtLoad"] as? Bool == true)
-        #expect(login["ProgramArguments"] as? [String] == ["/usr/bin/open", "-g", "-j", "-a", "/A/Mindmill.app", "--args", "--background"])
-        #expect(BackgroundAgents.openCommand(app: "/A/Mindmill.app", background: false) == ["/usr/bin/open", "-a", "/A/Mindmill.app"])
+        #expect(login["ProgramArguments"] as? [String] == ["/usr/bin/open", "-g", "-j", "-a", "/A/MindWheel.app", "--args", "--background"])
+        #expect(BackgroundAgents.openCommand(app: "/A/MindWheel.app", background: false) == ["/usr/bin/open", "-a", "/A/MindWheel.app"])
         #expect(BackgroundAgents.launcherPort(remotePort: 7878) == 7879 && BackgroundAgents.launcherPort(remotePort: 65535) == 65534)
         #expect(BackgroundAgents.installedVersion(scriptText: BackgroundAgents.launcherScript(keys: URL(fileURLWithPath: "/k"), app: "/A"))
                 == BackgroundAgents.launcherVersion)
@@ -141,7 +141,7 @@ import Testing
                 FileManager.default.fileExists(atPath: started.path))
     }
 
-    @Test func theLauncherStartsMindmillOnlyForAPairedPhone() throws {
+    @Test func theLauncherStartsMindWheelOnlyForAPairedPhone() throws {
         let hash = Digest.sha256Hex("test-token-123")
         let good = try ask(running: false) { "START " + BackgroundAgents.proof(tokenHash: hash, nonce: $0) }
         #expect(good.reply == "OK started" && good.started)

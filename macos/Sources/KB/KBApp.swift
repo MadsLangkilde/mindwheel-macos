@@ -32,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let base = url.deletingPathExtension()
                 for window in NSApp.windows where window.isVisible && window.contentView != nil && !window.isSheet {
                     guard !window.title.isEmpty else { continue }
-                    let isMain = window.title.hasPrefix("Mindmill")
+                    let isMain = window.title.hasPrefix("MindWheel")
                     let target = isMain ? url : URL(fileURLWithPath: base.path + "-" + Slug.make(window.title) + ".png")
                     Self.render(window, to: target)
                     if let sheet = window.attachedSheet {
@@ -121,12 +121,12 @@ struct KBApp: App {
 
     init() {
         // Scroll bars float over the content (shown while scrolling) instead of taking a column: a list that gains a
-        // scroll bar would otherwise get narrower and rewrap its rows. Mindmill's own setting; the system's is untouched.
+        // scroll bar would otherwise get narrower and rewrap its rows. MindWheel's own setting; the system's is untouched.
         UserDefaults.standard.set("WhenScrolling", forKey: "AppleShowScrollBars")
     }
 
     var body: some Scene {
-        Window("Mindmill", id: "main") {
+        Window("MindWheel", id: "main") {
             ContentView()
                 .linkChoices()
                 .environment(model)
@@ -205,10 +205,13 @@ struct KBApp: App {
                 .environment(model)
         }
 
-        MenuBarExtra("Mindmill", systemImage: "fanblades", isInserted: $keepsRunning) {
+        MenuBarExtra(isInserted: $keepsRunning) {
             MenuBarMenu()
                 .environment(model)
                 .onAppear { delegate.model = model }
+        } label: {
+            Image(nsImage: WheelMark.menuBarImage())
+                .accessibilityLabel("MindWheel")
         }
     }
 }
@@ -221,10 +224,10 @@ struct KBCommands: Commands {
             CheckForUpdatesButton(updates: model.updates)
         }
         CommandGroup(before: .appTermination) {
-            Button("Restart Mindmill") { model.restartApp() }
+            Button("Restart MindWheel") { model.restartApp() }
         }
         CommandGroup(after: .appSettings) {
-            Button("Set Up Mindmill…") { model.onboardingForced = true }
+            Button("Set Up MindWheel…") { model.onboardingForced = true }
             if model.instances.instances.count > 1 {
                 Menu("Switch Instance") {
                     ForEach(model.instances.instances) { i in
@@ -292,7 +295,7 @@ struct KBCommands: Commands {
                 .disabled(model.index.groups.isEmpty)
             Menu("Switch Project") {
                 ForEach(Array(ScopeChoices(model.index).ordered.prefix(9).enumerated()), id: \.element) { n, id in
-                    Button(model.scopeChoiceTitle(id)) { model.selectMindmill(nil); model.selectProject(id) }
+                    Button(model.scopeChoiceTitle(id)) { model.selectMindWheel(nil); model.selectProject(id) }
                         .keyboardShortcut(KeyEquivalent(Character("\(n + 1)")), modifiers: [.command, .control])
                 }
             }
@@ -368,7 +371,7 @@ struct VoiceMenuButton: View {
 }
 
 /// ⌘W: the save group it lives in is replaced above, so Close is put back by hand. A sheet is dismissed as by Esc
-/// (its Cancel button); any other window closes. The main window stays, since closing it would quit Mindmill.
+/// (its Cancel button); any other window closes. The main window stays, since closing it would quit MindWheel.
 @MainActor
 enum WindowClosing {
     static func closeFront() {
@@ -385,6 +388,6 @@ enum WindowClosing {
     }
 
     static func isMain(_ w: NSWindow) -> Bool {
-        w.identifier?.rawValue.hasPrefix("main") == true || w.title == "Mindmill" || w.title.hasPrefix("Mindmill —")
+        w.identifier?.rawValue.hasPrefix("main") == true || w.title == "MindWheel" || w.title.hasPrefix("MindWheel —")
     }
 }

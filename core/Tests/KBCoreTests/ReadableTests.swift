@@ -62,7 +62,7 @@ import Testing
 
     @Test func messagesFromOtherSessionsNameTheirSenderAndPreviewOnOneLine() {
         #expect(CrewMessage.split("[From the overview session]\nDo **this**\nnow")! == ("the overview session", "Do **this**\nnow"))
-        #expect(CrewMessage.split("[From the Mindmill app] Your reply ended")! == ("the Mindmill app", "Your reply ended"))
+        #expect(CrewMessage.split("[From the MindWheel app] Your reply ended")! == ("the MindWheel app", "Your reply ended"))
         #expect(CrewMessage.split("[From you, through Login's crew]\nBuild it") == nil)
         #expect(CrewMessage.split("Just me") == nil)
         #expect(CrewMessage.sender("the overview session") == "Overview")

@@ -2,7 +2,7 @@ import Foundation
 import KBCore
 import KBEngine
 
-/// The general assistant: a Plan session with every Mindmill action as a tool, for when the user doesn't know where
+/// The general assistant: a Plan session with every MindWheel action as a tool, for when the user doesn't know where
 /// something is, or is on the phone.
 extension AppModel {
     /// The most recent assistant session (in `scope` when given), or a new one when there is none or `new` is set.

@@ -59,7 +59,7 @@ private struct RolePicker: View {
 
 // MARK: - Settings → Network
 
-/// Settings → Network: who may connect to this Mindmill from their own Mindmill, what they may do with open
+/// Settings → Network: who may connect to this MindWheel from their own MindWheel, what they may do with open
 /// factories, the people it knows, join requests, team lists and invites.
 struct NetworkSettingsView: View {
     @Environment(AppModel.self) private var model
@@ -80,20 +80,20 @@ struct NetworkSettingsView: View {
                 LabeledContent("Your key") {
                     Text(net.ownerWords).textSelection(.enabled).foregroundStyle(.secondary)
                 }
-                .help("Others see these four words when you join their Mindmill. Compare them to be sure it's you.")
+                .help("Others see these four words when you join their MindWheel. Compare them to be sure it's you.")
             } header: {
                 Text("You")
             } footer: {
-                Text("This is how other people's Mindmills know you. No account is involved: your Mindmill made a key of its own.")
+                Text("This is how other people's MindWheels know you. No account is involved: your MindWheel made a key of its own.")
             }
 
             Section {
                 Picker("Who may connect", selection: Binding(get: { s.joining }, set: { v in update { $0.joining = v } })) {
                     ForEach(NetworkJoining.allCases) { Text($0.title).tag($0) }
                 }
-                Toggle("Show this Mac to Mindmills nearby", isOn: Binding(get: { s.advertise }, set: { v in update { $0.advertise = v } }))
+                Toggle("Show this Mac to MindWheels nearby", isOn: Binding(get: { s.advertise }, set: { v in update { $0.advertise = v } }))
                     .disabled(!s.isOn)
-                    .help("Announce Mindmill on the local network so others find it without a QR code or link")
+                    .help("Announce MindWheel on the local network so others find it without a QR code or link")
                 if s.isOn && !remoteOn {
                     AdaptiveCardLayout(minInfoWidth: 200) {
                         Text("Remote access is off, so nobody can connect.").foregroundStyle(.orange)
@@ -102,7 +102,7 @@ struct NetworkSettingsView: View {
                     }
                 }
             } header: {
-                Text("Other people's Mindmills")
+                Text("Other people's MindWheels")
             } footer: {
                 Text("Your paired phones always have full access. Others only get what you share with them, factory by factory.")
             }
@@ -181,7 +181,7 @@ struct NetworkSettingsView: View {
             } header: {
                 Text("Invites")
             } footer: {
-                Text("Whoever opens the link in Mindmill comes in at once, even from another network (over Tailscale), with the role you picked.")
+                Text("Whoever opens the link in MindWheel comes in at once, even from another network (over Tailscale), with the role you picked.")
             }
         }
         .formStyle(.grouped)
@@ -340,7 +340,7 @@ struct JoinRequestRow: View {
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Text("Their key: \(request.words)" + (request.waiting ? "" : " · not connected now"))
                     .font(.caption).foregroundStyle(.secondary)
-                    .help("Ask them which four words their Mindmill shows, to be sure it's them")
+                    .help("Ask them which four words their MindWheel shows, to be sure it's them")
             }
             ChipRow(spacing: 6, alignment: .top) {
                 Button("Allow") { model.network.decide(request.id, .allow) }
@@ -433,7 +433,7 @@ struct FactorySharingSheet: View {
                 if !net.settings.isOn {
                     Section {
                         AdaptiveCardLayout(minInfoWidth: 200) {
-                            Text("Nobody may connect to this Mindmill yet, so this only takes effect once you allow it.")
+                            Text("Nobody may connect to this MindWheel yet, so this only takes effect once you allow it.")
                                 .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                             Button("Network Settings…") { SettingsPane.network.select(); openSettings() }
                         }

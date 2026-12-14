@@ -12,13 +12,13 @@ public final class UsageCenter {
     /// The limit that is reached, until sessions may carry on (`ClaudeLimit.resumeAt`).
     public private(set) var limit: ClaudeLimit?
 
-    @ObservationIgnored unowned let engine: MindmillEngine
+    @ObservationIgnored unowned let engine: MindWheelEngine
     @ObservationIgnored var storeURL: URL
     @ObservationIgnored private var loaded = false
     /// Called after usage or the limit changes.
     @ObservationIgnored public var onChange: [() -> Void] = []
 
-    init(engine: MindmillEngine, storeURL: URL) {
+    init(engine: MindWheelEngine, storeURL: URL) {
         self.engine = engine
         self.storeURL = storeURL
         loadIfNeeded()

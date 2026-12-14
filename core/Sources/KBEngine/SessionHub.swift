@@ -87,7 +87,7 @@ public final class SessionHub {
         }
     }
 
-    @ObservationIgnored unowned let engine: MindmillEngine
+    @ObservationIgnored unowned let engine: MindWheelEngine
     @ObservationIgnored public private(set) var loaded = false
     /// When each session last sent the overview session a message.
     @ObservationIgnored public var reportedToOverseer: [String: Date] = [:]
@@ -106,7 +106,7 @@ public final class SessionHub {
     @ObservationIgnored public var storeURL = AppPaths.instanceFile("sessions.json")
     @ObservationIgnored public var crewDirectory: URL = CrewDir.url()
 
-    init(engine: MindmillEngine) {
+    init(engine: MindWheelEngine) {
         self.engine = engine
         doneSince = (engine.platform.defaults.dictionary(forKey: Self.doneSinceKey) as? [String: Double])?
             .mapValues(Date.init(timeIntervalSince1970:))
@@ -331,8 +331,8 @@ public final class SessionHub {
              from: nil, shown: true)
     }
 
-    /// The name other Claude sessions reach a Mindmill session by. The same across restarts, so the sessions a
-    /// project's skill started (twins) can still send it their reports after Mindmill was quit and opened again.
+    /// The name other Claude sessions reach a MindWheel session by. The same across restarts, so the sessions a
+    /// project's skill started (twins) can still send it their reports after MindWheel was quit and opened again.
     public static func agentName(_ s: WorkSession) -> String { "mindmill-" + s.id.prefix(8).lowercased() }
 
     @discardableResult
@@ -612,7 +612,7 @@ public final class SessionHub {
         return file
     }
 
-    /// A conversation from Ask Mindmill the user keeps: it leaves Questions and lists with the work in `space`.
+    /// A conversation from Ask MindWheel the user keeps: it leaves Questions and lists with the work in `space`.
     public func file(_ s: WorkSession, in space: SessionSpace) {
         s.ask = false
         if s.space != space {
@@ -625,7 +625,7 @@ public final class SessionHub {
         remoteChanged(s)
     }
 
-    /// Where a conversation from Ask Mindmill most likely belongs (`AskFiling`).
+    /// Where a conversation from Ask MindWheel most likely belongs (`AskFiling`).
     public func filingGuess(_ s: WorkSession) -> SessionSpace {
         let items = s.chat.items
         return AskFiling.guess(said: items.filter { $0.role == .user }.map(\.text),
@@ -739,7 +739,7 @@ public final class SessionHub {
     public var leads: [WorkSession] { buildSessions.filter { $0.role == .lead && !isArchived($0) }.sorted { $0.created < $1.created } }
 
     /// Build's list: leads and single sessions together, newest first; members sit under their lead. Questions
-    /// (sessions started with Ask Mindmill or a question) have their own list.
+    /// (sessions started with Ask MindWheel or a question) have their own list.
     public var topLevelBuildSessions: [WorkSession] {
         let leadIDs = Set(leads.map(\.id))
         let cutoff = Date().addingTimeInterval(-14 * 86_400)
@@ -749,7 +749,7 @@ public final class SessionHub {
         }.sorted { $0.created > $1.created }
     }
 
-    /// Build's questions: sessions started with Ask Mindmill or a question, most recently used first.
+    /// Build's questions: sessions started with Ask MindWheel or a question, most recently used first.
     public var questionBuildSessions: [WorkSession] {
         buildSessions.filter { $0.ask && $0.role != .overseer && !isArchived($0) }.sorted { $0.updated > $1.updated }
     }
@@ -784,7 +784,7 @@ public final class SessionHub {
 }
 
 extension SessionHub {
-    /// Incognito sessions leave nothing behind when Mindmill closes: they were never saved, and this deletes what
+    /// Incognito sessions leave nothing behind when MindWheel closes: they were never saved, and this deletes what
     /// Claude Code kept of their conversations.
     public func forgetIncognito() {
         for s in list where s.isIncognito {

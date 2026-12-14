@@ -1,7 +1,7 @@
 import Foundation
 
 /// An AI assistant KB can work through. KB drives one through its command line; today only Claude Code has what KB
-/// needs (its plugin with Mindmill's skills, streaming sessions, connectors and tool permissions). The others are listed so
+/// needs (its plugin with MindWheel's skills, streaming sessions, connectors and tool permissions). The others are listed so
 /// the user sees them and the rest of the app asks for an assistant by these fields, never by name.
 public struct AIProvider: Equatable, Sendable, Identifiable {
     public var id: String
@@ -63,7 +63,7 @@ public enum AITask: String, CaseIterable, Codable, Sendable, Identifiable {
         case .work: return "Plan and Build sessions, meeting prep, research, email and project scans."
         case .ask: return "Ask, and questions about a proposal before you approve it."
         case .meetings: return "The meeting companion while a meeting runs; a fast model keeps up."
-        case .voice: return "Talking to Mindmill on the Mac or phone; a fast model answers sooner."
+        case .voice: return "Talking to MindWheel on the Mac or phone; a fast model answers sooner."
         case .background: return "Tagging, checking facts and follow-ups, link suggestions, quiz questions."
         case .calendar: return "Mirroring today's and tomorrow's events; a small model is enough."
         }
@@ -87,7 +87,7 @@ public struct AISetup: Codable, Equatable, Sendable {
 
     public var brain: String
     public var tasks: [AITask: Assignment]
-    /// Assistants to put Mindmill's skills in besides those in use (`AssistantSkills`), to use them there directly.
+    /// Assistants to put MindWheel's skills in besides those in use (`AssistantSkills`), to use them there directly.
     public var skillsIn: [String]?
 
     public init(brain: String = AIProvider.claudeCode.id, tasks: [AITask: Assignment] = [:]) {
@@ -146,7 +146,7 @@ public enum Brain {
     static func forget() { cached = nil }
 }
 
-/// When the first-run setup shows: until an AI assistant is installed, and whenever the folder Mindmill is set to holds
+/// When the first-run setup shows: until an AI assistant is installed, and whenever the folder MindWheel is set to holds
 /// no knowledge base, as on a first launch or after a project's folder was picked for it.
 public enum OnboardingGate {
     public static let completedKey = "onboardingCompleted"
@@ -181,16 +181,16 @@ public enum OnboardingGate {
     }
 }
 
-/// A folder offered as the knowledge base: Mindmill's own folder for all of the user's projects, never a project's.
+/// A folder offered as the knowledge base: MindWheel's own folder for all of the user's projects, never a project's.
 public enum KnowledgeBaseFolder: Equatable, Sendable {
-    /// Doesn't exist yet; Mindmill makes it.
+    /// Doesn't exist yet; MindWheel makes it.
     case new
     case empty
     case knowledgeBase
     /// Holds other things; what it looks like, for the message.
     case inUse(String)
 
-    public static let suggestedPath = "~/Mindmill/knowledgebase"
+    public static let suggestedPath = "~/MindWheel/knowledgebase"
 
     static let ignored: Set<String> = [".DS_Store", ".localized", "Icon\r"]
     static let codeMarkers = ["package.json", "Package.swift", "build.gradle", "build.gradle.kts", "pom.xml", "Cargo.toml",
@@ -218,17 +218,17 @@ public enum KnowledgeBaseFolder: Equatable, Sendable {
 
     public var message: String {
         switch self {
-        case .new: return "New folder. Mindmill makes it and starts your knowledge base there."
-        case .empty: return "Empty folder. Mindmill starts your knowledge base here."
-        case .knowledgeBase: return "An existing Mindmill knowledge base. Mindmill opens it."
+        case .new: return "New folder. MindWheel makes it and starts your knowledge base there."
+        case .empty: return "Empty folder. MindWheel starts your knowledge base here."
+        case .knowledgeBase: return "An existing MindWheel knowledge base. MindWheel opens it."
         case .inUse(let what):
-            return "This is \(what), not an empty folder. The knowledge base is Mindmill's own folder for all your projects, so pick an empty or new one (such as \(Self.suggestedPath)) and add your projects below."
+            return "This is \(what), not an empty folder. The knowledge base is MindWheel's own folder for all your projects, so pick an empty or new one (such as \(Self.suggestedPath)) and add your projects below."
         }
     }
 }
 
 /// Setting up the tools KB reaches (work tracker, mail, calendar, chat, docs) with Claude as the middle man: the
-/// app collects what the user wants, and a Claude session checks, connects and writes Mindmill's settings.
+/// app collects what the user wants, and a Claude session checks, connects and writes MindWheel's settings.
 public enum SourceSetup {
     public struct Tracker: Equatable, Sendable, Identifiable {
         public var kind: String
@@ -238,11 +238,11 @@ public enum SourceSetup {
     }
 
     public static let trackers: [Tracker] = [
-        Tracker(kind: "azure-devops", title: "Azure DevOps", note: "Boards, sprints and pull requests; Mindmill talks to it directly."),
+        Tracker(kind: "azure-devops", title: "Azure DevOps", note: "Boards, sprints and pull requests; MindWheel talks to it directly."),
         Tracker(kind: "jira", title: "Jira", note: "Through Claude's Atlassian connector."),
         Tracker(kind: "github", title: "GitHub Issues", note: "Through Claude's GitHub connector."),
         Tracker(kind: "linear", title: "Linear", note: "Through Claude's Linear connector."),
-        Tracker(kind: "local", title: "Mindmill's own tracker", note: "Features, PBIs, bugs and tasks kept in the knowledge base. Nothing to connect."),
+        Tracker(kind: "local", title: "MindWheel's own tracker", note: "Features, PBIs, bugs and tasks kept in the knowledge base. Nothing to connect."),
     ]
 
     public struct Scope: Equatable, Sendable {
@@ -262,7 +262,7 @@ public enum SourceSetup {
     /// is what `claude mcp list` showed.
     public static func brief(tracker: String?, tools: [String], calendar: CalendarSource = .none, scopes: [Scope],
                              connected: [ClaudeConnectors.Server]) -> String {
-        var out = ["Help me set up the tools Mindmill works with. You are the middle man: check what is connected, walk me through connecting what is missing, and write Mindmill's settings. Ask one thing at a time, with choices where you can. Change nothing besides Mindmill's settings and Claude's connectors."]
+        var out = ["Help me set up the tools MindWheel works with. You are the middle man: check what is connected, walk me through connecting what is missing, and write MindWheel's settings. Ask one thing at a time, with choices where you can. Change nothing besides MindWheel's settings and Claude's connectors."]
 
         let reach = connected.map { "\($0.displayName) (\($0.status.rawValue))" }
         out.append("## Connected to Claude now\n\n" + (reach.isEmpty ? "Nothing yet." : reach.joined(separator: ", "))
@@ -297,16 +297,16 @@ public enum SourceSetup {
 
         if calendar.isSet {
             let state = calendar.server(in: connected)?.status
-            var steps = "## Calendar: \(calendar.title)\n\nMindmill mirrors its meetings as meeting files. \(calendar.brief)\n"
+            var steps = "## Calendar: \(calendar.title)\n\nMindWheel mirrors its meetings as meeting files. \(calendar.brief)\n"
             switch state {
             case .connected?:
                 steps += "- It is connected: check it answers by listing today's events, one only."
             case .some:
-                steps += "- It needs signing in again: send me to claude.ai → Settings → Connectors (https://claude.ai/settings/connectors) for a claude.ai connector, else to Mindmill's Settings → Connections → Sign In, wait until I say it's done, and check again."
+                steps += "- It needs signing in again: send me to claude.ai → Settings → Connectors (https://claude.ai/settings/connectors) for a claude.ai connector, else to MindWheel's Settings → Connections → Sign In, wait until I say it's done, and check again."
             case nil:
                 steps += "- It isn't connected. Tell me to add it at claude.ai → Settings → Connectors (https://claude.ai/settings/connectors), wait until I say it's done, and check again with `claude mcp list`."
             }
-            steps += "\n- When it answers, run `kb sync calendar` and tell me what it said. If I'd rather not connect it, tell me I can choose No calendar in Mindmill's Settings → Connections."
+            steps += "\n- When it answers, run `kb sync calendar` and tell me what it said. If I'd rather not connect it, tell me I can choose No calendar in MindWheel's Settings → Connections."
             out.append(steps)
         }
 
@@ -317,10 +317,10 @@ public enum SourceSetup {
                 return "- \(s.title): " + (have ? "connected; check it answers with one small read." : "not connected. \(s.note)")
             }
             out.append("## Other tools\n\n" + lines.joined(separator: "\n")
-                       + "\n\nFor one that isn't connected, send me to claude.ai → Settings → Connectors, or for a tool with its own MCP address, to Mindmill's Settings → Connections → Add a Tool. One that needs signing in again: Settings → Connections → Sign In.")
+                       + "\n\nFor one that isn't connected, send me to claude.ai → Settings → Connectors, or for a tool with its own MCP address, to MindWheel's Settings → Connections → Add a Tool. One that needs signing in again: Settings → Connections → Sign In.")
         }
 
-        out.append("Mindmill's skills use the tools saved with `kb tools` (mail, chat, calendar, documents) and each scope's tracker. When I tell you I use a different one for something, save it with `kb tools set <area> <tool>`.")
+        out.append("MindWheel's skills use the tools saved with `kb tools` (mail, chat, calendar, documents) and each scope's tracker. When I tell you I use a different one for something, save it with `kb tools set <area> <tool>`.")
         out.append("End with a short table: each tool, whether it works now, and what is left for me to do.")
         return out.joined(separator: "\n\n")
     }

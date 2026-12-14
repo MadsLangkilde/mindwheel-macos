@@ -1,6 +1,6 @@
 import Foundation
 
-/// Mindmill's own work tracker for a scope that doesn't use Azure DevOps or Jira: features, PBIs, bugs and tasks, with
+/// MindWheel's own work tracker for a scope that doesn't use Azure DevOps or Jira: features, PBIs, bugs and tasks, with
 /// optional sprints, kept in `<scope>/work.json`. The `kb work` CLI reads and writes the same file; keys the app
 /// doesn't know are kept when it saves.
 public struct LocalTracker: Equatable, Sendable {
@@ -308,7 +308,7 @@ public struct LocalTracker: Equatable, Sendable {
 
     /// The text an implementing session gets: the item with its description, acceptance criteria and tasks.
     public func brief(_ item: Item) -> String {
-        var out = "\(item.kind.short) #\(item.id) in Mindmill's own tracker: \(item.title)\n"
+        var out = "\(item.kind.short) #\(item.id) in MindWheel's own tracker: \(item.title)\n"
         if let p = self.item(item.parent) { out += "Part of feature #\(p.id): \(p.title)\n" }
         if !item.description.isEmpty { out += "\n## Description\n\n\(item.description)\n" }
         if item.kind == .bug, !item.repro.isEmpty { out += "\n## Steps to reproduce\n\n\(item.repro)\n" }

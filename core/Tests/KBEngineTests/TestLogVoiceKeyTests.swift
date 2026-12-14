@@ -9,13 +9,13 @@ import Testing
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("kb-testlog-\(UUID().uuidString)")
     let defaults = UserDefaults(suiteName: "kb-testlog-\(UUID().uuidString)")!
 
-    func makeEngine(secrets: SecretStore = MemorySecretStore()) throws -> MindmillEngine {
+    func makeEngine(secrets: SecretStore = MemorySecretStore()) throws -> MindWheelEngine {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try #"{"version": 1, "projects": [{"id": "alpha", "title": "Alpha", "paths": []}]}"#
             .write(to: root.appendingPathComponent("kb.json"), atomically: true, encoding: .utf8)
         let platform = EnginePlatform(name: "Windows", machineWord: "PC", secrets: secrets, transport: FakeTransport(),
                                       defaults: defaults, pluginRoot: { "/nonexistent" })
-        let engine = MindmillEngine(rootPath: root.path, platform: platform, remoteFolder: root.appendingPathComponent("remote"))
+        let engine = MindWheelEngine(rootPath: root.path, platform: platform, remoteFolder: root.appendingPathComponent("remote"))
         engine.isolate(in: root.appendingPathComponent("data"))
         engine.reload()
         return engine

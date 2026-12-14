@@ -21,13 +21,13 @@ public final class ScanRunner {
     /// A scan was thrown away.
     @ObservationIgnored public var onDeleted: ((String) -> Void)?
 
-    @ObservationIgnored unowned let engine: MindmillEngine
+    @ObservationIgnored unowned let engine: MindWheelEngine
     @ObservationIgnored var chats: [String: ClaudeChat] = [:]
     @ObservationIgnored var lastRead = Date.distantPast
     @ObservationIgnored var loaded = false
     @ObservationIgnored public var directory: URL = ScanDir.url()
 
-    init(engine: MindmillEngine) {
+    init(engine: MindWheelEngine) {
         self.engine = engine
     }
 

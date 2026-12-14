@@ -56,7 +56,7 @@ public enum AzureSignIn {
 
     /// What a session is told once the sign-in works again.
     public static func resumeMessage(expires: String?) -> String {
-        "I signed in to Azure again from Mindmill, and the Azure DevOps token check passes now"
+        "I signed in to Azure again from MindWheel, and the Azure DevOps token check passes now"
             + (expires.map { " (it expires \($0))" } ?? "") + ". Carry on with what failed."
     }
 }

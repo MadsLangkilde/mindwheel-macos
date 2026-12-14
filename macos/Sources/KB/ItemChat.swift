@@ -22,7 +22,7 @@ extension AppModel {
     }
 }
 
-/// Under an item's header: Ask Mindmill, or its conversation when it has one.
+/// Under an item's header: Ask MindWheel, or its conversation when it has one.
 struct ItemAskButton: View {
     @Environment(AppModel.self) private var model
     let id: EntryID
@@ -36,7 +36,7 @@ struct ItemAskButton: View {
             Button {
                 if open { model.closeItemChat(id) } else { model.openItemChat(id, title: title) }
             } label: {
-                Label(said > 0 ? (open ? "Hide the Conversation" : "Conversation · \(said)") : "Ask Mindmill",
+                Label(said > 0 ? (open ? "Hide the Conversation" : "Conversation · \(said)") : "Ask MindWheel",
                       systemImage: said > 0 ? "bubble.left.and.text.bubble.right" : "sparkles")
             }
             .controlSize(.small)
@@ -57,7 +57,7 @@ struct ItemChatPanel: View {
         VStack(spacing: 0) {
             if let s = model.itemChat(id) {
                 ChipRow(spacing: 8) {
-                    Label("Mindmill on “\(title)”", systemImage: "sparkles")
+                    Label("MindWheel on “\(title)”", systemImage: "sparkles")
                         .font(.callout.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
                     if s.attached, s.chat.items.contains(where: { $0.role == .user }) {

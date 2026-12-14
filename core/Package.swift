@@ -1,7 +1,7 @@
 // swift-tools-version:6.0
 import PackageDescription
 
-// The code Mindmill's apps share: KBCore (data, rules, parsing, protocol, state machines) and KBEngine (the engine
+// The code MindWheel's apps share: KBCore (data, rules, parsing, protocol, state machines) and KBEngine (the engine
 // work behind the UI: Claude sessions, voice, the companion hub). Plain Foundation only, so it builds for macOS and
 // Windows; anything platform-specific sits behind `#if canImport` or an adapter protocol (see README.md).
 let package = Package(

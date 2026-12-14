@@ -75,9 +75,9 @@ public final class WorkSession: Identifiable {
     public var overviewAsk: OverviewAsk?
     /// What became of its pull request once it was merged or closed; its line stays in the conversation.
     public var prOutcome: PROutcome?
-    /// Started with Ask Mindmill or a question: kept, but listed under Questions, apart from the work sessions.
+    /// Started with Ask MindWheel or a question: kept, but listed under Questions, apart from the work sessions.
     public var ask = false
-    /// Claude Code runs it in the background (`claude --bg`, started by a project's skill): Mindmill only shows it.
+    /// Claude Code runs it in the background (`claude --bg`, started by a project's skill): MindWheel only shows it.
     public var background: BackgroundRun?
     /// It asked the user to trust folders in Claude Code (`kb crew trust`) and waits for the answer.
     public var trustAsk: TrustAsk?
@@ -89,14 +89,14 @@ public final class WorkSession: Identifiable {
     @ObservationIgnored var backgroundBlocked = false
     /// What it does right now, from its transcript and its helpers' (`BackgroundActivity`).
     public var backgroundActivity: String?
-    /// What it is doing now, whoever runs it: Mindmill's own chat, or Claude Code for a background session.
+    /// What it is doing now, whoever runs it: MindWheel's own chat, or Claude Code for a background session.
     public var liveActivity: String? { background != nil ? backgroundActivity : chat.activity }
-    /// Working now: Mindmill's chat runs a turn, or Claude Code (or a helper of it) works on a background session.
+    /// Working now: MindWheel's chat runs a turn, or Claude Code (or a helper of it) works on a background session.
     public var isWorkingNow: Bool { background != nil ? backgroundState == .working : chat.isBusy }
-    /// The user's messages to it from Mindmill, shown at once, until its transcript has them too.
+    /// The user's messages to it from MindWheel, shown at once, until its transcript has them too.
     @ObservationIgnored var backgroundEcho: [String] = []
     @ObservationIgnored var promptReading = false
-    /// Its folder was deleted outside Mindmill (`FolderGone`).
+    /// Its folder was deleted outside MindWheel (`FolderGone`).
     public var folderGone = false
     /// How far its transcript has been read.
     @ObservationIgnored public var transcriptRead: UInt64 = 0
@@ -246,7 +246,7 @@ public final class WorkSession: Identifiable {
 
     public var isLead: Bool { role == .lead }
 
-    /// The general assistant: a Plan session with every Mindmill action as a tool.
+    /// The general assistant: a Plan session with every MindWheel action as a tool.
     public var isAssistant: Bool { about == SessionRecord.assistantAbout }
 
     /// The work items this session created, worked out again only when the conversation grows.

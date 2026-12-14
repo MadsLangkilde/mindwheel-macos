@@ -2,10 +2,10 @@ import Foundation
 
 /// The tracker a scope's work lives in, by name, and where its items open in a browser.
 public enum TrackerLink {
-    /// The tracker's name as the user knows it ("Azure DevOps", "Jira", "Mindmill" for its own tracker).
+    /// The tracker's name as the user knows it ("Azure DevOps", "Jira", "MindWheel" for its own tracker).
     public static func name(_ kind: String) -> String {
         switch kind {
-        case "local": return "Mindmill"
+        case "local": return "MindWheel"
         case "jira": return "Jira"
         case "github": return "GitHub"
         case "linear": return "Linear"
@@ -22,7 +22,7 @@ public enum TrackerLink {
         return "Azure DevOps"
     }
 
-    /// The item's page in the tracker, or nil when it has none (Mindmill's own tracker) or the settings are missing.
+    /// The item's page in the tracker, or nil when it has none (MindWheel's own tracker) or the settings are missing.
     /// `item` is a number, or a Jira key such as `APP-12` (a bare number gets the project key in front).
     public static func url(kind: String, organization: String, project: String, item: String) -> URL? {
         let org = organization.trimmingCharacters(in: .whitespaces)

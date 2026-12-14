@@ -49,7 +49,7 @@ extension AppModel {
             let scope = try scopeParam(p)
             guard let id = Self.intParam(p["id"]), let item = trackerItems(scope: scope).first(where: { $0.id == id }) ?? workItem(id)
             else { throw ActionError("I can't find that work item.") }
-            guard canAlignTags(item) else { throw ActionError("This tracker doesn't take Mindmill's tags.") }
+            guard canAlignTags(item) else { throw ActionError("This tracker doesn't take MindWheel's tags.") }
             alignTags(item)
             return ActionResult("Writing its tags to the tracker.")
         }

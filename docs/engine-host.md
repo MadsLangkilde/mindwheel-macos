@@ -1,13 +1,13 @@
 # Engine host: a desktop shell talking to the shared engine
 
-On the Mac, the engine (`MindmillEngine` in KBEngine, `core/`) runs inside the SwiftUI app. On Windows it runs in its
-own process, `mindmill-engine.exe` (`~/projects/mindmill-windows/engine`), and the WinUI shell
-(`~/projects/mindmill-windows/src`) is its client. This file is the contract between them. Everything in
+On the Mac, the engine (`MindWheelEngine` in KBEngine, `core/`) runs inside the SwiftUI app. On Windows it runs in its
+own process, `mindmill-engine.exe` (`~/projects/mindwheel-windows/engine`), and the WinUI shell
+(`~/projects/mindwheel-windows/src`) is its client. This file is the contract between them. Everything in
 [remote-api.md](remote-api.md) applies; this file adds what a desktop shell needs.
 
 ## Finding and starting the engine
 
-- The engine writes `engine.json` in its data folder when it listens: `%APPDATA%\Mindmill\engine.json` (macOS:
+- The engine writes `engine.json` in its data folder when it listens: `%APPDATA%\MindWheel\engine.json` (macOS:
   `~/Library/Application Support/KB/engine.json`; `MINDMILL_DATA` or `--data` moves the folder):
   `{"port": 51234, "token": "<32 random bytes, hex>", "pid": 4321, "version": 1}`. Only the user can read it. The
   engine removes it when it stops. A file with a `version` newer than the shell knows means: update the shell.
@@ -162,9 +162,9 @@ compatibility check's finding) and their deliveries fail with it. Web pages get 
 ### Secrets
 
 Secrets (voice API keys, the phones' TLS identity's password) never cross the socket. On Windows they are generic
-credentials in the Credential Manager, target `Mindmill/<name>`, the value UTF-8, user name `Mindmill`, persisted
+credentials in the Credential Manager, target `MindWheel/<name>`, the value UTF-8, user name `MindWheel`, persisted
 `CRED_PERSIST_LOCAL_MACHINE`. Names: voice API keys are `voice-api/<provider>` (`openai`, `gemini`, `grok`), so the
-target is **`Mindmill/voice-api/openai`**. The shell's Settings writes and deletes the key there itself (it never
+target is **`MindWheel/voice-api/openai`**. The shell's Settings writes and deletes the key there itself (it never
 reads it back except to say whether one is set); the engine reads it when a conversation starts, so no message is
 needed after a change. The provider to use is the `settings.voice` action's business (`voice.config` says which).
 
@@ -176,12 +176,12 @@ the shell terminates the phones' TLS and forwards each phone's WebSocket to the 
 
 1. When phone access is on (`remote.enabled`), the engine asks the shell `platform.phones.listen` `{port}`.
 2. The shell listens on all interfaces at `port` with `SslStream` and a self-signed certificate it creates once
-   (RSA 2048 or ECDSA P-256, CN `Mindmill`, 10 years) and keeps in the user's certificate store
+   (RSA 2048 or ECDSA P-256, CN `MindWheel`, 10 years) and keeps in the user's certificate store
    (`CurrentUser\My`, private key not exportable). It answers `{fingerprint}`: SHA-256 of the certificate's DER bytes,
    lower-case hex, which phones pin from the pairing invite. Port taken: answer an error with a message.
 3. For each phone the shell completes TLS and the phone's WebSocket upgrade (any path), then opens a WebSocket to
    `ws://127.0.0.1:<engine port>/phone` with the header `Authorization: Bearer <engine.json token>` (and, for logs,
-   `X-Mindmill-Peer: <phone ip:port>`). The engine refuses `/phone` without the token (HTTP 401).
+   `X-MindWheel-Peer: <phone ip:port>`). The engine refuses `/phone` without the token (HTTP 401).
 4. It relays message by message both ways: text as text, binary as binary, unchanged. When either side closes, it
    closes the other. Pings are answered on each hop by its own end.
 5. `platform.phones.stop` (phone access turned off): stop listening and close every phone connection. The engine also

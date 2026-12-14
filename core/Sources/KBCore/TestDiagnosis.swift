@@ -10,14 +10,14 @@ public struct TestDiagnosis: Codable, Equatable, Sendable {
         /// Fix testing: stop what hangs (builds, Gradle's daemons, dev servers), read the shell's settings again and
         /// look at the machine's tools again (`test.repair`).
         case repair
-        /// Restart Mindmill.
+        /// Restart MindWheel.
         case restart
 
         public var title: String {
             switch self {
             case .retry: return "Build Again"
             case .repair: return "Fix Testing"
-            case .restart: return "Restart Mindmill"
+            case .restart: return "Restart MindWheel"
             }
         }
     }
@@ -48,7 +48,7 @@ public struct TestDiagnosis: Codable, Equatable, Sendable {
     }
 
     public static let stoppedMessage = "You stopped it."
-    public static let interruptedMessage = "Mindmill closed while this was building, so it never finished."
+    public static let interruptedMessage = "MindWheel closed while this was building, so it never finished."
 
     /// `message` is what the delivery already says; `log` what it printed; `ending` how its last command ended.
     public static func of(message: String?, log: String, ending: Ending?, machine: String = "Mac") -> TestDiagnosis {
@@ -64,8 +64,8 @@ public struct TestDiagnosis: Codable, Equatable, Sendable {
             return TestDiagnosis(title: "You stopped it", detail: "Nothing was delivered.", fixes: [.retry])
         }
         if message == interruptedMessage {
-            return TestDiagnosis(title: "Mindmill closed during the build",
-                                 detail: "Mindmill quit or restarted while this was building. Build it again.", fixes: [.retry])
+            return TestDiagnosis(title: "MindWheel closed during the build",
+                                 detail: "MindWheel quit or restarted while this was building. Build it again.", fixes: [.retry])
         }
         if case .timedOut(let seconds) = ending {
             return TestDiagnosis(title: "It took too long",
@@ -74,7 +74,7 @@ public struct TestDiagnosis: Codable, Equatable, Sendable {
         }
         if ending == .couldNotStart {
             return TestDiagnosis(title: "The build couldn't start",
-                                 detail: "The \(machine)'s shell didn't run the build command\(message.map { ": \($0)" } ?? "."). Restarting Mindmill usually fixes this.",
+                                 detail: "The \(machine)'s shell didn't run the build command\(message.map { ": \($0)" } ?? "."). Restarting MindWheel usually fixes this.",
                                  fixes: [.restart, .retry])
         }
         if has(["Timeout waiting to lock", "is currently in use by another Gradle instance", "Gradle could not start your build",
@@ -87,14 +87,14 @@ public struct TestDiagnosis: Codable, Equatable, Sendable {
         if has(["Unsupported class file major version", "UnsupportedClassVersionError", "requires Java ", "Android Gradle plugin requires Java",
                 "invalid source release", "Unsupported Java", "incompatible with the Java version"]) {
             return TestDiagnosis(title: "The wrong Java",
-                                 detail: withError("The project needs another Java than the one the build found. Set JAVA_HOME in your shell profile (~/.zshrc) to the JDK it needs, then fix testing so Mindmill reads it again."),
+                                 detail: withError("The project needs another Java than the one the build found. Set JAVA_HOME in your shell profile (~/.zshrc) to the JDK it needs, then fix testing so MindWheel reads it again."),
                                  fixes: [.repair, .retry])
         }
         if has(["command not found", "JAVA_HOME is not set", "Unable to locate a Java Runtime", "No Java runtime present",
                 "SDK location not found", "ANDROID_HOME", "ANDROID_SDK_ROOT", "xcrun: error", "xcode-select: error",
                 "no such file or directory: ./gradlew", "Permission denied"]) {
             return TestDiagnosis(title: "The build couldn't find its tools",
-                                 detail: withError("The build ran without everything your shell sets up (PATH, JAVA_HOME, the Android SDK). That happens when Mindmill started before your shell's settings could be read. Fix testing reads them again; if that doesn't help, restart Mindmill."),
+                                 detail: withError("The build ran without everything your shell sets up (PATH, JAVA_HOME, the Android SDK). That happens when MindWheel started before your shell's settings could be read. Fix testing reads them again; if that doesn't help, restart MindWheel."),
                                  fixes: [.repair, .restart, .retry])
         }
         if has(["No space left on device"]) {
@@ -124,7 +124,7 @@ public struct TestDiagnosis: Codable, Equatable, Sendable {
             return TestDiagnosis(title: "It couldn't build", detail: message, fixes: [.repair, .retry])
         }
         return TestDiagnosis(title: "The build failed",
-                             detail: withError("See the output for what went wrong. If it worked before and fails for no clear reason, fix testing, or restart Mindmill."),
+                             detail: withError("See the output for what went wrong. If it worked before and fails for no clear reason, fix testing, or restart MindWheel."),
                              fixes: [.retry, .repair, .restart])
     }
 }

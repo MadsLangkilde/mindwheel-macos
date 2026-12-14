@@ -6,7 +6,7 @@ import KBCore
 // portable default here that works anywhere Foundation does.
 
 /// Secrets the engine keeps for the user (voice API keys, the TLS identity's password). macOS: the login Keychain.
-/// Windows: Credential Manager (`CredWriteW`, target `Mindmill/<name>`), never sent to the shell.
+/// Windows: Credential Manager (`CredWriteW`, target `MindWheel/<name>`), never sent to the shell.
 public protocol SecretStore: AnyObject {
     func secret(_ name: String) -> String?
     /// nil or empty removes it.
@@ -40,7 +40,7 @@ public final class MemorySecretStore: SecretStore, @unchecked Sendable {
 
 /// Secrets in one JSON file only the user can read (0600, in a 0700 folder). The Mac keeps them here, not in the
 /// login Keychain: macOS asks for the password before each new build of an ad-hoc signed app may read a Keychain
-/// item, and Mindmill is rebuilt often. `legacy` is where earlier builds kept them: a secret only there moves here
+/// item, and MindWheel is rebuilt often. `legacy` is where earlier builds kept them: a secret only there moves here
 /// the first time it's read, and from then on only this file counts for it (removing it doesn't bring the old copy
 /// back).
 public final class FileSecretStore: SecretStore, @unchecked Sendable {
@@ -223,7 +223,7 @@ public protocol CompanionListening: AnyObject {
     var onConnection: ((CompanionConnection) -> Void)? { get set }
     func start()
     func cancel()
-    /// Announces (or stops announcing, nil) the listener on the local network, so nearby Mindmills find it.
+    /// Announces (or stops announcing, nil) the listener on the local network, so nearby MindWheels find it.
     func advertise(_ advert: CompanionAdvert?)
 }
 
@@ -243,7 +243,7 @@ public struct CompanionAdvert: Equatable, Sendable {
     }
 }
 
-/// A Mindmill announced nearby.
+/// A MindWheel announced nearby.
 public struct NearbyService: Equatable, Sendable, Identifiable {
     public var name: String
     public var txt: [String: String]
@@ -261,15 +261,15 @@ public enum DialTarget: Equatable, Sendable {
     case host(String, port: Int)
 }
 
-/// Connecting to other people's Mindmills: finding them nearby and opening a TLS WebSocket that only accepts the
+/// Connecting to other people's MindWheels: finding them nearby and opening a TLS WebSocket that only accepts the
 /// certificate with `fingerprint` (SHA-256 of its DER bytes, hex).
 public protocol CompanionDialing: AnyObject {
     @MainActor func browse(_ changed: @escaping @MainActor ([NearbyService]) -> Void)
     @MainActor func stopBrowsing()
     /// A connection that isn't started yet; `start` opens it, and `onClose` comes when it fails or ends.
     @MainActor func dial(_ target: DialTarget, fingerprint: String) -> CompanionConnection
-    /// The certificate fingerprint a Mindmill at `host` shows, without trusting it; nil when nothing answers there.
-    /// Only for finding Mindmills on the tailnet: connecting still pins it.
+    /// The certificate fingerprint a MindWheel at `host` shows, without trusting it; nil when nothing answers there.
+    /// Only for finding MindWheels on the tailnet: connecting still pins it.
     @MainActor func fingerprint(host: String, port: Int) async -> String?
     /// Sends one line over plain TCP and gives back the one-line answer; nil when nothing answers. For pairing offers.
     @MainActor func send(line: String, host: String, port: Int) async -> String?

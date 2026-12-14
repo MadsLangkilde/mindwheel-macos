@@ -2,7 +2,7 @@ import Foundation
 import KBCore
 import Observation
 
-/// `engine.sprints`: each tracker's sprints around today (`kb sprint status`), what Mindmill remembers of them
+/// `engine.sprints`: each tracker's sprints around today (`kb sprint status`), what MindWheel remembers of them
 /// (`SprintWatch`: a sprint that ended, a review waiting or snoozed), the sprint review and its decisions, and what is
 /// ready to start. The Mac's sprint banners and review sheet and the `sprint.*` actions share it.
 @MainActor
@@ -16,12 +16,12 @@ public final class SprintCenter {
     @ObservationIgnored public var watchURL: URL {
         didSet { watch = SprintWatch.load(from: watchURL) }
     }
-    /// Mindmill's own tracker changed for these scopes (a sprint added, decisions applied): the host rereads its copy.
+    /// MindWheel's own tracker changed for these scopes (a sprint added, decisions applied): the host rereads its copy.
     @ObservationIgnored public var onLocalTrackerChanged: (([String]) -> Void)?
 
-    @ObservationIgnored unowned let engine: MindmillEngine
+    @ObservationIgnored unowned let engine: MindWheelEngine
 
-    init(engine: MindmillEngine, watchURL: URL) {
+    init(engine: MindWheelEngine, watchURL: URL) {
         self.engine = engine
         self.watchURL = watchURL
         watch = SprintWatch.load(from: watchURL)
@@ -114,7 +114,7 @@ public final class SprintCenter {
         return results
     }
 
-    /// Adds the next sprint to Mindmill's own tracker of `t`.
+    /// Adds the next sprint to MindWheel's own tracker of `t`.
     public func createNext(_ t: TrackerSprints, scope: String, name: String? = nil, start: String? = nil,
                            finish: String? = nil) async throws -> SprintInfo {
         var args = ["sprint", "create", "--scope", t.scopes.first ?? scope, "--json"]
@@ -164,7 +164,7 @@ public final class SprintCenter {
         if tracker(scope: scope) == nil { try await load(force: true) }
         guard let t = tracker(scope: scope) else { throw ActionError("\(scope) has no tracker with sprints.") }
         if t.throughClaude { throw ActionError("\(t.trackerName)'s sprints are read through \(Brain.name). Start a session to review them with its connector.") }
-        guard t.reachable else { throw ActionError("Mindmill can't read the sprints: \(t.note)") }
+        guard t.reachable else { throw ActionError("MindWheel can't read the sprints: \(t.note)") }
         guard let sprint = watch.pending(t.key, today: KBDate.today())?.sprint ?? t.previous
         else { throw ActionError("No sprint has finished yet in \(t.trackerName).") }
         return (t.scopes.first ?? scope, t, sprint)
@@ -192,7 +192,7 @@ public final class SprintCenter {
     }
 }
 
-extension MindmillEngine {
+extension MindWheelEngine {
     func registerSprintActions() {
         let a = actions
 
@@ -235,7 +235,7 @@ extension MindmillEngine {
                 case .ended: return "\(t.trackerName): \(t.previous?.name ?? "the last sprint") has ended and no sprint follows it"
                 case .between: return "\(t.trackerName): between sprints" + (t.next.map { ", \($0.name) starts \(ActionText.shortDate($0.start))" } ?? "")
                 case .off: return "\(t.trackerName): sprints are off"
-                case .unknown: return t.throughClaude ? "\(t.trackerName) is read through \(Brain.name), not by Mindmill" : "\(t.trackerName): \(t.note)"
+                case .unknown: return t.throughClaude ? "\(t.trackerName) is read through \(Brain.name), not by MindWheel" : "\(t.trackerName): \(t.note)"
                 case .none, .upcoming: return "\(t.trackerName): no sprint running"
                 }
             }
@@ -298,8 +298,8 @@ extension MindmillEngine {
             if sprints.tracker(scope: scope) == nil { try await sprints.load(force: true) }
             guard let t = sprints.tracker(scope: scope) else { throw ActionError("\(scope) has no tracker with sprints.") }
             guard t.canCreate else {
-                throw ActionError(t.createURL.isEmpty ? "Mindmill can't add sprints to \(t.trackerName)."
-                                  : "Mindmill doesn't create iterations in \(t.trackerName). Add the next sprint at \(t.createURL) and select it for the team.")
+                throw ActionError(t.createURL.isEmpty ? "MindWheel can't add sprints to \(t.trackerName)."
+                                  : "MindWheel doesn't create iterations in \(t.trackerName). Add the next sprint at \(t.createURL) and select it for the team.")
             }
             let made = try await sprints.createNext(t, scope: scope, name: p["name"]?.string, start: p["start"]?.string, finish: p["finish"]?.string)
             return ActionResult("Added \(made.name), \(ActionText.shortDate(made.start)) to \(ActionText.shortDate(made.finish)).", data: .from(made))

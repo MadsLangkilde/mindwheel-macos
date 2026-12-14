@@ -1,15 +1,15 @@
 import Foundation
 
-/// A Mindmill instance: a knowledge base of its own (a folder with its projects and scopes) with Mindmill's own data
+/// A MindWheel instance: a knowledge base of its own (a folder with its projects and scopes) with MindWheel's own data
 /// for it (sessions, factories, tests). One is open at a time. kb's config lists them next to `root`, the open one's
 /// folder, which `kb` and the skills read, and `instance`, the open one's id.
-public struct MindmillInstance: Codable, Equatable, Sendable, Identifiable {
+public struct MindWheelInstance: Codable, Equatable, Sendable, Identifiable {
     public var id: String
     public var name: String
     /// The folder as written in the config, `~` for the home folder.
     public var root: String
 
-    /// The first instance keeps Mindmill's data where it always was.
+    /// The first instance keeps MindWheel's data where it always was.
     public static let mainID = "main"
 
     public init(id: String, name: String, root: String) {
@@ -20,7 +20,7 @@ public struct MindmillInstance: Codable, Equatable, Sendable, Identifiable {
 
     public var rootURL: URL { KBConfig.rootURL(for: root) }
 
-    /// Mindmill's data for this instance in `base`, the data folder: the folder itself for the first instance, a
+    /// MindWheel's data for this instance in `base`, the data folder: the folder itself for the first instance, a
     /// folder in it for every other.
     public func dataFolder(in base: URL) -> URL {
         id == Self.mainID ? base : base.appendingPathComponent("instances", isDirectory: true).appendingPathComponent(id, isDirectory: true)
@@ -35,19 +35,19 @@ public struct InstanceError: LocalizedError, Equatable {
 
 /// The instances in kb's config and which one is open.
 public struct InstanceList: Equatable, Sendable {
-    public var instances: [MindmillInstance]
+    public var instances: [MindWheelInstance]
     public var current: String
 
-    public init(instances: [MindmillInstance], current: String) {
+    public init(instances: [MindWheelInstance], current: String) {
         self.instances = instances
         self.current = current
     }
 
-    public var open: MindmillInstance { instances.first { $0.id == current } ?? instances[0] }
+    public var open: MindWheelInstance { instances.first { $0.id == current } ?? instances[0] }
 
-    public func instance(_ id: String) -> MindmillInstance? { instances.first { $0.id == id } }
+    public func instance(_ id: String) -> MindWheelInstance? { instances.first { $0.id == id } }
 
-    public func instance(root: URL) -> MindmillInstance? {
+    public func instance(root: URL) -> MindWheelInstance? {
         let target = root.standardizedFileURL.path
         return instances.first { $0.rootURL.path == target }
     }
@@ -63,19 +63,19 @@ public struct InstanceList: Equatable, Sendable {
         return stored.listed == instances && stored.named == current
     }
 
-    static func stored(configURL: URL) -> (listed: [MindmillInstance], named: String?) {
+    static func stored(configURL: URL) -> (listed: [MindWheelInstance], named: String?) {
         let json = (try? Data(contentsOf: configURL)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
-        let listed = (json["instances"] as? [[String: Any]] ?? []).compactMap { o -> MindmillInstance? in
+        let listed = (json["instances"] as? [[String: Any]] ?? []).compactMap { o -> MindWheelInstance? in
             guard let id = o["id"] as? String, !id.isEmpty, let root = o["root"] as? String, !root.isEmpty else { return nil }
-            return MindmillInstance(id: id, name: (o["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? id, root: root)
+            return MindWheelInstance(id: id, name: (o["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? id, root: root)
         }
         return (listed, json["instance"] as? String)
     }
 
     /// `root` always belongs to an instance: the one with that folder, else the one the config says is open (its
     /// folder moved, as `kb layout migrate` does), else a new one; with no list yet, the first.
-    public static func resolve(_ listed: [MindmillInstance], root: String, named: String?) -> InstanceList {
-        var list: [MindmillInstance] = []
+    public static func resolve(_ listed: [MindWheelInstance], root: String, named: String?) -> InstanceList {
+        var list: [MindWheelInstance] = []
         for i in listed where !list.contains(where: { $0.id == i.id }) { list.append(i) }
         let rootURL = KBConfig.rootURL(for: root)
         if let hit = list.first(where: { $0.rootURL.path == rootURL.path }) { return InstanceList(instances: list, current: hit.id) }
@@ -84,11 +84,11 @@ public struct InstanceList: Equatable, Sendable {
             return InstanceList(instances: list, current: named)
         }
         if list.isEmpty {
-            return InstanceList(instances: [MindmillInstance(id: MindmillInstance.mainID, name: "Main", root: root)], current: MindmillInstance.mainID)
+            return InstanceList(instances: [MindWheelInstance(id: MindWheelInstance.mainID, name: "Main", root: root)], current: MindWheelInstance.mainID)
         }
         var made = InstanceList(instances: list, current: list[0].id)
-        let name = rootURL.lastPathComponent.isEmpty ? "Mindmill" : rootURL.lastPathComponent.capitalized
-        let new = MindmillInstance(id: made.uniqueID(for: name), name: made.uniqueName(name), root: root)
+        let name = rootURL.lastPathComponent.isEmpty ? "MindWheel" : rootURL.lastPathComponent.capitalized
+        let new = MindWheelInstance(id: made.uniqueID(for: name), name: made.uniqueName(name), root: root)
         made.instances.append(new)
         made.current = new.id
         return made
@@ -112,7 +112,7 @@ public struct InstanceList: Equatable, Sendable {
         let base = Slug.make(name, maxLength: 40)
         var id = base
         var n = 2
-        while id == MindmillInstance.mainID || instances.contains(where: { $0.id == id }) {
+        while id == MindWheelInstance.mainID || instances.contains(where: { $0.id == id }) {
             id = "\(base)-\(n)"
             n += 1
         }
@@ -131,7 +131,7 @@ public struct InstanceList: Equatable, Sendable {
 
     /// Adds an instance for the folder `root`; `InstanceFolder.prepare` makes its knowledge base.
     @discardableResult
-    public mutating func add(name: String, root: String) throws -> MindmillInstance {
+    public mutating func add(name: String, root: String) throws -> MindWheelInstance {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         try checkName(name, except: nil)
         let url = KBConfig.rootURL(for: root)
@@ -139,7 +139,7 @@ public struct InstanceList: Equatable, Sendable {
             throw InstanceError(other.rootURL.path == url.path ? "That folder is the instance \(other.name) already."
                                 : "That folder overlaps the instance \(other.name)'s folder: choose one outside it.")
         }
-        let made = MindmillInstance(id: uniqueID(for: name), name: name, root: KBConfig.abbreviateTilde(url.path))
+        let made = MindWheelInstance(id: uniqueID(for: name), name: name, root: KBConfig.abbreviateTilde(url.path))
         instances.append(made)
         return made
     }
@@ -178,7 +178,7 @@ public enum InstanceFolder {
         let state = KnowledgeBaseFolder.check(url)
         switch state {
         case .inUse(let what):
-            throw InstanceError("That folder holds \(what). Choose a new or empty folder, or one with a Mindmill knowledge base.")
+            throw InstanceError("That folder holds \(what). Choose a new or empty folder, or one with a MindWheel knowledge base.")
         case .knowledgeBase:
             return state
         case .new, .empty:

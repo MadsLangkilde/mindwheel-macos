@@ -3,14 +3,14 @@ import KBEngine
 import SwiftUI
 
 extension AppModel {
-    /// Shows this Mac's Mindmill (nil) or another one's, connecting to it if it isn't yet.
-    func selectMindmill(_ id: String?) {
+    /// Shows this Mac's MindWheel (nil) or another one's, connecting to it if it isn't yet.
+    func selectMindWheel(_ id: String?) {
         // Picked again while not connected (refused, or the connection dropped): try again.
         if let id, let link = links.all.first(where: { $0.id == id }), links.mindmills[id]?.state != .admitted {
             links.connect(link)
         }
-        guard id != selectedMindmill else { return }
-        selectedMindmill = id
+        guard id != selectedMindWheel else { return }
+        selectedMindWheel = id
         remoteScope = nil
         if let id {
             buildSelection = Self.remoteTag + id
@@ -19,9 +19,9 @@ extension AppModel {
         }
     }
 
-    var selectedMindmillName: String {
-        guard let id = selectedMindmill else { return "This Mac" }
-        return links.mindmills[id]?.link.name ?? links.all.first { $0.id == id }?.name ?? "Another Mindmill"
+    var selectedMindWheelName: String {
+        guard let id = selectedMindWheel else { return "This Mac" }
+        return links.mindmills[id]?.link.name ?? links.all.first { $0.id == id }?.name ?? "Another MindWheel"
     }
 
     /// A choice in the project selector by its name there: the scope that shows everything is All.
@@ -43,9 +43,9 @@ extension AppModel {
     }
 }
 
-/// Which Mindmill the window shows: this Mac's or another one on the network. Left of the project selector, in
+/// Which MindWheel the window shows: this Mac's or another one on the network. Left of the project selector, in
 /// Plan and Build alike.
-struct MindmillSwitcher: View {
+struct MindWheelSwitcher: View {
     @Environment(AppModel.self) private var model
     @State private var connecting = false
 
@@ -54,7 +54,7 @@ struct MindmillSwitcher: View {
         Menu {
             choice(nil, title: "This Mac")
             if !links.all.isEmpty {
-                Section("Other Mindmills") {
+                Section("Other MindWheels") {
                     ForEach(links.all) { link in
                         let owner = links.mindmills[link.id]?.displayOwner ?? link.owner
                         choice(link.id, title: owner.isEmpty ? link.name : "\(link.name) · \(owner)")
@@ -62,38 +62,38 @@ struct MindmillSwitcher: View {
                 }
             }
             Divider()
-            Button("Connect to Another Mindmill…") { connecting = true }
+            Button("Connect to Another MindWheel…") { connecting = true }
             Button("Network Settings…") { SettingsPane.network.select(); model.openSettingsAction?() }
         } label: {
             HStack(spacing: 5) {
-                Image(systemName: model.selectedMindmill == nil ? "desktopcomputer" : "network")
-                Text(model.selectedMindmillName)
-                if let id = model.selectedMindmill { LinkDot(state: links.mindmills[id]?.state) }
+                Image(systemName: model.selectedMindWheel == nil ? "desktopcomputer" : "network")
+                Text(model.selectedMindWheelName)
+                if let id = model.selectedMindWheel { LinkDot(state: links.mindmills[id]?.state) }
             }
         }
         .fixedSize()
-        .help("Which Mindmill to show: yours on this Mac, or another one you connect to")
-        .sheet(isPresented: $connecting) { ConnectMindmillSheet() }
+        .help("Which MindWheel to show: yours on this Mac, or another one you connect to")
+        .sheet(isPresented: $connecting) { ConnectMindWheelSheet() }
     }
 
     @ViewBuilder
     private func choice(_ id: String?, title: String) -> some View {
         Button {
-            model.selectMindmill(id)
+            model.selectMindWheel(id)
         } label: {
-            if id == model.selectedMindmill { Label(title, systemImage: "checkmark") } else { Text(title) }
+            if id == model.selectedMindWheel { Label(title, systemImage: "checkmark") } else { Text(title) }
         }
     }
 }
 
-/// The project or scope to show, from the Mindmill chosen beside it: All, one project, or a scope that shows
+/// The project or scope to show, from the MindWheel chosen beside it: All, one project, or a scope that shows
 /// several projects together.
 struct ScopeSwitcher: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         Group {
-            if let id = model.selectedMindmill {
+            if let id = model.selectedMindWheel {
                 remote(id)
             } else {
                 local
@@ -155,7 +155,7 @@ struct ScopeSwitcher: View {
         }
     }
 
-    // MARK: Another Mindmill
+    // MARK: Another MindWheel
 
     @ViewBuilder
     private func remote(_ id: String) -> some View {
@@ -166,7 +166,7 @@ struct ScopeSwitcher: View {
         }
     }
 
-    /// My own Mindmill elsewhere: its projects and scopes, as on this Mac.
+    /// My own MindWheel elsewhere: its projects and scopes, as on this Mac.
     private func own(_ index: KBIndex) -> some View {
         let choices = ScopeChoices(index)
         let current = model.remoteScope.flatMap { index.showsEverything($0) ? nil : index.project($0) }
@@ -190,7 +190,7 @@ struct ScopeSwitcher: View {
                 Text(current?.title ?? "All")
             }
         }
-        .help("Show all of \(model.selectedMindmillName)'s projects, one, or a scope of several")
+        .help("Show all of \(model.selectedMindWheelName)'s projects, one, or a scope of several")
     }
 
     private func shared(_ id: String) -> some View {
@@ -209,8 +209,8 @@ struct ScopeSwitcher: View {
                 Text(current?.title ?? "All")
             }
         }
-        .help(scopes.isEmpty ? "The factories \(model.selectedMindmillName) shares with you, from every project"
-              : "Show the factories \(model.selectedMindmillName) shares with you from all projects, or from one")
+        .help(scopes.isEmpty ? "The factories \(model.selectedMindWheelName) shares with you, from every project"
+              : "Show the factories \(model.selectedMindWheelName) shares with you from all projects, or from one")
     }
 
     @ViewBuilder
@@ -222,25 +222,25 @@ struct ScopeSwitcher: View {
         }
     }
 
-    /// The scopes another Mindmill's shared factories work in, once each, in the order they come.
-    static func scopes(of m: RemoteMindmill?) -> [SharedFactory.Scope] {
+    /// The scopes another MindWheel's shared factories work in, once each, in the order they come.
+    static func scopes(of m: RemoteMindWheel?) -> [SharedFactory.Scope] {
         var seen: Set<String> = []
         return (m?.factories ?? []).flatMap(\.scopes).filter { seen.insert($0.id).inserted }
     }
 }
 
-/// Plan while another Mindmill is chosen: it shares factories, not its knowledge, so there is nothing to plan here.
+/// Plan while another MindWheel is chosen: it shares factories, not its knowledge, so there is nothing to plan here.
 struct RemotePlanPlaceholder: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let name = model.selectedMindmillName
-        ListEmptyState(title: "Plan shows your own Mindmill", systemImage: "network",
+        let name = model.selectedMindWheelName
+        ListEmptyState(title: "Plan shows your own MindWheel", systemImage: "network",
                        message: "\(name) shares factories with you, not its knowledge. Its factories are in Build.") {
             ChipRow(spacing: 10) {
                 Button("Show Its Factories") { model.mode = .build }
                     .buttonStyle(.borderedProminent)
-                Button("Back to This Mac") { model.selectMindmill(nil) }
+                Button("Back to This Mac") { model.selectMindWheel(nil) }
             }
         }
     }

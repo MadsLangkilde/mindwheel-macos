@@ -12,7 +12,7 @@ public enum ImplementWay {
         if let skill {
             lines.append("Use the `\(skill)` skill as the recipe for the branch, work item tasks, review and pull request, but follow the strategy for how the work is split.")
             if strategy.spawns {
-                lines.append("Where the skill would run parts in parallel as subagents, start them as sessions under you with `kb crew start --under me` instead, so they show in the Mindmill app.")
+                lines.append("Where the skill would run parts in parallel as subagents, start them as sessions under you with `kb crew start --under me` instead, so they show in the MindWheel app.")
             }
         }
         if fast {

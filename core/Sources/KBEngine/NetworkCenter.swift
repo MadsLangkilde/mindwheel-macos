@@ -2,8 +2,8 @@ import Foundation
 import KBCore
 import Observation
 
-/// Other people's Mindmills: who may join this one, the people it knows, join requests waiting for the owner, invites,
-/// and what a guest may ask (docs/remote-api.md, "Other people's Mindmills"). The owner's paired phones don't come
+/// Other people's MindWheels: who may join this one, the people it knows, join requests waiting for the owner, invites,
+/// and what a guest may ask (docs/remote-api.md, "Other people's MindWheels"). The owner's paired phones don't come
 /// through here; they keep full access.
 @MainActor
 @Observable
@@ -35,7 +35,7 @@ public final class NetworkCenter {
     public private(set) var me: PersonKey?
     #endif
 
-    @ObservationIgnored unowned let engine: MindmillEngine
+    @ObservationIgnored unowned let engine: MindWheelEngine
     @ObservationIgnored let folder: URL
     @ObservationIgnored private var teamCache: (at: Date, lists: [String: TeamList])?
 
@@ -44,7 +44,7 @@ public final class NetworkCenter {
     var invitesURL: URL { folder.appendingPathComponent("network-invites.json") }
     var keyURL: URL { folder.appendingPathComponent("person-key.json") }
 
-    init(engine: MindmillEngine, folder: URL) {
+    init(engine: MindWheelEngine, folder: URL) {
         self.engine = engine
         self.folder = folder
         settings = NetworkSettings.load(folder.appendingPathComponent("network.json"))
@@ -231,14 +231,14 @@ public final class NetworkCenter {
     /// Puts the owner on a repository's team list. The file is then committed and pushed like any shared change.
     public func joinTeam(at url: URL) throws {
         #if canImport(CryptoKit)
-        guard let me else { throw RemoteError.unavailable("This Mindmill has no key yet.") }
+        guard let me else { throw RemoteError.unavailable("This MindWheel has no key yet.") }
         var list = TeamList.load(url) ?? TeamList()
         guard list.add(.init(name: me.name, email: me.email, key: me.publicKey)) else { return }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try list.encoded()?.write(to: url, options: .atomic)
         teamCache = nil
         #else
-        throw RemoteError.unavailable("Team lists need a Mindmill key, which this computer can't make yet.")
+        throw RemoteError.unavailable("Team lists need a MindWheel key, which this computer can't make yet.")
         #endif
     }
 
@@ -257,7 +257,7 @@ public final class NetworkCenter {
         saveInvites()
     }
 
-    /// The link to send: where this Mindmill is, its certificate and the code.
+    /// The link to send: where this MindWheel is, its certificate and the code.
     public func inviteLink(_ invite: NetworkInvite) -> String {
         var c = URLComponents()
         c.scheme = "mindmill"
@@ -295,7 +295,7 @@ public final class NetworkCenter {
         let email = String((p["person"]?["email"]?.string ?? "").prefix(120)).lowercased()
         let device = String((p["device"]?.string ?? "").prefix(80))
         let platform = p["platform"]?.string
-        if keyID == ownerKeyID { throw RemoteError(code: "forbidden", message: "That is this Mindmill itself.") }
+        if keyID == ownerKeyID { throw RemoteError(code: "forbidden", message: "That is this MindWheel itself.") }
         let invite = p["invite"]?.string.flatMap { code in invites.first { $0.code == code && $0.isValid() } }
         let onTeam = !teams(of: keyID).isEmpty
         switch NetworkAccess.join(known: people.person(keyID), onTeam: onTeam, invite: invite, joining: settings.joining) {
@@ -305,7 +305,7 @@ public final class NetworkCenter {
             let words = PersonKey.words(keyID: keyID)
             requests.removeAll { $0.keyID == keyID }
             guard requests.count < Self.maxRequests else {
-                return ["status": "denied", "message": "Too many people are waiting to join this Mindmill. Try again later."]
+                return ["status": "denied", "message": "Too many people are waiting to join this MindWheel. Try again later."]
             }
             requests.append(JoinRequest(id: UUID().uuidString.lowercased(), keyID: keyID, key: key, name: name, email: email,
                                         device: device, platform: platform, words: words, at: Date(), waiting: true))
@@ -313,7 +313,7 @@ public final class NetworkCenter {
             client.guestPlatform = platform
             waitingClients[keyID, default: []].append(Weak(client))
             engine.remote.sendPush(PushNote(title: "\(name.isEmpty ? "Someone" : name) wants to join",
-                                            body: "From \(device.isEmpty ? "another Mindmill" : device). Allow or deny it in Mindmill.",
+                                            body: "From \(device.isEmpty ? "another MindWheel" : device). Allow or deny it in MindWheel.",
                                             route: "network"))
             engine.remote.broadcast("network.changed")
             return ["status": "pending", "words": .string(words),
@@ -464,10 +464,10 @@ public final class NetworkCenter {
         return engine.factories.list.first { $0.run?.tasks.contains { $0.sessionID == id } == true }
     }
 
-    /// Everything a guest's Mindmill may ask. Nothing else reaches the engine.
+    /// Everything a guest's MindWheel may ask. Nothing else reaches the engine.
     func guestCall(_ method: String, _ p: JSONValue, from client: RemoteClient) async throws -> JSONValue {
         guard let g = client.guest else { throw RemoteError(code: "unauthorized", message: "Join first.") }
-        // The owner's own Mindmill on another computer is the owner, like a paired phone.
+        // The owner's own MindWheel on another computer is the owner, like a paired phone.
         if g.isOwner, !["hello", "state", "factories.shared", "factory.couple", "factory.uncouple"].contains(method) {
             return try await engine.call(method, p, from: client)
         }

@@ -86,7 +86,7 @@ struct MeetingMaterialsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if unreadable && m.isWeb, let url = URL(string: m.link) {
-                    Button("Open in Mindmill's Browser and Share") { model.openCapture(url, for: .meeting(c.id)) }
+                    Button("Open in MindWheel's Browser and Share") { model.openCapture(url, for: .meeting(c.id)) }
                         .buttonStyle(.borderless).font(.caption)
                         .help("Sign in there if asked; the page's text goes to \(Brain.name)")
                 }
@@ -114,7 +114,7 @@ struct MeetingMaterialsView: View {
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
-        panel.message = "Files for the meeting. Mindmill keeps a copy with the meeting, and \(Brain.name) reads them."
+        panel.message = "Files for the meeting. MindWheel keeps a copy with the meeting, and \(Brain.name) reads them."
         panel.prompt = "Add"
         if panel.runModal() == .OK { c.addMaterialFiles(panel.urls) }
     }
