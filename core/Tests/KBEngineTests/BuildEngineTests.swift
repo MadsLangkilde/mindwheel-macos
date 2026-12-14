@@ -271,6 +271,48 @@ import Testing
         #expect(SessionHub.allowPattern("Bash(npm run build)") == "Bash(npm:*)")
     }
 
+    @Test func allowingARefusalKeepsAnOpenQuestionAndSaysNothingForTheUser() throws {
+        let engine = try makeEngine()
+        let hub = engine.sessions
+        let s = hub.newSession(title: "Refine", show: false, space: .plan)
+        s.chat.items.append(.init(role: .assistant, text: "**Refine the PBIs now?**\n\n```choices\nYes\nNo\n```"))
+        s.chat.noteDenied(["Bash(git log --oneline)"])
+        #expect(s.crewState == .blocked)
+        hub.allowDenied(in: s)
+        #expect(s.extraTools.contains("Bash(git:*)"))
+        #expect(s.chat.denials.isEmpty)
+        #expect(!s.chat.items.contains { $0.role == .user })
+        #expect(s.openQuestion != nil && s.waitingChoices != nil)
+        #expect(s.crewState == .waiting)
+        #expect(s.allowedNote?.contains("Bash(git:*)") == true)
+        #expect(s.chat.items.last?.text == "Allowed git commands for this session.")
+        #expect(SessionHub.allowedLabel(["Bash(git:*)", "WebFetch"]) == "git commands and WebFetch")
+    }
+
+    @Test func aQuestionStaysAnswerableWhenClaudeGoesOnByItself() throws {
+        let engine = try makeEngine()
+        let s = engine.sessions.newSession(title: "Twins", show: false, space: .build)
+        s.chat.items.append(.init(role: .user, text: "Start these"))
+        let q = ClaudeChat.Item(role: .assistant, text: "**How should I get the worktree?**\n\n```choices\nPull main (Recommended)\nStop here\n```")
+        s.chat.items.append(q)
+        #expect(s.waitingChoices?.itemID == q.id && s.crewState == .waiting)
+        // A helper of its own reported back: Claude went on without anyone writing to it.
+        s.chat.items.append(.init(role: .assistant, text: "Both apps are read. Writing plan.md while your answer is pending."))
+        s.chat.items.append(.init(role: .tool, text: "Write\tplan.md"))
+        #expect(s.openQuestion?.id == q.id)
+        #expect(s.waitingChoices?.options == ["Pull main (Recommended)", "Stop here"])
+        #expect(s.crewState == .waiting)
+        guard case .object(let o) = engine.sessionJSON(s) else { Issue.record("not an object"); return }
+        #expect(o["asking"]?.int == 1)
+        #expect(o["waitsFor"]?.string == "Asks: How should I get the worktree?")
+        // A later question replaces it; an answer ends it.
+        let again = ClaudeChat.Item(role: .assistant, text: "Plan review waits.\n\n```choices\nPull main\nStop here\n```")
+        s.chat.items.append(again)
+        #expect(s.openQuestion?.id == again.id)
+        s.chat.items.append(.init(role: .user, text: "Stop here"))
+        #expect(s.openQuestion == nil && s.waitingChoices == nil && !s.questionLeftBehind)
+    }
+
     @Test func remoteMethodsListSessionsWithLinkedOnesAndArchive() async throws {
         let engine = try makeEngine()
         let hub = engine.sessions

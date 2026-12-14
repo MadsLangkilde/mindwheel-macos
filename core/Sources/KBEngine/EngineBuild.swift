@@ -138,6 +138,7 @@ extension MindWheelEngine {
             "offersArchive": .bool(!archived && !s.archiveAsk && s.space == .build && sessions.asksToArchive(s)),
             "canTakeBack": .bool(sessions.lastTakeBack(in: s) != nil),
         ]
+        if let q = s.openQuestion, let i = s.chat.items.lastIndex(where: { $0.id == q.id }) { o["asking"] = .number(Double(i)) }
         if s.isWorkingNow, let a = s.liveActivity { o["activity"] = .string(a) }
         if s.space == .plan {
             o["kind"] = .string(s.planKind.rawValue)
@@ -202,7 +203,7 @@ extension MindWheelEngine {
             let tools = s.chat.denials.prefix(2).joined(separator: ", ")
             return "Needs your OK for something it was refused" + (tools.isEmpty ? "" : " (\(tools))")
         case .waiting:
-            let q = s.lastReply
+            let q = s.openQuestion.map(s.replyLine) ?? s.lastReply
             return q.isEmpty ? "Asks you something" : "Asks: \(q)"
         default:
             return nil

@@ -37,11 +37,11 @@ extension SessionHub {
         }
     }
 
-    /// The `claude --bg` commands Build sessions ran (whether or not the hook saw them, and before MindWheel last
+    /// The `claude --bg` commands sessions ran (whether or not the hook saw them, and before MindWheel last
     /// started): the sessions they started or woke are theirs whenever they show up. Sessions quiet for a day are let go.
     func noteBackgroundCommands(now: Date) {
         backgroundSpawns.removeAll { sp in sp.anyTime && (session(sp.lead).map { now.timeIntervalSince($0.updated) > 86_400 } ?? true) }
-        for s in list where s.background == nil && s.space == .build && now.timeIntervalSince(s.updated) < 86_400 {
+        for s in list where s.background == nil && s.role != .overseer && now.timeIntervalSince(s.updated) < 86_400 {
             let seen = backgroundScanned[s.id] ?? 0
             guard s.chat.items.count != seen else { continue }
             backgroundScanned[s.id] = s.chat.items.count

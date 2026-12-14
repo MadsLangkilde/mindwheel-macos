@@ -58,6 +58,11 @@ public final class WorkSession: Identifiable {
     public var keeping: SessionKeeping?
     /// Goes in front of the next message: the user went incognito, or saved it after all.
     public var keepingNote: String?
+    /// Goes in front of the next message: what the user allowed while a question was open, so Claude retries what
+    /// was refused when it carries on.
+    public var allowedNote: String?
+    /// Tools were allowed since the process started: the next message starts it again so they apply.
+    public var toolsChanged = false
     public var isIncognito: Bool { keeping == .incognito }
     /// Claude kept no transcript of its last process (it ran incognito), so it can't be resumed.
     @ObservationIgnored public var transcriptMissing = false
@@ -190,24 +195,31 @@ public final class WorkSession: Identifiable {
         return (item.at ?? .distantPast) <= settled
     }
 
-    /// Its last message is a question the user has left behind in a session of the same work: not one to answer.
+    /// The reply that asks the user: the latest one that ends with options since anyone last wrote to Claude. A turn
+    /// Claude starts on its own (a helper of its own reports back) doesn't take the question away, so its buttons
+    /// stay; a message to Claude or an error (Claude stopped) does, and a later question replaces it.
+    public var askingItem: ClaudeChat.Item? {
+        let start = chat.items.lastIndex { $0.role == .user || $0.role == .error }.map { $0 + 1 } ?? chat.items.startIndex
+        return chat.items[start...].last { $0.role == .assistant && OpenQuestion.waitsOnUser($0.text) }
+    }
+
+    /// Its question is one the user has left behind in a session of the same work: not one to answer.
     public var questionLeftBehind: Bool {
-        guard let last = chat.items.last(where: { $0.role != .tool && $0.role != .status }), last.role == .assistant else { return false }
-        return isSettled(last)
+        guard let q = askingItem else { return false }
+        return isSettled(q)
     }
 
-    /// The last question it asks, while it waits for the answer: the last message, from Claude, and not left behind.
+    /// The question it waits on the user with: the asking reply, not left behind.
     public var openQuestion: ClaudeChat.Item? {
-        guard let last = chat.items.last(where: { $0.role != .tool && $0.role != .status }), last.role == .assistant,
-              !isSettled(last), OpenQuestion.waitsOnUser(last.text) else { return nil }
-        return last
+        guard let q = askingItem, !isSettled(q) else { return nil }
+        return q
     }
 
-    /// The last assistant message, when the conversation is waiting on the user.
+    /// The options of the question it waits on, shown as buttons; while Claude still works (it went on by itself),
+    /// an answer waits for its turn to end.
     public var waitingChoices: (itemID: UUID, multi: Bool, options: [String])? {
-        guard !chat.isBusy, let last = chat.items.last(where: { $0.role != .tool && $0.role != .status }),
-              last.role == .assistant, !isSettled(last), let c = MarkdownBlocks.trailingChoices(last.text) else { return nil }
-        return (last.id, c.multi, c.options)
+        guard let q = openQuestion, let c = MarkdownBlocks.trailingChoices(q.text) else { return nil }
+        return (q.id, c.multi, c.options)
     }
 
     /// What the overview shows: working, waiting on the user, refused a tool, idle or not running.
@@ -216,18 +228,18 @@ public final class WorkSession: Identifiable {
         if chat.isBusy { return .working }
         if !chat.denials.isEmpty { return .blocked }
         if overviewAsk != nil || archiveAsk || trustAsk != nil { return .waiting }
-        // The same rule as `waitingChoices` and the phones: an error or a note after the question means it isn't the
-        // thing on screen to answer any more.
-        if let last = chat.items.last(where: { $0.role != .tool && $0.role != .status }), last.role == .assistant,
-           !isSettled(last), OpenQuestion.waitsOnUser(last.text) {
-            return .waiting
-        }
+        if openQuestion != nil { return .waiting }
         return chat.isRunning ? .idle : .stopped
     }
 
     /// The start of the last reply, one line.
     public var lastReply: String {
         guard let last = chat.items.last(where: { $0.role == .assistant }) else { return "" }
+        return replyLine(last)
+    }
+
+    /// The start of a reply, one line.
+    public func replyLine(_ last: ClaudeChat.Item) -> String {
         let blocks = MarkdownBlocks.parse(last.text)
         for b in blocks.reversed() {
             switch b {

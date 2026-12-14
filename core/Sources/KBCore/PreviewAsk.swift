@@ -10,12 +10,27 @@ public enum PreviewAsk {
                               "font", "typography", "animation", "splash", "artwork", "sketch", "palette", "how it looks",
                               "looks like", "look and feel"]
 
-    /// Whether the question part of a reply (its last lines) is about something to see.
+    /// Whether the question part of a reply is about something to see. The rest of the reply (a report that
+    /// mentions illustrations, say) doesn't count.
     public static func isVisual(_ reply: String) -> Bool {
-        let tail = String(reply.suffix(900)).lowercased()
+        let tail = questionPart(reply).lowercased()
         return visualWords.contains { w in
             tail.range(of: #"\b"# + NSRegularExpression.escapedPattern(for: w), options: .regularExpression) != nil
         }
+    }
+
+    /// The question and what goes with it: the paragraph or two before a trailing choices block and its options,
+    /// or the last two paragraphs of a reply that ends with a question.
+    static func questionPart(_ reply: String) -> String {
+        var text = reply.trimmingCharacters(in: .whitespacesAndNewlines)
+        var options = ""
+        if let fence = text.range(of: "```choices", options: .backwards) {
+            options = String(text[fence.upperBound...])
+            text = String(text[..<fence.lowerBound])
+        }
+        let paragraphs = text.components(separatedBy: "\n\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return (paragraphs.suffix(2) + [options]).joined(separator: "\n\n")
     }
 
     /// Ask once per reply, when it waits on the user, is about something to see, and has no previews and no

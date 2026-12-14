@@ -232,9 +232,9 @@ private struct WaitingSessionCard: View {
                 Button("Allow for That Session") { model.allowDenied(in: waiting) }
                     .help(waiting.chat.denials.map(AppModel.allowPattern).joined(separator: ", "))
             }
-        } else if let last = waiting.chat.items.last(where: { $0.role == .assistant }), !open {
+        } else if let last = shownReply, !open {
             collapsed(last)
-        } else if let last = waiting.chat.items.last(where: { $0.role == .assistant }) {
+        } else if let last = shownReply {
             Button("Hide message") { open = false; whole = false }.buttonStyle(.link).font(.caption)
             let tail = MarkdownBlocks.tail(last.text)
             if tail.cut {
@@ -251,6 +251,14 @@ private struct WaitingSessionCard: View {
         }
     }
 
+    /// The question it waits on, which Claude may have written more after; otherwise its last reply.
+    private var shownReply: ClaudeChat.Item? {
+        waiting.openQuestion ?? waiting.chat.items.last { $0.role == .assistant }
+    }
+
+    /// While Claude goes on by itself after asking, an answer can still go: it waits for the turn to end.
+    private var canAnswer: Bool { !waiting.chat.isBusy || waiting.openQuestion != nil }
+
     @ViewBuilder private var replyRow: some View {
         // A prompt waiting in Claude Code is answered with its buttons; text can't go in before that.
         if waiting.backgroundPrompt == nil || waiting.background == nil {
@@ -260,7 +268,7 @@ private struct WaitingSessionCard: View {
                     .lineLimit(1...5)
                     .onSubmit(send)
                 Button("Send", action: send)
-                    .disabled(reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || waiting.chat.isBusy)
+                    .disabled(reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !canAnswer)
             }
         }
     }
@@ -269,7 +277,7 @@ private struct WaitingSessionCard: View {
     private func collapsed(_ last: ClaudeChat.Item) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(waiting.lastReply).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                Text(waiting.replyLine(last)).font(.callout).foregroundStyle(.secondary).lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button("Show message") { open = true }.buttonStyle(.link).font(.caption)
             }
@@ -317,7 +325,7 @@ private struct WaitingSessionCard: View {
 
     private func send() {
         let text = reply.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !waiting.chat.isBusy else { return }
+        guard !text.isEmpty, canAnswer else { return }
         model.send(text, in: waiting)
         model.userAnswered(waiting, text)
         reply = ""

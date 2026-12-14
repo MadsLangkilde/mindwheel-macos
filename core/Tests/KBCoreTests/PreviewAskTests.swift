@@ -24,5 +24,8 @@ import Testing
         #expect(!PreviewAsk.shouldAsk(reply: q + "\n```previews\nA | /tmp/a.png\n```", turnTag: nil, alreadyAsked: false, hasLinked: false))
         #expect(!PreviewAsk.shouldAsk(reply: "Shall I push the branch?\n\n```choices\nYes\nNo\n```", turnTag: nil, alreadyAsked: false, hasLinked: false))
         #expect(!PreviewAsk.shouldAsk(reply: "The icon is done.", turnTag: nil, alreadyAsked: false, hasLinked: false))
+        // A report that mentions art, ending with a question that isn't about it.
+        let report = "The il 20 and il 9 illustrations are in neither app; I'll ask for them later.\n\nPlan review is waiting on the Android worktree.\n\n**How should I get the Android worktree?**\n\n```choices\nPull main first (Recommended)\nUse the fallback\n```"
+        #expect(!PreviewAsk.shouldAsk(reply: report, turnTag: nil, alreadyAsked: false, hasLinked: false))
     }
 }

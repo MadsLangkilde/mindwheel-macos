@@ -264,6 +264,10 @@ public final class SessionHub {
             s.archived = nil
             s.archivedAt = nil
         }
+        if s.toolsChanged {
+            s.toolsChanged = false
+            if s.chat.isRunning { s.chat.stop() }
+        }
         let fresh = !s.chat.isRunning
         // Claude keeps no transcript of a session that ran incognito: a new process is told what was said.
         let forgotten = fresh && s.transcriptMissing
@@ -289,6 +293,10 @@ public final class SessionHub {
         if let note = s.keepingNote {
             message = "(\(note))\n\n\(message)"
             s.keepingNote = nil
+        }
+        if let note = s.allowedNote {
+            message = "(\(note))\n\n\(message)"
+            s.allowedNote = nil
         }
         if let old = s.withdrawn {
             let quoted = old.count > 200 ? String(old.prefix(197)) + "…" : old
@@ -516,15 +524,39 @@ public final class SessionHub {
         send(last.text, in: s, display: last.display, attachments: last.attachments, listed: true)
     }
 
-    /// Allows what Claude was refused in the last turn, for this session, and asks it to try again.
+    /// Allows what Claude was refused in the last turn, for this session. Nothing is said in the user's name: with
+    /// a question open, the question stays and Claude hears about it with the answer; otherwise Claude retries on
+    /// its own. While it works, the tools apply from its next turn.
     public func allowDenied(in s: WorkSession) {
         let patterns = s.chat.denials.map(Self.allowPattern)
         guard !patterns.isEmpty else { return }
         // A command the policy wanted confirmed runs once more because the user allowed it here.
         PolicyGrants.add(PolicyGrants.commands(in: s.chat.denials), session: s.id, crewDirectory: crewDirectory)
         s.extraTools = Array(Set(s.extraTools + patterns)).sorted()
-        s.chat.stop()
-        send("I allowed \(patterns.joined(separator: ", ")) for this session. Try again.", in: s)
+        s.chat.clearDenials()
+        s.toolsChanged = true
+        let label = Self.allowedLabel(patterns)
+        let tell = "\(patterns.joined(separator: ", ")) \(patterns.count == 1 ? "is" : "are") now allowed for this session."
+        if s.chat.isBusy || s.openQuestion != nil || s.waitingChoices != nil {
+            s.allowedNote = "\(tell) If something was refused earlier and you still need it, run it again."
+            s.chat.note("Allowed \(label) for this session.")
+            save()
+            crewChanged()
+            remoteChanged(s)
+            return
+        }
+        send("\(tell) Run again what was refused, then carry on where you were.", in: s,
+             display: "Allowed \(label): carry on", from: ChatSender.app)
+    }
+
+    /// `Bash(git:*)` → "git commands"; any other tool → its name.
+    public static func allowedLabel(_ patterns: [String]) -> String {
+        let names = patterns.map { p -> String in
+            guard p.hasPrefix("Bash(") else { return p }
+            let cmd = p.dropFirst(5).dropLast().replacingOccurrences(of: ":*", with: "")
+            return cmd.isEmpty ? "shell commands" : "\(cmd) commands"
+        }
+        return names.count < 2 ? names.joined() : names.dropLast().joined(separator: ", ") + " and " + names.last!
     }
 
     /// `Bash(npm run build)` → `Bash(npm:*)`; any other tool → the tool itself.

@@ -29,7 +29,8 @@ extension SessionHub {
         guard !staleChecking, engine.claudeExecutable != nil else { return }
         for s in list {
             guard let q = waitingQuestion(s), let at = q.at else { continue }
-            if check(s, question: q.text, asked: at, settle: { [weak self] why in
+            // What Claude itself said since counts too: it may have gone on by itself and settled it.
+            if check(s, question: q.text, asked: at, ownLater: true, settle: { [weak self] why in
                 guard let self, self.waitingQuestion(s)?.id == q.id else { return }
                 self.settleOnItsOwn(s, q, because: why)
             }) { return }

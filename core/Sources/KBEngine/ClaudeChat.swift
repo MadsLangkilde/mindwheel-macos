@@ -201,6 +201,11 @@ public final class ClaudeChat {
         return (shown.text, shown.display, shown.attachments)
     }
 
+    /// The refusals were dealt with (allowed): nothing waits on the user for them any more.
+    public func clearDenials() { denials = [] }
+
+    func noteDenied(_ list: [String]) { denials = list }
+
     /// A line from the app in the transcript, not sent to Claude and not kept.
     public func note(_ text: String) {
         items.append(Item(role: .status, text: text))
