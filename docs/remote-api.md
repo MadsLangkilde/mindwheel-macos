@@ -58,7 +58,7 @@ When the phone can't reach the Mac and has a launcher port, offer "Start MindWhe
 TCP to the same hosts as the WebSocket (in the same order, a short timeout each), one line each way, UTF-8, ending
 in `\n`:
 
-1. Mac: `MINDMILL <version> <nonce>` (`version` 1 or 2; `nonce` 32 hex characters, new for every connection).
+1. Mac: `MINDWHEEL <version> <nonce>` (`version` 1 or 2; `nonce` 32 hex characters, new for every connection).
 2. Phone, within 10 seconds: `START <proof>`, where `proof` = SHA-256 in lower-case hex of `tokenHash + nonce`,
    and `tokenHash` = SHA-256 in lower-case hex of the device token (both as UTF-8 text, joined without a space).
    The token itself never goes over this connection. A version 2 launcher also takes `RESTART <proof>`.
@@ -90,7 +90,7 @@ Test's troubleshooting and wherever the Mac doesn't answer.
 
 Bonjour doesn't cross Tailscale. While the Mac shows a pairing code, it sends every phone online on its tailnet
 (`tailscale status`, OS android or iOS) one JSON line on TCP port 7879, every few seconds:
-`{"v":1,"kind":"mindmill.pair","name","owner","hosts":[…],"port","fp","expiresIn"}`. It carries no code. A phone with
+`{"v":1,"kind":"mindwheel.pair","name","owner","hosts":[…],"port","fp","expiresIn"}`. It carries no code. A phone with
 MindWheel open listens on 7879, takes lines only from Tailscale addresses (100.64.0.0/10, fd7a:115c:a1e0::/48), lists
 the Mac on its pairing screen until `expiresIn` runs out, and answers one line: `{"ok":true,"device":"<phone name>"}`.
 The user taps the Mac and types the code; `pair` then works as with a scanned invite.
@@ -106,11 +106,11 @@ remote access on).
 
 ### Finding a MindWheel
 
-- **Nearby:** a MindWheel that takes others announces itself with Bonjour as `_mindmill._tcp` (the machine's name),
+- **Nearby:** a MindWheel that takes others announces itself with Bonjour as `_mindwheel._tcp` (the machine's name),
   with TXT `v=1`, `fp` (the certificate fingerprint to pin), `owner` (the owner's name), `key` (the first 16 hex of
   the owner's key id) and `joining` (`ask`, `teamOrAsk`, `teamOnly`, `anyone`). List them as "Nearby MindWheels",
   with the owner's name. Connect to the service's address and port as usual; pin `fp`.
-- **Invite link:** `mindmill://join?v=1&hosts=…&port=7878&fp=<sha256 hex>&invite=<code>&name=<machine>&owner=<name>`,
+- **Invite link:** `mindwheel://join?v=1&hosts=…&port=7878&fp=<sha256 hex>&invite=<code>&name=<machine>&owner=<name>`,
   sent any way the owner likes. Hosts are tried as in the pairing invite, so it also works over Tailscale.
 
 ### Joining
@@ -121,7 +121,7 @@ A guest never pairs and never gets a token. On every connection:
 2. `join` with `person{name, email, key}` (`key`: the public key as SubjectPublicKeyInfo DER, base64), `device`
    (the device's name), `platform` (`mac`, `android`, `ios`, `windows`), `invite?` (the code from a link) and
    `signature`: the DER ECDSA (SHA-256) signature, base64, of the UTF-8 text
-   `mindmill-join-v1\n<nonce>\n<fingerprint>`, where `fingerprint` is the certificate the guest **saw**, lower case.
+   `mindwheel-join-v1\n<nonce>\n<fingerprint>`, where `fingerprint` is the certificate the guest **saw**, lower case.
    A signature for another certificate fails with `unauthorized`.
 
 The answer's `status`:
@@ -197,7 +197,7 @@ leaves those alone too. A Mac shows both: "Works beside Anna's “API”" and "#
 Build → Other MindWheels lists MindWheels found nearby and those joined before, each with its owner and whether it
 is connected; under each, the factories it shares with you and your role. A shared factory shows "Runs on <machine>
 · <owner>'s · you're an Operator", its board and questions, and only the buttons the owner allows (Start, Pause,
-Stop, Settings… with only the editable settings). `mindmill://join` links open there. It reconnects by itself, and
+Stop, Settings… with only the editable settings). `mindwheel://join` links open there. It reconnects by itself, and
 asks again only if the owner removed it.
 
 ### The owner's side
@@ -208,7 +208,7 @@ The owner's paired phones (never guests) manage it:
 |---|---|---|
 | `network.get` | | `owner{}`, `settings{joining, advertise, defaults[] (rules), editable[]}`, `joiningChoices[]{id, title}`, `people[]{id, name, email, status (approved/owner/blocked), via, devices[], words, teams[], connected[], lastSeen}`, `requests[]{id, name, email, device, words, at, waiting, teams[]}`, `invites[]{code, note, expires, usesLeft, link}`, `teams[]{project, title, members, you}` |
 | `network.save` | any of `joining`, `advertise`, `defaults[]`, `editable[]`, `name`, `email` (the owner's own) | as `network.get` |
-| `network.nearby` | `refresh?` (ask the tailnet again now) | `mindmills[]{id, name, owner, hosts[], port, fingerprint, takesOthers (bool or null), via (nearby/tailscale)}`: other MindWheels this Mac can reach. Bonjour doesn't cross Tailscale, so the Mac also asks each computer online on its tailnet (`tailscale status`) on port 7878: the certificate it shows and its `join.challenge`, without joining. Kept for 30 s; announced ones without an address are left out. Also `computers[]{name, hosts[]}`: the tailnet's computers, which the phone keeps and asks itself when no Mac is connected |
+| `network.nearby` | `refresh?` (ask the tailnet again now) | `mindwheels[]{id, name, owner, hosts[], port, fingerprint, takesOthers (bool or null), via (nearby/tailscale)}`: other MindWheels this Mac can reach. Bonjour doesn't cross Tailscale, so the Mac also asks each computer online on its tailnet (`tailscale status`) on port 7878: the certificate it shows and its `join.challenge`, without joining. Kept for 30 s; announced ones without an address are left out. Also `computers[]{name, hosts[]}`: the tailnet's computers, which the phone keeps and asks itself when no Mac is connected |
 | `network.decide` | `request`, `decision` (`allow`, `owner`, `deny`, `block`) | `done` |
 | `network.person` | `id`, `status` or `forget: true` | `done` |
 | `network.suggest` | `query`, `limit?` | `people[]{name, email, source (joined/team/ado/…), who}`: people to name in a rule while typing; `who` is the rule audience to use |
@@ -220,7 +220,7 @@ The owner's paired phones (never guests) manage it:
 `network.changed` tells the owner's phones that people, requests or connections changed; a push says when someone
 asks to join while the phone isn't connected (`route: "network"`).
 
-**Team lists** are `knowledgebase/mindmill-team.json` in a project's repository:
+**Team lists** are `knowledgebase/mindwheel-team.json` in a project's repository:
 `{"members": [{"name", "email", "key"}]}`. Whoever can push to the repository can add themselves (MindWheel's Settings
 → Network → Team lists → Add Me), so the repository's own access decides who the team is. Never put anything else
 in it.
@@ -256,7 +256,7 @@ payload. Headers:
 
 | Method | Params | Result |
 |---|---|---|
-| `hello` | `token` | `name`, `version`, `brain` (the AI's name: Claude, Codex…), `scope` (the Mac's current scope), `scopes[]` (`id, title, project, projectTitle, wide`, in the Mac's order, grouped by project), `sections[]`, `instance{id, name}` (the MindWheel instance open on the Mac; see [Instances](#instances)), `launcher` (`{port}` or null; see [Starting MindWheel from the phone](#starting-mindmill-from-the-phone)), `features[]` (what this Mac can do that older ones couldn't: `liveVoiceTranscript` — live voice writes what is said into the session; `queue` — messages sent while a session works wait and go together; `senders` — items say who sent them; `testStop` — `test.stop` and `test.repair`; `restart` — `app.restart`; `dismissQuestion` — `session.dismissQuestion`; `archiveAsk` — `asksArchive` and `session.archiveAnswer`; `cancelMessage` — `canTakeBack` and `session.cancelMessage`; `quickWork` — `work.create`, `factory.queue` and `queued` on Up next cards; `factoryReview` — `waits.kind: review` and `factory.review`; missing on Macs before 2026-12-03), `owner{name, email, words}` and `you{owner: true}` (see [Other people's MindWheels](#other-peoples-mindmills)) |
+| `hello` | `token` | `name`, `version`, `brain` (the AI's name: Claude, Codex…), `scope` (the Mac's current scope), `scopes[]` (`id, title, project, projectTitle, wide`, in the Mac's order, grouped by project), `sections[]`, `instance{id, name}` (the MindWheel instance open on the Mac; see [Instances](#instances)), `launcher` (`{port}` or null; see [Starting MindWheel from the phone](#starting-mindwheel-from-the-phone)), `features[]` (what this Mac can do that older ones couldn't: `liveVoiceTranscript` — live voice writes what is said into the session; `queue` — messages sent while a session works wait and go together; `senders` — items say who sent them; `testStop` — `test.stop` and `test.repair`; `restart` — `app.restart`; `dismissQuestion` — `session.dismissQuestion`; `archiveAsk` — `asksArchive` and `session.archiveAnswer`; `cancelMessage` — `canTakeBack` and `session.cancelMessage`; `quickWork` — `work.create`, `factory.queue` and `queued` on Up next cards; `factoryReview` — `waits.kind: review` and `factory.review`; missing on Macs before 2026-12-03), `owner{name, email, words}` and `you{owner: true}` (see [Other people's MindWheels](#other-peoples-mindwheels)) |
 | `state` | | same as `hello` |
 | `entries.list` | `scope`, `section`, `query?`, `tags?[]`, `limit?` | `entries[]`: `id, section, scope, title, date, summary, tags[], fields{status, kind, owner, due, waiting_on, start, end, work_item, raised_in, proposed_by, reason}` |
 | `entries.search` | `query`, `scope?` | `entries[]` |
@@ -739,7 +739,7 @@ plugins (Codex), the plugin methods fail with `unavailable`.
 
 | Method | Params | Result |
 |---|---|---|
-| `skills.list` | `session?`, `scope?` | `skills[]`: `{name, command, description, source, plugin?, location?, scope?, editable}`. `command` is what to type (`/mindmill:idea`), `source` is plugin/user/project/command; `location` (user: for every project, project: only in the scope's repository) and `scope` are set for the user's own skills, which are `editable`. Typing `/` in a session's composer lists these, filtered by what follows the slash, in a scrollable list over the keyboard; picking one puts `command` and a space in the composer |
+| `skills.list` | `session?`, `scope?` | `skills[]`: `{name, command, description, source, plugin?, location?, scope?, editable}`. `command` is what to type (`/mindwheel:idea`), `source` is plugin/user/project/command; `location` (user: for every project, project: only in the scope's repository) and `scope` are set for the user's own skills, which are `editable`. Typing `/` in a session's composer lists these, filtered by what follows the slash, in a scrollable list over the keyboard; picking one puts `command` and a space in the composer |
 | `skill.get` | `name`, `location`, `scope?` | `name`, `description`, `content` (the whole SKILL.md) |
 | `skill.save` | `name`, `location`, `scope?` (for project), `content` | `saved`; a new name creates the skill |
 | `skill.draft` | `description` (what it should do, in the user's words), `name?`, `location`, `scope?`, `content?` (the current text, when changing one) | `name`, `content`: the AI writes the SKILL.md (or changes `content` as described); not saved until `skill.save` |
@@ -813,7 +813,7 @@ compile"… `fixes` are, in the order to offer them:
 |---|---|---|
 | `retry` | Build again | `test.deliver` for the same target |
 | `repair` | Fix testing | the `test.repair` action: stops builds that hang, Gradle's background processes and dev servers, reads the Mac's shell settings (PATH, JAVA_HOME, the Android SDK) again and looks at its tools again |
-| `restart` | Restart MindWheel | [Restarting MindWheel from the phone](#restarting-mindmill-from-the-phone) |
+| `restart` | Restart MindWheel | [Restarting MindWheel from the phone](#restarting-mindwheel-from-the-phone) |
 
 While a target builds, offer "Stop" (the `test.stop` action) and "Show output" (`test.log`, which has what it has
 printed so far). Asking `test.deliver` for a target that is building fails with a message saying what it is doing

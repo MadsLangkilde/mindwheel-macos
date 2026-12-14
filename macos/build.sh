@@ -67,7 +67,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSSupportsAutomaticTermination</key><false/>
   <key>NSMicrophoneUsageDescription</key><string>MindWheel transcribes a meeting on this Mac when you turn on Transcribe. The audio is never stored or sent anywhere.</string>
   <key>NSLocalNetworkUsageDescription</key><string>MindWheel lets your phones and other people's MindWheels on this network find and reach this Mac, as you allow in Settings → Remote and Network.</string>
-  <key>NSBonjourServices</key><array><string>_mindmill._tcp</string></array>
+  <key>NSBonjourServices</key><array><string>_mindwheel._tcp</string></array>
   <key>NSSpeechRecognitionUsageDescription</key><string>MindWheel turns meeting audio into text on this Mac, without sending it anywhere.</string>
   <key>UTExportedTypeDeclarations</key>
   <array>
@@ -81,7 +81,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <array>
     <dict>
       <key>CFBundleURLName</key><string>dk.langkilde.kb</string>
-      <key>CFBundleURLSchemes</key><array><string>kb</string><string>mindmill</string></array>
+      <key>CFBundleURLSchemes</key><array><string>kb</string><string>mindwheel</string></array>
     </dict>
   </array>
 </dict>
@@ -131,8 +131,8 @@ if [ "$INSTALL" = 1 ]; then
   LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
   "$LSREGISTER" -f "$DEST" || true
   echo "Installed $DEST"
-  # The app was called KB and then Mindmill before; take old copies away so kb:// links and Spotlight find only MindWheel.
-  for OLD in "$HOME/Applications/KB.app" "$HOME/Applications/Mindmill.app"; do
+  # The app was called KB before; take the old copy away so kb:// links and Spotlight find only MindWheel.
+  for OLD in "$HOME/Applications/KB.app"; do
     if [ -d "$OLD" ] && [ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$OLD/Contents/Info.plist" 2>/dev/null)" = dk.langkilde.kb ]; then
       "$LSREGISTER" -u "$OLD" || true
       rm -rf "$OLD"

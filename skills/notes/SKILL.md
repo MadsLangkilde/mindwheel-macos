@@ -1,6 +1,6 @@
 ---
 name: notes
-description: The user's notes in the KB that don't fit anywhere yet: write one down, talk it through (summarise, check with the user, suggest where things belong), and sort it into facts, decisions, ideas, follow-ups, references and the rest. Use for "make a note", "write this down", "let's go through my note", "where does this belong?", and when the MindWheel app sends `/mindmill:notes <action> <id>`.
+description: The user's notes in the KB that don't fit anywhere yet: write one down, talk it through (summarise, check with the user, suggest where things belong), and sort it into facts, decisions, ideas, follow-ups, references and the rest. Use for "make a note", "write this down", "let's go through my note", "where does this belong?", and when the MindWheel app sends `/mindwheel:notes <action> <id>`.
 allowed-tools: Bash(kb:*), Read, Edit, Grep, Glob
 ---
 
@@ -32,7 +32,7 @@ nothing is suggested twice and a fact that changed is challenged instead (`kb fa
 - **followups**: something to do or find out, with an owner when known;
 - **references**: a page, document or message worth keeping;
 - **architecture**: how parts fit together;
-- **backlog**: a PBI or bug (use the mindmill:work-item skill's conventions);
+- **backlog**: a PBI or bug (use the mindwheel:work-item skill's conventions);
 - a goal's progress: `kb goal propose <goal id> "<what was done>"`;
 - or it stays in the note.
 

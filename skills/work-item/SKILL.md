@@ -193,7 +193,7 @@ milestone or a parent issue, as the repo already does it. Linear: an issue in th
 
 ## Proposing from the knowledge base
 
-When asked to "propose work" (or from `mindmill:today`): scan open follow-ups of kind `action`, meeting action
+When asked to "propose work" (or from `mindwheel:today`): scan open follow-ups of kind `action`, meeting action
 items, and active decisions whose consequences need code that doesn't exist yet (grep for it). Draft each
 as a backlog entry with `status: proposed` and `source` pointing at what it came from, with `parent` and `related`
 set as in steps 4 and 7. Check `kb list --section backlog --include-superseded` and

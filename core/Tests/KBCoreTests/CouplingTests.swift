@@ -9,10 +9,10 @@ import Testing
 
     @Test func invitesAndNearbyMindWheelsBecomeLinks() throws {
         let fp = String(repeating: "ab", count: 32)
-        let l = try #require(MindWheelLink.parse(invite: "mindmill://join?v=1&hosts=10.0.0.2,mac.ts.net&port=7979&fp=\(fp)&invite=abc&name=Anna%27s%20Mac&owner=Anna"))
+        let l = try #require(MindWheelLink.parse(invite: "mindwheel://join?v=1&hosts=10.0.0.2,mac.ts.net&port=7979&fp=\(fp)&invite=abc&name=Anna%27s%20Mac&owner=Anna"))
         #expect(l.hosts == ["10.0.0.2", "mac.ts.net"] && l.port == 7979 && l.invite == "abc" && l.name == "Anna's Mac" && l.owner == "Anna")
         #expect(MindWheelLink.parse(invite: "kb://join?fp=\(fp)&hosts=x") == nil)
-        #expect(MindWheelLink.parse(invite: "mindmill://join?fp=\(fp)") == nil)
+        #expect(MindWheelLink.parse(invite: "mindwheel://join?fp=\(fp)") == nil)
         let n = try #require(MindWheelLink.nearby(service: "Anna's Mac", txt: ["fp": fp.uppercased(), "owner": "Anna"]))
         #expect(n.id == l.id && n.fingerprint == fp)
         let m = l.merged(with: n)
@@ -20,7 +20,7 @@ import Testing
     }
 
     @Test func myFactoryLeavesTheirTagsAndWhatTheyWorkOn() {
-        let c = FactoryCoupling(mindmill: "m", mindmillName: "M", owner: "Anna", factory: "f", factoryName: "API",
+        let c = FactoryCoupling(mindwheel: "m", mindwheelName: "M", owner: "Anna", factory: "f", factoryName: "API",
                                 theirTags: ["API"], myTags: [])
         #expect(CouplingDecisions.leaves(item(1, ["api"]), couplings: [c], partnerItems: []))
         #expect(!CouplingDecisions.leaves(item(2, ["ui"]), couplings: [c], partnerItems: []))
@@ -32,7 +32,7 @@ import Testing
     }
 
     @Test func taggedItemsWaitForOpenItemsWithTheAwaitedTag() {
-        let c = FactoryCoupling(mindmill: "m", mindmillName: "M", owner: "A", factory: "f", factoryName: "API",
+        let c = FactoryCoupling(mindwheel: "m", mindwheelName: "M", owner: "A", factory: "f", factoryName: "API",
                                 waits: [.init(whenTagged: "needs-api", waitFor: "api")])
         let backlog = [item(1, ["needs-api"]), item(2, ["api"]), item(3, ["api"], stage: .resolved), item(4, ["ui"])]
         #expect(CouplingDecisions.blockers(backlog[0], couplings: [c], backlog: backlog) == [2])
@@ -55,7 +55,7 @@ import Testing
 
     @Test func factoriesKeepCouplingsAndReadOldFiles() throws {
         var f = Factory(name: "F")
-        f.couplings = [FactoryCoupling(mindmill: "m", mindmillName: "M", owner: "A", factory: "x", factoryName: "X")]
+        f.couplings = [FactoryCoupling(mindwheel: "m", mindwheelName: "M", owner: "A", factory: "x", factoryName: "X")]
         let back = try JSONDecoder().decode(Factory.self, from: JSONEncoder().encode(f))
         #expect(back.couplings == f.couplings && back.partnerClaims.isEmpty)
     }

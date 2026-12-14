@@ -410,7 +410,7 @@ public struct NetworkPeople: Codable, Equatable, Sendable {
     }
 }
 
-/// A project's team list, `knowledgebase/mindmill-team.json` in the project's repository: who is on the team, by
+/// A project's team list, `knowledgebase/mindwheel-team.json` in the project's repository: who is on the team, by
 /// their MindWheel key. Whoever can push to the repository can add themselves, so the repository's own access
 /// (GitHub, Azure DevOps, GitLab or any other) decides who the team is.
 public struct TeamList: Codable, Equatable, Sendable {
@@ -429,7 +429,7 @@ public struct TeamList: Codable, Equatable, Sendable {
         public var keyID: String { PersonKey.keyID(publicKey: key) ?? "" }
     }
 
-    public static let fileName = "mindmill-team.json"
+    public static let fileName = "mindwheel-team.json"
 
     public var members: [Member] = []
 

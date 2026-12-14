@@ -65,7 +65,7 @@ import Testing
         #expect(sync.contains("mcp__claude_ai_Google_Calendar__"))
 
         #expect(ClaudeModes.morning("2026-11-25").contains("No calendar is connected"))
-        #expect(ClaudeModes.morning("2026-11-25", calendarSynced: true, calendar: .microsoft365).contains("skip the mindmill:calendar step and read"))
+        #expect(ClaudeModes.morning("2026-11-25", calendarSynced: true, calendar: .microsoft365).contains("skip the mindwheel:calendar step and read"))
         #expect(ClaudeModes.morning("2026-11-25", calendar: .google).contains("Google Calendar"))
     }
 }

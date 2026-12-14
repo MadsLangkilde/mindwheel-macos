@@ -294,7 +294,7 @@ extension SessionHub {
             guard let self else { return }
             var failure: String?
             if running {
-                let file = FileManager.default.temporaryDirectory.appendingPathComponent("mindmill-bg-\(UUID().uuidString).txt")
+                let file = FileManager.default.temporaryDirectory.appendingPathComponent("mindwheel-bg-\(UUID().uuidString).txt")
                 do {
                     try text.write(to: file, atomically: true, encoding: .utf8)
                     var args = ["crew", "type", b.id, "--text-file", file.path]

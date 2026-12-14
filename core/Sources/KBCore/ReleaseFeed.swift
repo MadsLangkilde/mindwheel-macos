@@ -218,8 +218,8 @@ public enum UpdateCheckFailure: Error, Equatable, Sendable {
 }
 
 public enum UpdateCheck {
-    public static let feedURL = URL(string: "https://software.guldfisklabs.com/mindmill/releases.json")!
-    public static let productPage = URL(string: "https://software.guldfisklabs.com/mindmill/")!
+    public static let feedURL = URL(string: "https://software.guldfisklabs.com/mindwheel/releases.json")!
+    public static let productPage = URL(string: "https://software.guldfisklabs.com/mindwheel/")!
 
     /// A plain User-Agent: the app and its version, nothing about the person or the Mac.
     public static func userAgent(version: String?) -> String {

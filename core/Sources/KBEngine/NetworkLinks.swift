@@ -347,7 +347,7 @@ public final class NetworkLinks {
     @ObservationIgnored private var tailnetScannedAt: Date?
     @ObservationIgnored private var scanning: Task<Void, Never>?
     public private(set) var saved: [MindWheelLink]
-    public private(set) var mindmills: [String: RemoteMindWheel] = [:]
+    public private(set) var mindwheels: [String: RemoteMindWheel] = [:]
     /// What each coupling's partner factory works on now, by coupling id.
     public private(set) var partnerTaken: [String: Set<Int>] = [:]
     /// When each coupling's partner was last heard from.
@@ -369,7 +369,7 @@ public final class NetworkLinks {
         guard !started, let dialer = engine.platform.dialer else { return }
         started = true
         dialer.browse { [weak self] found in self?.found(found) }
-        for l in saved { mindmill(l).connect() }
+        for l in saved { mindwheel(l).connect() }
         engine.sessions.onTick.append { [weak self] in
             self?.syncCouplings()
             Task { await self?.scanTailnet(maxAge: 300) }
@@ -506,7 +506,7 @@ public final class NetworkLinks {
                 || (!n.hosts.isEmpty && saved[i].hosts != n.hosts) {
                 saved[i] = saved[i].merged(with: n)
                 persist()
-                mindmills[n.id]?.update(saved[i])
+                mindwheels[n.id]?.update(saved[i])
             }
         }
     }
@@ -518,43 +518,43 @@ public final class NetworkLinks {
 
     public func isSaved(_ id: String) -> Bool { saved.contains { $0.id == id } }
 
-    public func mindmill(_ link: MindWheelLink) -> RemoteMindWheel {
-        if let m = mindmills[link.id] { return m }
+    public func mindwheel(_ link: MindWheelLink) -> RemoteMindWheel {
+        if let m = mindwheels[link.id] { return m }
         let m = RemoteMindWheel(link: link, links: self)
-        mindmills[link.id] = m
+        mindwheels[link.id] = m
         return m
     }
 
-    public func mindmill(id: String) -> RemoteMindWheel? {
-        if let m = mindmills[id] { return m }
-        return all.first { $0.id == id }.map(mindmill)
+    public func mindwheel(id: String) -> RemoteMindWheel? {
+        if let m = mindwheels[id] { return m }
+        return all.first { $0.id == id }.map(mindwheel)
     }
 
     public func connect(_ link: MindWheelLink) {
         save(link)
-        mindmill(saved.first { $0.id == link.id } ?? link).connect()
+        mindwheel(saved.first { $0.id == link.id } ?? link).connect()
     }
 
     /// An invite link pasted or opened: kept and connected.
     @discardableResult
     public func open(invite: String) throws -> MindWheelLink {
         guard let link = MindWheelLink.parse(invite: invite) else {
-            throw RemoteError.badParams("That isn't a MindWheel invite link. It starts with mindmill://join.")
+            throw RemoteError.badParams("That isn't a MindWheel invite link. It starts with mindwheel://join.")
         }
         let merged = saved.first { $0.id == link.id }.map { $0.merged(with: link) } ?? link
-        mindmills[merged.id]?.update(merged)
+        mindwheels[merged.id]?.update(merged)
         connect(merged)
         return merged
     }
 
     func save(_ link: MindWheelLink) {
         if let i = saved.firstIndex(where: { $0.id == link.id }) { saved[i] = saved[i].merged(with: link); saved[i].invite = link.invite } else { saved.append(link) }
-        mindmills[link.id]?.update(saved.first { $0.id == link.id } ?? link)
+        mindwheels[link.id]?.update(saved.first { $0.id == link.id } ?? link)
         persist()
     }
 
     public func forget(_ id: String) {
-        mindmills.removeValue(forKey: id)?.disconnect()
+        mindwheels.removeValue(forKey: id)?.disconnect()
         saved.removeAll { $0.id == id }
         persist()
     }
@@ -570,14 +570,14 @@ public final class NetworkLinks {
 
     /// Factories shared with me that I may couple mine with, by MindWheel.
     public func couplable() -> [(RemoteMindWheel, SharedFactory)] {
-        mindmills.values.filter { $0.state == .admitted }.flatMap { m in
+        mindwheels.values.filter { $0.state == .admitted }.flatMap { m in
             m.factories.filter { $0.can.contains(.couple) }.map { (m, $0) }
         }
     }
 
     public func couple(_ factoryID: String, _ c: FactoryCoupling) {
         engine.factories.editCouplings(factoryID) { list in
-            list.removeAll { $0.id == c.id || ($0.mindmill == c.mindmill && $0.factory == c.factory) }
+            list.removeAll { $0.id == c.id || ($0.mindwheel == c.mindwheel && $0.factory == c.factory) }
             list.append(c)
         }
         lastCouplingSync = nil
@@ -588,7 +588,7 @@ public final class NetworkLinks {
         guard let f = engine.factories.factory(factoryID), let c = f.couplings.first(where: { $0.id == couplingID }) else { return }
         engine.factories.editCouplings(factoryID) { $0.removeAll { $0.id == couplingID } }
         partnerTaken[couplingID] = nil
-        if let m = mindmills[c.mindmill], m.state == .admitted {
+        if let m = mindwheels[c.mindwheel], m.state == .admitted {
             Task { _ = try? await m.call("factory.uncouple", ["factory": .string(c.factory), "partnerFactory": .string(f.id)]) }
         }
     }
@@ -601,8 +601,8 @@ public final class NetworkLinks {
         for f in engine.factories.list where !f.couplings.isEmpty {
             let mine = (f.run?.activeTasks ?? []).map(\.workItem)
             for c in f.couplings {
-                guard let link = saved.first(where: { $0.id == c.mindmill }) else { continue }
-                let m = mindmill(link)
+                guard let link = saved.first(where: { $0.id == c.mindwheel }) else { continue }
+                let m = mindwheel(link)
                 guard m.state == .admitted else {
                     if m.state == .idle { m.connect() }
                     continue

@@ -414,7 +414,7 @@ class ChangeReportTest(KbTestCase):
         r = self.cli("hook", "prompt", stdin="not json")
         self.assertEqual(r.returncode, 0)
 
-    def test_a_mindmill_session_starts_claude_sessions_through_the_app(self):
+    def test_a_mindwheel_session_starts_claude_sessions_through_the_app(self):
         payload = {"tool_name": "Bash", "tool_input": {"command": 'cd ../ios && claude -p "implement the spec"'}}
         self.assertEqual(self.cli("hook", "pre-tool", stdin=json.dumps(payload)).stdout.strip(), "")
         self.env["KB_SESSION_ID"] = "s1"
@@ -459,7 +459,7 @@ class ChangeReportTest(KbTestCase):
         out = json.loads(self.cli("hook", "post-tool", stdin=json.dumps(check)).stdout)["hookSpecificOutput"]
         self.assertIn("kb crew trust", out["additionalContext"])
 
-    def test_background_sessions_a_skill_starts_go_ahead_and_mindmill_expects_them(self):
+    def test_background_sessions_a_skill_starts_go_ahead_and_mindwheel_expects_them(self):
         self.env["KB_SESSION_ID"] = "lead1"
         self.env["KB_CREW_DIR"] = str(self.tmp / "crew")
         command = ('claude --bg -n twin-ios-400123 --permission-mode auto "go" && '
@@ -2323,7 +2323,7 @@ class CrewTest(KbTestCase):
         (self.crew / "state.json").write_text(json.dumps({"updated": "2020-01-01T00:00:00Z", "sessions": []}))
         r = self.cli("sync", "calendar", "prs")
         self.assertEqual(r.returncode, 1)
-        self.assertIn("mindmill:calendar skill", r.stdout)
+        self.assertIn("mindwheel:calendar skill", r.stdout)
         self.assertIn("read Azure DevOps live", r.stdout)
         self.assertEqual(kb.sync_kinds(["all"]), ["calendar", "tracker", "prs"])
         self.assertNotEqual(self.cli("sync", "weather").returncode, 0)

@@ -60,7 +60,7 @@ import Testing
     func setRunning() throws { try "".write(to: dir.appendingPathComponent("running"), atomically: true, encoding: .utf8) }
 
     @Test func itGreetsWithVersionTwo() throws {
-        #expect(try ask("START").greeting.hasPrefix("MINDMILL 2 "))
+        #expect(try ask("START").greeting.hasPrefix("MINDWHEEL 2 "))
     }
 
     @Test func startOpensMindWheelOnlyWhenItIsntRunning() throws {

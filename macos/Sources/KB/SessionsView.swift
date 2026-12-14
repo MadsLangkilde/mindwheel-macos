@@ -55,10 +55,10 @@ struct SessionStartView: View {
 
     private let starts: [(title: String, icon: String, message: String?)] = [
         ("Blank session", "bubble.left.and.text.bubble.right", nil),
-        ("Create a PBI or bug", "plus.rectangle.on.rectangle", "/mindmill:create-pbi"),
-        ("Plan my day", "sun.max", "/mindmill:today"),
-        ("Brief me on the project", "doc.text.magnifyingglass", "/mindmill:brief"),
-        ("Write as me", "pencil.and.scribble", "/mindmill:write-as-me"),
+        ("Create a PBI or bug", "plus.rectangle.on.rectangle", "/mindwheel:create-pbi"),
+        ("Plan my day", "sun.max", "/mindwheel:today"),
+        ("Brief me on the project", "doc.text.magnifyingglass", "/mindwheel:brief"),
+        ("Write as me", "pencil.and.scribble", "/mindwheel:write-as-me"),
     ]
 
     var body: some View {
@@ -584,7 +584,7 @@ struct SessionView: View {
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("What do you want to work on?").font(.title3.weight(.semibold))
-            Text("Describe the task, or type / to run a skill such as /mindmill:create-pbi. \(Brain.name) can read the knowledge base and the project's code, and asks before anything leaves this Mac.")
+            Text("Describe the task, or type / to run a skill such as /mindwheel:create-pbi. \(Brain.name) can read the knowledge base and the project's code, and asks before anything leaves this Mac.")
                 .foregroundStyle(.secondary)
             if session.role == .solo, session.parentID == nil, session.strategy == nil, !model.strategies.isEmpty {
                 StartWayPicker(selection: $startStrategy)

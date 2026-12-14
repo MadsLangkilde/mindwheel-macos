@@ -173,11 +173,11 @@ final class FakeConnection: CompanionConnection, @unchecked Sendable {
         #expect(android.sent.count == counts.1 + 2)
         #expect(old.sent.count == counts.2 + 2, "a phone that doesn't say gets everything")
 
-        await request(iphone, "2", "push.register", ["token": .string(String(repeating: "ab", count: 32)), "environment": "sandbox", "topic": "dk.langkilde.mindmill"])
+        await request(iphone, "2", "push.register", ["token": .string(String(repeating: "ab", count: 32)), "environment": "sandbox", "topic": "dk.langkilde.mindwheel"])
         #expect(iphone.sent.last?["result"]?["registered"] == .bool(false), "no push set up yet")
         var pushed: [(PushNote, [String])] = []
         server.push = { note, devices in pushed.append((note, devices.map(\.name))) }
-        await request(iphone, "3", "push.register", ["token": .string(String(repeating: "ab", count: 32)), "environment": "sandbox", "topic": "dk.langkilde.mindmill"])
+        await request(iphone, "3", "push.register", ["token": .string(String(repeating: "ab", count: 32)), "environment": "sandbox", "topic": "dk.langkilde.mindwheel"])
         #expect(iphone.sent.last?["result"]?["registered"] == .bool(true))
 
         server.sessionStateChanged(id: "s1", title: "Plan", state: "waiting")

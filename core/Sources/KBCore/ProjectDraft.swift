@@ -543,13 +543,13 @@ public enum GitCredentialHelper {
 
     /// Answers with a fresh Azure DevOps token from the Azure CLI, so it keeps working as long as `az` is signed in.
     public static func azureCLI(_ az: String) -> String {
-        "!f() { test \"$1\" = get || exit 0; echo username=mindmill; echo \"password=$(" + shellQuote(az)
+        "!f() { test \"$1\" = get || exit 0; echo username=mindwheel; echo \"password=$(" + shellQuote(az)
             + " account get-access-token --resource " + AzureSignIn.devOpsResource + " --query accessToken -o tsv)\"; }; f"
     }
 
-    /// Answers with the user name and token in `MINDMILL_GIT_USER` and `MINDMILL_GIT_SECRET`, which never go on a
+    /// Answers with the user name and token in `MINDWHEEL_GIT_USER` and `MINDWHEEL_GIT_SECRET`, which never go on a
     /// command line.
-    public static let fromEnvironment = "!f() { test \"$1\" = get || exit 0; echo \"username=${MINDMILL_GIT_USER}\"; echo \"password=${MINDMILL_GIT_SECRET}\"; }; f"
+    public static let fromEnvironment = "!f() { test \"$1\" = get || exit 0; echo \"username=${MINDWHEEL_GIT_USER}\"; echo \"password=${MINDWHEEL_GIT_SECRET}\"; }; f"
 
     static func shellQuote(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
 }

@@ -1039,7 +1039,7 @@ public enum FactoryBrief {
     }
 
     static func newWorkRules(_ rules: FactoryRules, item: TrackerBacklog.Item) -> String {
-        let create = "create it assigned to the user, following the mindmill:work-item skill's conventions: write it with `kb new backlog --project \(item.scope) --title \"…\" --field assignee=me --field related=\"[\(item.id)]\"` (and `--field parent=<number>` when it belongs under the same feature as this item), check it with `kb backlog duplicates --entry <entry id>` (don't create one that already exists), and create it with `kb backlog create <entry id> --sprint current --yes`; the factory picks it up by its rules. Don't create items that only restate this one."
+        let create = "create it assigned to the user, following the mindwheel:work-item skill's conventions: write it with `kb new backlog --project \(item.scope) --title \"…\" --field assignee=me --field related=\"[\(item.id)]\"` (and `--field parent=<number>` when it belongs under the same feature as this item), check it with `kb backlog duplicates --entry <entry id>` (don't create one that already exists), and create it with `kb backlog create <entry id> --sprint current --yes`; the factory picks it up by its rules. Don't create items that only restate this one."
         switch rules.newWorkItems {
         case .never:
             return "**New work.** Don't create work items. Mention work you found that should be done in your report."

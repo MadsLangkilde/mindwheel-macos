@@ -26,7 +26,7 @@ Don't ask again later.
 
 ## Phase 1: Prepare
 
-For a calendar meeting, or when the user wants a prepared file to open in the app, run the `mindmill:prep`
+For a calendar meeting, or when the user wants a prepared file to open in the app, run the `mindwheel:prep`
 skill. It writes the meeting file with `## Prep` and `## Suggested questions`; the user picks questions into
 `## Questions`, and only those are the meeting's (unpicked suggestions are ignored). For a quick prep in chat:
 
@@ -144,7 +144,7 @@ too (an Overview decision that changes Android's code gets `--scopes android`).
    second fact for one that exists, and never edit the fact itself; the user decides on the fact in the app.
 5. Work that clearly needs a PBI or bug → first check it doesn't exist (`kb list --section backlog`,
    `kb tracker items --search "<2–3 keywords>"`); when a work item covers it, write `#<number>` in the action
-   item instead. Otherwise a backlog entry via the `mindmill:work-item` skill (proposal only),
+   item instead. Otherwise a backlog entry via the `mindwheel:work-item` skill (proposal only),
    `--source <meeting id>`. A parent the notes name (a work item link, `#431006`, "under Feature 431006") goes in
    `--field parent=<number>`, and items proposed together (one per platform) name each other in `related`
    (the work-item skill's step 7, Siblings). When the action item is more than creating the item (someone must

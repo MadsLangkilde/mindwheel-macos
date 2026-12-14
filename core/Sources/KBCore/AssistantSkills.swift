@@ -1,12 +1,12 @@
 import Foundation
 
 /// MindWheel's built-in skills in the assistants that use them. Claude Code gets them through MindWheel's plugin
-/// (`mindmill:<skill>`); Codex and Gemini CLI read plain skill folders from `~/.agents/skills`, so MindWheel copies each
-/// skill there as `mindmill-<skill>`, adapted to that assistant, and takes its copies away when no assistant in use
+/// (`mindwheel:<skill>`); Codex and Gemini CLI read plain skill folders from `~/.agents/skills`, so MindWheel copies each
+/// skill there as `mindwheel-<skill>`, adapted to that assistant, and takes its copies away when no assistant in use
 /// needs them. Only folders MindWheel placed (they hold `marker`) are ever changed or removed.
 public enum AssistantSkills {
-    public static let marker = ".mindmill-skill"
-    public static let prefix = "mindmill-"
+    public static let marker = ".mindwheel-skill"
+    public static let prefix = "mindwheel-"
     /// Skills that only make sense in Claude Code.
     public static let claudeOnly: Set<String> = ["migrate-memory"]
 
@@ -25,7 +25,7 @@ public enum AssistantSkills {
         switch provider {
         case AIProvider.codex.id: return "$\(prefix)\(skill)"
         case AIProvider.gemini.id: return "\(prefix)\(skill)"
-        default: return "/mindmill:\(skill)"
+        default: return "/mindwheel:\(skill)"
         }
     }
 
@@ -38,7 +38,7 @@ public enum AssistantSkills {
         return out
     }
 
-    /// A skill's SKILL.md as another assistant reads it: named `mindmill-<skill>`, without Claude Code's tool list,
+    /// A skill's SKILL.md as another assistant reads it: named `mindwheel-<skill>`, without Claude Code's tool list,
     /// with other skills named the way that assistant calls them, and a line on finding `kb` and the user's tools.
     public static func adapt(_ text: String, skill: String, provider: String, kbCommand: String) -> String {
         var lines = text.components(separatedBy: "\n")
@@ -54,8 +54,8 @@ public enum AssistantSkills {
         lines.insert(contentsOf: ["", note], at: body)
         var out = lines.joined(separator: "\n")
         let call = provider == AIProvider.codex.id ? "\\$" + prefix : prefix
-        out = out.replacingOccurrences(of: #"/mindmill:([a-z][a-z-]*)"#, with: call + "$1", options: .regularExpression)
-        out = out.replacingOccurrences(of: #"mindmill:([a-z][a-z-]*)"#, with: prefix + "$1", options: .regularExpression)
+        out = out.replacingOccurrences(of: #"/mindwheel:([a-z][a-z-]*)"#, with: call + "$1", options: .regularExpression)
+        out = out.replacingOccurrences(of: #"mindwheel:([a-z][a-z-]*)"#, with: prefix + "$1", options: .regularExpression)
         return out
     }
 
@@ -73,7 +73,7 @@ public enum AssistantSkills {
             .sorted()
     }
 
-    /// The `mindmill-` folders MindWheel placed in `folder`.
+    /// The `mindwheel-` folders MindWheel placed in `folder`.
     public static func placed(in folder: URL, fm: FileManager = .default) -> [String] {
         ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? [])
             .filter { $0.hasPrefix(prefix) && fm.fileExists(atPath: folder.appendingPathComponent($0).appendingPathComponent(marker).path) }
@@ -81,7 +81,7 @@ public enum AssistantSkills {
     }
 
     /// Brings `folder` in line with the plugin's skills: writes what changed and removes MindWheel's copies of skills
-    /// that are gone. A `mindmill-` folder the user made (without `marker`) is left alone.
+    /// that are gone. A `mindwheel-` folder the user made (without `marker`) is left alone.
     @discardableResult
     public static func place(from skills: URL, into folder: URL, provider: String, kbCommand: String,
                              fm: FileManager = .default) throws -> Change {

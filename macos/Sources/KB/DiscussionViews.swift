@@ -13,7 +13,7 @@ struct ConcludeDiscussionRequest: Identifiable, Equatable {
 }
 
 extension AppModel {
-    /// Claude runs one of the mindmill:discussion skill's actions on a discussion, in a Plan session.
+    /// Claude runs one of the mindwheel:discussion skill's actions on a discussion, in a Plan session.
     func discussionSession(_ action: String, _ id: EntryID, display: String) {
         engine.discussionSession(action, id, display: display)
     }

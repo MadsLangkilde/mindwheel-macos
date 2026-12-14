@@ -68,7 +68,7 @@ extension AppModel {
         guard !title.isEmpty else { return }
         Task {
             guard let id = await createResearch(scope: request.project, title: title, question: question, target: request.target) else { return }
-            startResearchSession(id, message: "/mindmill:research start \(id.rawValue)", display: "Research: \(title)")
+            startResearchSession(id, message: "/mindwheel:research start \(id.rawValue)", display: "Research: \(title)")
             openResearch(id)
         }
     }
@@ -87,7 +87,7 @@ extension AppModel {
         engine.startResearchSession(id, message: message, display: display)
     }
 
-    /// Sends a mindmill:research action to the research's session, starting one when it has none.
+    /// Sends a mindwheel:research action to the research's session, starting one when it has none.
     func researchAction(_ action: String, _ id: EntryID, display: String) {
         if let said = engine.researchAction(action, id, display: display) { notice = said }
     }
@@ -177,7 +177,7 @@ extension AppModel {
             if buildSelection == s.id { buildSelection = nil }
             saveSessions()
             crewChanged()
-            let message = "/mindmill:research adopt \(id.rawValue)"
+            let message = "/mindwheel:research adopt \(id.rawValue)"
             let display = "Moved to Research: write down what we have found so far"
             if s.chat.isBusy { s.inbox.append((text: message, display: display)) } else { send(message, in: s, display: display) }
             openResearch(id)

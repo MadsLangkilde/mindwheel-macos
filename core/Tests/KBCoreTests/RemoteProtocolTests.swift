@@ -75,7 +75,7 @@ struct RemoteProtocolTests {
 
     @Test func pushTargetsAndNotes() throws {
         #expect(PushTarget(token: "nothex", environment: "sandbox", topic: "dk.x") == nil)
-        let t = try #require(PushTarget(token: String(repeating: "AB", count: 32), environment: "production", topic: "dk.langkilde.mindmill"))
+        let t = try #require(PushTarget(token: String(repeating: "AB", count: 32), environment: "production", topic: "dk.langkilde.mindwheel"))
         #expect(t.token == String(repeating: "ab", count: 32))
         #expect(t.host == "api.push.apple.com")
         #expect(PushTarget(token: String(repeating: "a", count: 64), environment: "x", topic: "t")?.host == "api.sandbox.push.apple.com")

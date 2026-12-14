@@ -163,7 +163,7 @@ extension AppModel {
     /// Where a session in `scope` starts: the scope's own checkout, else the first repository it works on, else the KB.
     func sessionDirectory(scope: String?) -> URL { engine.sessions.directory(scope: scope) }
 
-    /// Opens a new session. With `message`, it starts at once (for example `/mindmill:create-pbi <id>`).
+    /// Opens a new session. With `message`, it starts at once (for example `/mindwheel:create-pbi <id>`).
     @discardableResult
     func newSession(title: String? = nil, project: String? = nil, subject: AskSubject? = nil,
                     message: String? = nil, display: String? = nil, role: SessionRole = .solo, parentID: String? = nil,
@@ -181,7 +181,7 @@ extension AppModel {
     /// Runs the create-PBI skill on a KB entry, usually a follow-up.
     func createWorkItem(from id: EntryID) {
         let title = index.entry(id)?.title ?? id.stem
-        newSession(title: "PBI: \(title)", project: id.project, message: "/mindmill:create-pbi \(id.rawValue)",
+        newSession(title: "PBI: \(title)", project: id.project, message: "/mindwheel:create-pbi \(id.rawValue)",
                    display: "Create a PBI from “\(title)”")
     }
 
@@ -252,7 +252,7 @@ extension AppModel {
         var names: [String] = []
         let plugin = URL(fileURLWithPath: KBConfig.expandTilde(pluginRootPath)).appendingPathComponent("skills")
         for dir in (try? FileManager.default.contentsOfDirectory(atPath: plugin.path)) ?? [] {
-            names.append("mindmill:\(dir)")
+            names.append("mindwheel:\(dir)")
         }
         for base in [s.workingDirectory.appendingPathComponent(".claude/skills"),
                      FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/skills")] {

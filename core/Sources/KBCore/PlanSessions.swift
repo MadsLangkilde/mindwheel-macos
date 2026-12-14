@@ -40,8 +40,8 @@ public enum PlanSessionKind: String, CaseIterable, Sendable {
 public enum PlanSessions {
     /// `about` prefixes of sessions started from a research, an idea or a discussion; the entry id follows.
     static let prefixes: [(String, PlanSessionKind)] = [("research:", .research), ("idea:", .ideas), ("discussion:", .discussions), ("note:", .notes)]
-    /// The plugin was called `kb` before `mindmill`; older sessions start with `/kb:`.
-    static let pluginPrefixes = ["/mindmill:", "/kb:"]
+    /// The plugin was called `kb` before `mindwheel`; older sessions start with `/kb:`.
+    static let pluginPrefixes = ["/mindwheel:", "/kb:"]
     static let skills: [(String, PlanSessionKind)] = pluginPrefixes.flatMap { p in
         [(p + "research", PlanSessionKind.research), (p + "idea", .ideas), (p + "discussion", .discussions), (p + "notes", .notes)]
     }

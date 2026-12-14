@@ -901,8 +901,8 @@ struct MockRunner: CommandRunning {
     }
 
     @Test func streamReportsCommandsToolDetailsAndDenials() {
-        #expect(ClaudeStreamLine.parse(#"{"type":"system","subtype":"init","session_id":"s","slash_commands":["mindmill:create-pbi","review"]}"#)
-            == [.initialized(sessionID: "s"), .commands(["mindmill:create-pbi", "review"])])
+        #expect(ClaudeStreamLine.parse(#"{"type":"system","subtype":"init","session_id":"s","slash_commands":["mindwheel:create-pbi","review"]}"#)
+            == [.initialized(sessionID: "s"), .commands(["mindwheel:create-pbi", "review"])])
         #expect(ClaudeStreamLine.parse(#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"kb tracker sprints\n--project x"}}]}}"#)
             == [.toolUse("Bash"), .toolDetail(name: "Bash", summary: "kb tracker sprints --project x\tkb tracker sprints\n--project x")])
         #expect(ClaudeStreamLine.parse(#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"/a/b/SKILL.md"}}]}}"#)

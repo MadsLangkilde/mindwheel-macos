@@ -7,14 +7,14 @@ import UniformTypeIdentifiers
 
 extension UTType {
     /// A session being dragged: onto a pane to place it there, or out of the window for a window of its own.
-    static let mindmillSession = UTType(exportedAs: "dk.langkilde.kb.session")
+    static let mindwheelSession = UTType(exportedAs: "dk.langkilde.kb.session")
 }
 
 extension NSItemProvider {
     /// What dragging a session carries: only its id, under MindWheel's own type, so a text field never takes it.
     static func session(_ id: String) -> NSItemProvider {
         let p = NSItemProvider()
-        p.registerDataRepresentation(forTypeIdentifier: UTType.mindmillSession.identifier, visibility: .ownProcess) { done in
+        p.registerDataRepresentation(forTypeIdentifier: UTType.mindwheelSession.identifier, visibility: .ownProcess) { done in
             done(Data(id.utf8), nil)
             return nil
         }
@@ -390,7 +390,7 @@ private struct PaneCell<Content: View>: View {
         .background(PaneClickReporter { if let item = layout.activate(pane.id) { activated(item) } })
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .overlay { dropZone }
-        .onDrop(of: [.mindmillSession], delegate: PaneDropDelegate(layout: layout, pane: pane.id, size: size, target: $target) {
+        .onDrop(of: [.mindwheelSession], delegate: PaneDropDelegate(layout: layout, pane: pane.id, size: size, target: $target) {
             model.session($0) != nil
         })
         .pulsingBorder(pane.item ?? "")
@@ -428,7 +428,7 @@ private struct PaneDropDelegate: DropDelegate {
     @Binding var target: PaneDrop?
     let accepts: @MainActor (String) -> Bool
 
-    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.mindmillSession]) }
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.mindwheelSession]) }
     func dropEntered(info: DropInfo) { target = PaneDrop.at(info.location, in: size) }
     func dropUpdated(info: DropInfo) -> DropProposal? {
         target = PaneDrop.at(info.location, in: size)
@@ -439,8 +439,8 @@ private struct PaneDropDelegate: DropDelegate {
     func performDrop(info: DropInfo) -> Bool {
         let zone = PaneDrop.at(info.location, in: size)
         target = nil
-        guard let provider = info.itemProviders(for: [.mindmillSession]).first else { return false }
-        _ = provider.loadDataRepresentation(for: .mindmillSession) { data, _ in
+        guard let provider = info.itemProviders(for: [.mindwheelSession]).first else { return false }
+        _ = provider.loadDataRepresentation(for: .mindwheelSession) { data, _ in
             guard let data, let id = String(data: data, encoding: .utf8) else { return }
             Task { @MainActor in
                 guard accepts(id) else { return }
@@ -658,7 +658,7 @@ private struct PaneDragArea: NSViewRepresentable {
             guard let start = down, hypot(event.locationInWindow.x - start.x, event.locationInWindow.y - start.y) > 3 else { return }
             down = nil
             let item = NSPasteboardItem()
-            item.setData(Data(id.utf8), forType: NSPasteboard.PasteboardType(UTType.mindmillSession.identifier))
+            item.setData(Data(id.utf8), forType: NSPasteboard.PasteboardType(UTType.mindwheelSession.identifier))
             let dragging = NSDraggingItem(pasteboardWriter: item)
             let preview = NSImage(size: NSSize(width: 160, height: 100), flipped: false) { r in
                 let shape = NSBezierPath(roundedRect: r.insetBy(dx: 1, dy: 1), xRadius: 10, yRadius: 10)

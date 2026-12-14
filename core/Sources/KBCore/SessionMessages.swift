@@ -44,7 +44,7 @@ public struct ChatSender: Equatable, Sendable {
         if label.hasPrefix("person:") { return .person }
         let l = label.lowercased()
         if l == "the overview session" { return .overview }
-        if l == app.lowercased() || l == "mindmill" { return .app }
+        if l == app.lowercased() || l == "mindwheel" { return .app }
         if l == "the command line" { return .cli }
         if l == voice || l == "voice" { return .voice }
         if l.contains("factory") { return .factory }

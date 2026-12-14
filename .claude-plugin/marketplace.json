@@ -1,9 +1,9 @@
 {
-  "name": "mindmill",
+  "name": "mindwheel",
   "owner": { "name": "Mads Vejen Langkilde" },
   "plugins": [
     {
-      "name": "mindmill",
+      "name": "mindwheel",
       "source": "./",
       "description": "Per-project knowledge base: decisions, meetings, facts and architecture, with task briefs, decision tracking, a meeting companion and the MindWheel macOS app."
     }

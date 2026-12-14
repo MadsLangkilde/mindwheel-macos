@@ -6,7 +6,7 @@ extension AppModel {
     /// Shows this Mac's MindWheel (nil) or another one's, connecting to it if it isn't yet.
     func selectMindWheel(_ id: String?) {
         // Picked again while not connected (refused, or the connection dropped): try again.
-        if let id, let link = links.all.first(where: { $0.id == id }), links.mindmills[id]?.state != .admitted {
+        if let id, let link = links.all.first(where: { $0.id == id }), links.mindwheels[id]?.state != .admitted {
             links.connect(link)
         }
         guard id != selectedMindWheel else { return }
@@ -21,7 +21,7 @@ extension AppModel {
 
     var selectedMindWheelName: String {
         guard let id = selectedMindWheel else { return "This Mac" }
-        return links.mindmills[id]?.link.name ?? links.all.first { $0.id == id }?.name ?? "Another MindWheel"
+        return links.mindwheels[id]?.link.name ?? links.all.first { $0.id == id }?.name ?? "Another MindWheel"
     }
 
     /// A choice in the project selector by its name there: the scope that shows everything is All.
@@ -56,7 +56,7 @@ struct MindWheelSwitcher: View {
             if !links.all.isEmpty {
                 Section("Other MindWheels") {
                     ForEach(links.all) { link in
-                        let owner = links.mindmills[link.id]?.displayOwner ?? link.owner
+                        let owner = links.mindwheels[link.id]?.displayOwner ?? link.owner
                         choice(link.id, title: owner.isEmpty ? link.name : "\(link.name) · \(owner)")
                     }
                 }
@@ -68,7 +68,7 @@ struct MindWheelSwitcher: View {
             HStack(spacing: 5) {
                 Image(systemName: model.selectedMindWheel == nil ? "desktopcomputer" : "network")
                 Text(model.selectedMindWheelName)
-                if let id = model.selectedMindWheel { LinkDot(state: links.mindmills[id]?.state) }
+                if let id = model.selectedMindWheel { LinkDot(state: links.mindwheels[id]?.state) }
             }
         }
         .fixedSize()
@@ -159,7 +159,7 @@ struct ScopeSwitcher: View {
 
     @ViewBuilder
     private func remote(_ id: String) -> some View {
-        if let index = model.links.mindmills[id]?.remoteIndex {
+        if let index = model.links.mindwheels[id]?.remoteIndex {
             own(index)
         } else {
             shared(id)
@@ -194,7 +194,7 @@ struct ScopeSwitcher: View {
     }
 
     private func shared(_ id: String) -> some View {
-        let scopes = Self.scopes(of: model.links.mindmills[id])
+        let scopes = Self.scopes(of: model.links.mindwheels[id])
         let current = scopes.first { $0.id == model.remoteScope }
         return Menu {
             remoteChoice(nil, title: "All")

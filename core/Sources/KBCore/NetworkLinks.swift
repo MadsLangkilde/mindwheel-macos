@@ -31,9 +31,9 @@ public struct MindWheelLink: Codable, Equatable, Hashable, Sendable, Identifiabl
     /// The id of a link to the MindWheel with this certificate: the same MindWheel keeps its id however it was found.
     public static func id(fingerprint: String) -> String { String(fingerprint.lowercased().prefix(16)) }
 
-    /// `mindmill://join?v=1&hosts=…&port=…&fp=…&invite=…&name=…&owner=…`; nil when it isn't one.
+    /// `mindwheel://join?v=1&hosts=…&port=…&fp=…&invite=…&name=…&owner=…`; nil when it isn't one.
     public static func parse(invite url: String) -> MindWheelLink? {
-        guard let c = URLComponents(string: url.trimmingCharacters(in: .whitespacesAndNewlines)), c.scheme == "mindmill",
+        guard let c = URLComponents(string: url.trimmingCharacters(in: .whitespacesAndNewlines)), c.scheme == "mindwheel",
               c.host == "join" else { return nil }
         func q(_ n: String) -> String? { c.queryItems?.first { $0.name == n }?.value.flatMap { $0.isEmpty ? nil : $0 } }
         guard let fp = q("fp"), fp.count >= 16 else { return nil }
@@ -139,8 +139,8 @@ public struct FactoryCoupling: Codable, Equatable, Sendable, Identifiable {
 
     public var id: String
     /// The partner's MindWheel (`MindWheelLink.id`) and its name, and the partner factory.
-    public var mindmill: String
-    public var mindmillName: String
+    public var mindwheel: String
+    public var mindwheelName: String
     public var owner: String
     public var factory: String
     public var factoryName: String
@@ -150,11 +150,11 @@ public struct FactoryCoupling: Codable, Equatable, Sendable, Identifiable {
     public var myTags: [String]
     public var waits: [Wait]
 
-    public init(id: String = UUID().uuidString.lowercased(), mindmill: String, mindmillName: String, owner: String, factory: String,
+    public init(id: String = UUID().uuidString.lowercased(), mindwheel: String, mindwheelName: String, owner: String, factory: String,
                 factoryName: String, theirTags: [String] = [], myTags: [String] = [], waits: [Wait] = []) {
         self.id = id
-        self.mindmill = mindmill
-        self.mindmillName = mindmillName
+        self.mindwheel = mindwheel
+        self.mindwheelName = mindwheelName
         self.owner = owner
         self.factory = factory
         self.factoryName = factoryName
@@ -310,7 +310,7 @@ public struct PairingOffer: Equatable, Sendable {
     }
 
     public var line: String {
-        let o: JSONValue = ["v": 1, "kind": "mindmill.pair", "name": .string(name), "owner": .string(owner),
+        let o: JSONValue = ["v": 1, "kind": "mindwheel.pair", "name": .string(name), "owner": .string(owner),
                             "hosts": .array(hosts.map(JSONValue.string)), "port": .number(Double(port)),
                             "fp": .string(fingerprint), "expiresIn": .number(Double(expiresIn)), "open": .bool(open)]
         let enc = JSONEncoder()

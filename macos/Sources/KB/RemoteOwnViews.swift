@@ -6,7 +6,7 @@ import SwiftUI
 extension AppModel {
     static let remoteSessionPrefix = "session:"
 
-    var selectedRemote: RemoteMindWheel? { selectedMindWheel.flatMap { links.mindmills[$0] } }
+    var selectedRemote: RemoteMindWheel? { selectedMindWheel.flatMap { links.mindwheels[$0] } }
 
     /// The session open in Build on another MindWheel of mine.
     var remoteSessionSelection: String? {
@@ -14,8 +14,8 @@ extension AppModel {
         return String(f.dropFirst(Self.remoteSessionPrefix.count))
     }
 
-    func showRemoteSession(_ mindmill: String, session: String) {
-        showRemote(mindmill, factory: Self.remoteSessionPrefix + session)
+    func showRemoteSession(_ mindwheel: String, session: String) {
+        showRemote(mindwheel, factory: Self.remoteSessionPrefix + session)
     }
 
     /// The scopes whose sessions and factories show on another MindWheel; nil shows all.
@@ -64,7 +64,7 @@ struct RemoteSessionRow: View {
 /// A session on another MindWheel of mine: its transcript, kept up to date, and a reply box.
 struct RemoteSessionView: View {
     @Environment(AppModel.self) private var model
-    let mindmill: RemoteMindWheel
+    let mindwheel: RemoteMindWheel
     let sessionID: String
     @State private var transcript: RemoteTranscript?
     @State private var draft = ""
@@ -72,14 +72,14 @@ struct RemoteSessionView: View {
 
     var body: some View {
         let t = transcript
-        let s = t?.session ?? mindmill.session(sessionID)
+        let s = t?.session ?? mindwheel.session(sessionID)
         VStack(spacing: 0) {
             AdaptiveCardLayout(minInfoWidth: 220) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(s?.title ?? "Session").font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                     ChipRow(spacing: 6) {
                         if let s { StatusPill(status: s.state.status) }
-                        Label("On \(mindmill.link.name)", systemImage: "network").font(.caption).foregroundStyle(.secondary).fixedSize()
+                        Label("On \(mindwheel.link.name)", systemImage: "network").font(.caption).foregroundStyle(.secondary).fixedSize()
                         if let f = s?.factoryName { Label(f, systemImage: "gearshape.2").font(.caption).foregroundStyle(.secondary).fixedSize() }
                     }
                 }
@@ -123,7 +123,7 @@ struct RemoteSessionView: View {
                         let lastReply = t?.items.last(where: { $0.role != "tool" && $0.role != "status" })
                         ForEach(t?.items ?? []) { item in
                             RemoteItemView(item: item,
-                                           open: item.previews.map { p in { model.openPreviews(.remote(mindmill: mindmill.id, id: p.id)) } },
+                                           open: item.previews.map { p in { model.openPreviews(.remote(mindwheel: mindwheel.id, id: p.id)) } },
                                            choose: item.id == lastReply?.id && item.role == "assistant" && s?.busy != true ? { answer($0) } : nil)
                         }
                         Color.clear.frame(height: 1).id("end")
@@ -158,12 +158,12 @@ struct RemoteSessionView: View {
             .padding(12)
         }
         .task {
-            let t = RemoteTranscript(sessionID: sessionID, mindmill: mindmill)
+            let t = RemoteTranscript(sessionID: sessionID, mindwheel: mindwheel)
             transcript = t
             t.start()
         }
         .onDisappear { transcript?.stop() }
-        .onChange(of: mindmill.sessionChanges[sessionID]) { _, _ in Task { await transcript?.load() } }
+        .onChange(of: mindwheel.sessionChanges[sessionID]) { _, _ in Task { await transcript?.load() } }
     }
 
     private func keep(_ k: SessionKeeping) {
@@ -240,7 +240,7 @@ private struct RemoteItemView: View {
 struct NewRemoteSessionSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    let mindmill: RemoteMindWheel
+    let mindwheel: RemoteMindWheel
     let space: String
     let started: (String) -> Void
     @State private var scope = ""
@@ -248,18 +248,18 @@ struct NewRemoteSessionSheet: View {
     @State private var starting = false
 
     var body: some View {
-        let choices = mindmill.remoteIndex.map(ScopeChoices.init)
+        let choices = mindwheel.remoteIndex.map(ScopeChoices.init)
         VStack(spacing: 0) {
             Form {
                 Section {
                     Picker("Scope", selection: $scope) {
                         ForEach(choices?.ordered ?? [], id: \.self) { id in
-                            Text(mindmill.remoteIndex.map { Self.title(id, $0) } ?? id).tag(id)
+                            Text(mindwheel.remoteIndex.map { Self.title(id, $0) } ?? id).tag(id)
                         }
                     }
                     TextField("What should it do?", text: $message, axis: .vertical).lineLimit(3...10)
                 } header: {
-                    Text("New \(space == "build" ? "Build" : "Plan") session on \(mindmill.link.name)")
+                    Text("New \(space == "build" ? "Build" : "Plan") session on \(mindwheel.link.name)")
                 }
             }
             .formStyle(.grouped)
@@ -285,7 +285,7 @@ struct NewRemoteSessionSheet: View {
         starting = true
         Task {
             do {
-                let id = try await mindmill.newSession(space: space, scope: scope.isEmpty ? nil : scope,
+                let id = try await mindwheel.newSession(space: space, scope: scope.isEmpty ? nil : scope,
                                                        message: message.trimmingCharacters(in: .whitespacesAndNewlines))
                 dismiss()
                 started(id)
@@ -308,7 +308,7 @@ struct RemoteMyWorkPanel: View {
     @State private var loading = false
 
     var body: some View {
-        let m = model.links.mindmills[id]
+        let m = model.links.mindwheels[id]
         if let m, m.youAreOwner, m.state == .admitted {
             let visible = model.remoteVisibleScopes(m)
             let waiting = m.sessions.filter { s in
@@ -397,8 +397,8 @@ struct RemotePlanScreen: View {
     let id: String
 
     var body: some View {
-        if let m = model.links.mindmills[id], m.youAreOwner, m.state == .admitted {
-            RemotePlanView(mindmill: m)
+        if let m = model.links.mindwheels[id], m.youAreOwner, m.state == .admitted {
+            RemotePlanView(mindwheel: m)
         } else {
             RemotePlanPlaceholder()
         }
@@ -407,7 +407,7 @@ struct RemotePlanScreen: View {
 
 private struct RemotePlanView: View {
     @Environment(AppModel.self) private var model
-    let mindmill: RemoteMindWheel
+    let mindwheel: RemoteMindWheel
     @State private var item: String? = "sessions"
     @State private var selected: String?
     @State private var newSession = false
@@ -416,8 +416,8 @@ private struct RemotePlanView: View {
         .compactMap(KBSection.init(rawValue:)).filter { $0 != .inbox }
 
     var body: some View {
-        let visible = model.remoteVisibleScopes(mindmill)
-        let sessions = RemoteSession.listed(mindmill.sessions, space: "plan", scopes: visible)
+        let visible = model.remoteVisibleScopes(mindwheel)
+        let sessions = RemoteSession.listed(mindwheel.sessions, space: "plan", scopes: visible)
         NavigationSplitView {
             List(selection: $item) {
                 Label("Sessions", systemImage: "bubble.left.and.text.bubble.right")
@@ -443,27 +443,27 @@ private struct RemotePlanView: View {
                     .toolbar {
                         ToolbarItem(placement: .primaryAction) {
                             Button { newSession = true } label: { Label("New Session", systemImage: "plus") }
-                                .help("Start a Plan session on \(mindmill.link.name)")
+                                .help("Start a Plan session on \(mindwheel.link.name)")
                         }
                     }
                 } else if let item, let section = KBSection(rawValue: item) {
-                    RemoteEntryList(mindmill: mindmill, scope: model.remotePlanScope(mindmill), section: section, selection: $selected)
+                    RemoteEntryList(mindwheel: mindwheel, scope: model.remotePlanScope(mindwheel), section: section, selection: $selected)
                 }
             }
             .navigationSplitViewColumnWidth(min: 280, ideal: 360, max: 560)
         } detail: {
             if let selected, item == "sessions" {
-                RemoteSessionView(mindmill: mindmill, sessionID: selected).id(selected)
+                RemoteSessionView(mindwheel: mindwheel, sessionID: selected).id(selected)
             } else if let selected {
-                RemoteEntryView(mindmill: mindmill, entryID: selected).id(selected)
+                RemoteEntryView(mindwheel: mindwheel, entryID: selected).id(selected)
             } else {
                 ListEmptyState(title: item == "sessions" ? "Choose a session" : "Choose an entry", systemImage: "network",
-                               message: "On \(mindmill.link.name), your MindWheel there.")
+                               message: "On \(mindwheel.link.name), your MindWheel there.")
             }
         }
         .onChange(of: item) { _, _ in selected = nil }
         .sheet(isPresented: $newSession) {
-            NewRemoteSessionSheet(mindmill: mindmill, space: "plan") { id in
+            NewRemoteSessionSheet(mindwheel: mindwheel, space: "plan") { id in
                 item = "sessions"
                 selected = id
             }
@@ -472,7 +472,7 @@ private struct RemotePlanView: View {
 }
 
 private struct RemoteEntryList: View {
-    let mindmill: RemoteMindWheel
+    let mindwheel: RemoteMindWheel
     let scope: String?
     let section: KBSection
     @Binding var selection: String?
@@ -509,7 +509,7 @@ private struct RemoteEntryList: View {
         do {
             var p: [String: JSONValue] = ["section": .string(section.rawValue), "limit": 300]
             if let scope { p["scope"] = .string(scope) }
-            let r = try await mindmill.call("entries.list", .object(p))
+            let r = try await mindwheel.call("entries.list", .object(p))
             entries = (r["entries"]?.array ?? []).compactMap(RemoteEntrySummary.decode)
             problem = nil
         } catch {
@@ -520,7 +520,7 @@ private struct RemoteEntryList: View {
 }
 
 private struct RemoteEntryView: View {
-    let mindmill: RemoteMindWheel
+    let mindwheel: RemoteMindWheel
     let entryID: String
     @State private var title = ""
     @State private var html: String?
@@ -544,7 +544,7 @@ private struct RemoteEntryView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .task {
             do {
-                let r = try await mindmill.call("entry.get", ["id": .string(entryID)])
+                let r = try await mindwheel.call("entry.get", ["id": .string(entryID)])
                 title = r["frontmatter"]?["title"]?.string ?? entryID
                 html = MarkdownRenderer.page(body: MarkdownRenderer().render(r["body"]?.string ?? ""))
             } catch {

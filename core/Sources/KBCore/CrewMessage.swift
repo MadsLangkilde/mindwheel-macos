@@ -28,7 +28,7 @@ public enum CrewMessage {
     public static func sender(_ from: String) -> String {
         switch from {
         case "the overview session": return "Overview"
-        case "the MindWheel app", "the Mindmill app": return "MindWheel"
+        case "the MindWheel app": return "MindWheel"
         case "the command line": return "The command line"
         default:
             if from.hasSuffix(" (lead)") { return "Session “\(from.dropLast(7))” (lead)" }

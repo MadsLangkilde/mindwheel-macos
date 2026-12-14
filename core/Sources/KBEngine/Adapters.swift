@@ -152,9 +152,9 @@ public struct SystemTools: ToolLocating {
         Self.overriding(LoginShell.resolve(), environment: ProcessInfo.processInfo.environment)
     }
 
-    /// `MINDMILL_CLAUDE` points the engine at another `claude` (tests use a stub; the engine host's `--claude`).
+    /// `MINDWHEEL_CLAUDE` points the engine at another `claude` (tests use a stub; the engine host's `--claude`).
     public static func overriding(_ r: LoginShell.Resolved, environment: [String: String]) -> LoginShell.Resolved {
-        guard let path = environment["MINDMILL_CLAUDE"], !path.isEmpty else { return r }
+        guard let path = environment["MINDWHEEL_CLAUDE"], !path.isEmpty else { return r }
         return LoginShell.Resolved(environment: r.environment, claude: URL(fileURLWithPath: KBConfig.expandTilde(path)),
                                    python3: r.python3, python3Arguments: r.python3Arguments)
     }
@@ -231,9 +231,9 @@ extension CompanionListening {
     public func advertise(_ advert: CompanionAdvert?) {}
 }
 
-/// A Bonjour announcement: `_mindmill._tcp` with the machine's name and a TXT record (docs/remote-api.md).
+/// A Bonjour announcement: `_mindwheel._tcp` with the machine's name and a TXT record (docs/remote-api.md).
 public struct CompanionAdvert: Equatable, Sendable {
-    public static let serviceType = "_mindmill._tcp"
+    public static let serviceType = "_mindwheel._tcp"
     public var name: String
     public var txt: [String: String]
 
@@ -256,7 +256,7 @@ public struct NearbyService: Equatable, Sendable, Identifiable {
 }
 
 public enum DialTarget: Equatable, Sendable {
-    /// A Bonjour service by name (`_mindmill._tcp`).
+    /// A Bonjour service by name (`_mindwheel._tcp`).
     case service(String)
     case host(String, port: Int)
 }

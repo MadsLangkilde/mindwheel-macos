@@ -26,7 +26,7 @@ struct TailnetPeerTests {
                              fingerprint: "ab", expiresIn: 540)
         #expect(o.line.hasSuffix("\n") && o.line.filter { $0 == "\n" }.count == 1)
         let v = try JSONDecoder().decode(JSONValue.self, from: Data(o.line.utf8))
-        #expect(v["kind"]?.string == "mindmill.pair" && v["fp"]?.string == "ab" && v["expiresIn"]?.int == 540)
+        #expect(v["kind"]?.string == "mindwheel.pair" && v["fp"]?.string == "ab" && v["expiresIn"]?.int == 540)
         #expect(v["code"] == nil && v["open"]?.bool == false)
         #expect(PairingOffer(name: "S", owner: "", hosts: ["h"], port: 1, fingerprint: "ab", expiresIn: 60, open: true).line.contains(#""open":true"#))
         #expect(PairingOffer.device(fromReply: #"{"ok":true,"device":"Pixel 10"}"#) == "Pixel 10")

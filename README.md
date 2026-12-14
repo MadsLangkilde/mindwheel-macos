@@ -8,7 +8,7 @@ its command line are called `kb`.
 - **Session start:** Claude loads the index of the project you're in, plus related projects for reference.
 - **Task start:** Claude opens with a short *From the KB* brief when something is relevant.
 - **You overrule the KB:** Claude does it your way and records a new decision that supersedes the old one.
-- **Meetings:** `mindmill:meeting` prepares questions and flags conflicts in one or two lines while you take
+- **Meetings:** `mindwheel:meeting` prepares questions and flags conflicts in one or two lines while you take
   notes. When you're done, it files the notes and decisions into the project.
 - **Editing in the app:** whatever is on disk is the truth. The next prompt in a running session is told
   which entries changed.
@@ -26,7 +26,7 @@ The first time it opens, MindWheel walks through setup:
 
 1. **Your AI.** Pick the brain (Claude Code today), and optionally other models for specific tasks. MindWheel checks it's
    installed (and offers to install it in Terminal), that you're signed in, and that Python 3 is there (it offers
-   Apple's command line tools). **Add to Claude Code** also makes `/mindmill` work in Terminal and your editor.
+   Apple's command line tools). **Add to Claude Code** also makes `/mindwheel` work in Terminal and your editor.
 2. **Knowledge base.** MindWheel's own folder for everything it keeps across all your projects, not a project's folder:
    a new or empty folder (it suggests `~/MindWheel/knowledgebase`) or a knowledge base you already have. Then add at
    least one project, with its repository folders; Continue waits for it.
@@ -47,15 +47,15 @@ checkout you edit instead of the plugin inside the app.
 
 ```
 /plugin marketplace add <path to this repo>
-/plugin install mindmill@mindmill
+/plugin install mindwheel@mindwheel
 ```
 
 The knowledge base defaults to `~/projects/knowledge`. Change it in `~/.config/kb/config.json`
-(`{"root": "…"}`, shared with the app) or via `/plugin configure mindmill`. `/mindmill` opens the app on the current project.
+(`{"root": "…"}`, shared with the app) or via `/plugin configure mindwheel`. `/mindwheel` opens the app on the current project.
 
 ## Updates and releases
 
-**Updates.** A few seconds after it opens, MindWheel reads `https://software.guldfisklabs.com/mindmill/releases.json`,
+**Updates.** A few seconds after it opens, MindWheel reads `https://software.guldfisklabs.com/mindwheel/releases.json`,
 the feed the website's download page comes from. When the newest release there for macOS has a higher version than
 the running app, a popup shows what's new in each release since yours, newest first, with **Download** (opens the
 release's DMG, or the product page, in the browser), **Skip This Version** (the launch check stays quiet about that
@@ -72,24 +72,24 @@ it too). Upload the DMG and add the release to the feed with the DMG's `url`.
 
 | Skill | Use |
 |---|---|
-| `/mindmill` | Open the app, search, list, add facts, sources and settings, register a project |
-| `mindmill:ask` | Answer a question from every source: the knowledge base, code, related projects, wiki, work items, Teams, email, docs, MCP, commands |
-| `mindmill:brief` | What the KB says about the task at hand |
-| `mindmill:decide` | Record a decision, supersede one, or propose one to the inbox |
-| `mindmill:calendar` | Mirror the calendar's events (Outlook, Google Calendar or another connector) as meeting files |
-| `mindmill:email` | Propose reminders from new email that needs you, keep open discussions up to date; skip newsletters and notifications |
-| `mindmill:reference` | Save a copy of an email or a chat (Teams, Slack) in References, without email addresses |
-| `mindmill:discussion` | Track an email thread or chat that isn't settled: points, open questions, findings; file the findings when ready |
-| `mindmill:goals` | Coach personal long-term goals: what it takes, next steps, progress, and proposing progress you made |
-| `mindmill:idea` | Brainstorm ideas and turn them into backlog items, facts, decisions, follow-ups, architecture notes or a new project |
-| `mindmill:research` | Research a question with Claude, alone or for a PBI, idea or discussion; finish with a summary, takeaways for the PBI and proposed facts |
-| `mindmill:prep` | Prepare any meeting: looks back at the series and what happened since, then topics or questions |
-| `mindmill:meeting` | Capture notes live and propose the outcomes through the inbox |
-| `mindmill:today` | Morning routine: day plan, prepared meetings, backlog proposals |
-| `mindmill:work-item` | Draft, propose or create PBIs and bugs step by step; learns each project's tracker, sprints, team and conventions |
-| `mindmill:create-pbi` | `/mindmill:create-pbi [<follow-up id>]`: the guided create flow of `mindmill:work-item` |
-| `mindmill:write-as-me` | Write an email, chat message or other text in your style for that receiver, learned from what you sent them |
-| `mindmill:migrate-memory` | Move project knowledge out of auto-memory, in batches you approve |
+| `/mindwheel` | Open the app, search, list, add facts, sources and settings, register a project |
+| `mindwheel:ask` | Answer a question from every source: the knowledge base, code, related projects, wiki, work items, Teams, email, docs, MCP, commands |
+| `mindwheel:brief` | What the KB says about the task at hand |
+| `mindwheel:decide` | Record a decision, supersede one, or propose one to the inbox |
+| `mindwheel:calendar` | Mirror the calendar's events (Outlook, Google Calendar or another connector) as meeting files |
+| `mindwheel:email` | Propose reminders from new email that needs you, keep open discussions up to date; skip newsletters and notifications |
+| `mindwheel:reference` | Save a copy of an email or a chat (Teams, Slack) in References, without email addresses |
+| `mindwheel:discussion` | Track an email thread or chat that isn't settled: points, open questions, findings; file the findings when ready |
+| `mindwheel:goals` | Coach personal long-term goals: what it takes, next steps, progress, and proposing progress you made |
+| `mindwheel:idea` | Brainstorm ideas and turn them into backlog items, facts, decisions, follow-ups, architecture notes or a new project |
+| `mindwheel:research` | Research a question with Claude, alone or for a PBI, idea or discussion; finish with a summary, takeaways for the PBI and proposed facts |
+| `mindwheel:prep` | Prepare any meeting: looks back at the series and what happened since, then topics or questions |
+| `mindwheel:meeting` | Capture notes live and propose the outcomes through the inbox |
+| `mindwheel:today` | Morning routine: day plan, prepared meetings, backlog proposals |
+| `mindwheel:work-item` | Draft, propose or create PBIs and bugs step by step; learns each project's tracker, sprints, team and conventions |
+| `mindwheel:create-pbi` | `/mindwheel:create-pbi [<follow-up id>]`: the guided create flow of `mindwheel:work-item` |
+| `mindwheel:write-as-me` | Write an email, chat message or other text in your style for that receiver, learned from what you sent them |
+| `mindwheel:migrate-memory` | Move project knowledge out of auto-memory, in batches you approve |
 
 ## The app's day
 
@@ -478,7 +478,7 @@ them with `kb search` and every session's context lists them.
   button is in every browser window opened from a chat. **Update Copy** on a saved one reopens it and
   replaces the text, keeping your note.
 - **Email or Teams chat:** give a few words; Claude finds it, asks which one if several fit, and saves the
-  thread without email addresses (`mindmill:reference`).
+  thread without email addresses (`mindwheel:reference`).
 - **File:** PDF, Word, RTF, HTML, Markdown or text, from Add → File or by dropping it on the list. Dropping a
   link opens it in the browser to save.
 

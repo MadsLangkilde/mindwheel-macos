@@ -136,10 +136,10 @@ struct BuildView: View {
     /// The panes; another MindWheel shows only its own screen.
     @ViewBuilder private var panes: some View {
         if let id = model.selectedMindWheel {
-            if let s = model.remoteSessionSelection, let m = model.links.mindmills[id] {
-                RemoteSessionView(mindmill: m, sessionID: s).id(id + "/" + s)
+            if let s = model.remoteSessionSelection, let m = model.links.mindwheels[id] {
+                RemoteSessionView(mindwheel: m, sessionID: s).id(id + "/" + s)
             } else if let f = model.remoteSelection?.factory {
-                RemoteFactoryView(mindmillID: id, factoryID: f).id(id + "/" + f)
+                RemoteFactoryView(mindwheelID: id, factoryID: f).id(id + "/" + f)
             } else {
                 RemoteMindWheelView(id: id).id(id)
             }

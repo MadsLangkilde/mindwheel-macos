@@ -108,8 +108,8 @@ extension MindWheelEngine {
         var helpers: [String?] = []
         if !secret.isEmpty {
             let user = username?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            env["MINDMILL_GIT_USER"] = user.isEmpty ? "mindmill" : user
-            env["MINDMILL_GIT_SECRET"] = secret
+            env["MINDWHEEL_GIT_USER"] = user.isEmpty ? "mindwheel" : user
+            env["MINDWHEEL_GIT_SECRET"] = secret
             helpers = [GitCredentialHelper.fromEnvironment]
         } else {
             helpers = [nil]
@@ -151,8 +151,8 @@ extension MindWheelEngine {
         }
         guard let c = URLComponents(string: remote), let scheme = c.scheme, scheme.hasPrefix("http"), let host = c.host else { return }
         var env = env
-        env["MINDMILL_GIT_PROTOCOL"] = scheme
-        env["MINDMILL_GIT_HOST"] = host + (c.port.map { ":\($0)" } ?? "")
+        env["MINDWHEEL_GIT_PROTOCOL"] = scheme
+        env["MINDWHEEL_GIT_HOST"] = host + (c.port.map { ":\($0)" } ?? "")
         if await TestShell.output(git + "config --get-all credential.helper", environment: env) == nil {
             #if os(macOS)
             _ = await TestShell.run(git + "config --local credential.helper osxkeychain", environment: env, timeout: 20)
@@ -160,8 +160,8 @@ extension MindWheelEngine {
             _ = await TestShell.run(git + "config --local credential.helper manager", environment: env, timeout: 20)
             #endif
         }
-        _ = await TestShell.run("printf 'protocol=%s\\nhost=%s\\nusername=%s\\npassword=%s\\n\\n' \"$MINDMILL_GIT_PROTOCOL\" \"$MINDMILL_GIT_HOST\" "
-                                + "\"$MINDMILL_GIT_USER\" \"$MINDMILL_GIT_SECRET\" | " + git + "credential approve", environment: env, timeout: 30)
+        _ = await TestShell.run("printf 'protocol=%s\\nhost=%s\\nusername=%s\\npassword=%s\\n\\n' \"$MINDWHEEL_GIT_PROTOCOL\" \"$MINDWHEEL_GIT_HOST\" "
+                                + "\"$MINDWHEEL_GIT_USER\" \"$MINDWHEEL_GIT_SECRET\" | " + git + "credential approve", environment: env, timeout: 30)
     }
 
     /// The full path of `name` on the PATH in `env`.

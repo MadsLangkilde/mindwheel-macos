@@ -15,13 +15,13 @@ public final class RemoteTranscript {
     public private(set) var loaded = false
     public private(set) var problem: String?
 
-    @ObservationIgnored private weak var mindmill: RemoteMindWheel?
+    @ObservationIgnored private weak var mindwheel: RemoteMindWheel?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var loading = false
 
-    public init(sessionID: String, mindmill: RemoteMindWheel) {
+    public init(sessionID: String, mindwheel: RemoteMindWheel) {
         self.sessionID = sessionID
-        self.mindmill = mindmill
+        self.mindwheel = mindwheel
     }
 
     /// Loads it and keeps asking for what's new: often while it works, now and then otherwise.
@@ -44,7 +44,7 @@ public final class RemoteTranscript {
 
     /// Loads the items not seen yet; the whole transcript again when it got shorter (a new conversation).
     public func load() async {
-        guard let m = mindmill, !loading else { return }
+        guard let m = mindwheel, !loading else { return }
         loading = true
         defer { loading = false }
         do {
@@ -65,21 +65,21 @@ public final class RemoteTranscript {
     }
 
     public func send(_ text: String) async throws {
-        guard let m = mindmill else { throw RemoteError.unavailable("Not connected.") }
+        guard let m = mindwheel else { throw RemoteError.unavailable("Not connected.") }
         _ = try await m.call("session.send", ["id": .string(sessionID), "text": .string(text)])
         await load()
     }
 
     /// Saves it, or makes it incognito.
     public func setKeeping(_ k: SessionKeeping) async throws {
-        guard let m = mindmill else { throw RemoteError.unavailable("Not connected.") }
+        guard let m = mindwheel else { throw RemoteError.unavailable("Not connected.") }
         _ = try await m.call("session.keeping", ["id": .string(sessionID), "keeping": .string(k.rawValue)])
         await load()
     }
 
     /// Stops what the session is doing now.
     public func interrupt() async throws {
-        guard let m = mindmill else { throw RemoteError.unavailable("Not connected.") }
+        guard let m = mindwheel else { throw RemoteError.unavailable("Not connected.") }
         _ = try await m.call("session.stop", ["id": .string(sessionID)])
         await load()
     }

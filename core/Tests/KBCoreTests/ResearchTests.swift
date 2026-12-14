@@ -73,7 +73,7 @@ struct ResearchTests {
         #expect(ResearchDetect.looksLikeResearch("Undersøg om vi kan bruge passkeys"))
         #expect(!ResearchDetect.looksLikeResearch("Implement the upload retry"))
         #expect(!ResearchDetect.looksLikeResearch("Fix the crash on login, why does it happen?"))
-        #expect(!ResearchDetect.looksLikeResearch("/mindmill:work-item 1234"))
+        #expect(!ResearchDetect.looksLikeResearch("/mindwheel:work-item 1234"))
         #expect(!ResearchDetect.looksLikeResearch("Rename the module"))
     }
 
@@ -108,7 +108,7 @@ struct ResearchTests {
     }
 
     @Test func planKind() {
-        #expect(PlanSessions.kind(title: "Research: x", about: "research:a/research/b", firstMessage: "/mindmill:research start") == .research)
+        #expect(PlanSessions.kind(title: "Research: x", about: "research:a/research/b", firstMessage: "/mindwheel:research start") == .research)
     }
 
     @Test func sidebarPutsResearchAfterIdeas() {

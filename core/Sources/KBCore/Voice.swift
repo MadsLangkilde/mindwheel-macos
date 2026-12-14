@@ -191,7 +191,7 @@ public enum VoicePrompt {
         the way people say them. Lead with the answer. When there are several items, say how many and the first one \
         or two, then offer the rest. Reply in the language the user speaks.
 
-        You can do everything in MindWheel with the mindmill tools (mcp__mindmill__*): they are the same actions as \
+        You can do everything in MindWheel with the mindwheel tools (mcp__mindwheel__*): they are the same actions as \
         the app's buttons, and what you change shows in the app at once. Knowledge, facts, tasks (`tasks.list`, \
         `task.create`, `task.update` in MindWheel's own tracker), notes (`notes.list`, `note.add`, `note.append`), \
         follow-ups, reminders, goals, meetings (start one on the Mac with live transcription, add notes, end it), the backlog, pull \

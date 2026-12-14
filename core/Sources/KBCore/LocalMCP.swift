@@ -4,7 +4,7 @@ import Foundation
 /// localhost) become action runs, so the voice brain uses the same actions as the UI and the phone.
 @MainActor
 public struct MCPActions {
-    public static let serverName = "mindmill"
+    public static let serverName = "mindwheel"
     public static let protocolVersion = "2025-06-18"
 
     public let layer: ActionLayer

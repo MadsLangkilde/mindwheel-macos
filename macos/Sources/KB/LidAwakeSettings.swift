@@ -36,7 +36,7 @@ extension AppModel {
     /// Installs or updates the helper; macOS asks for an administrator's password. nil when it worked, "" when the
     /// user cancelled, else what went wrong.
     func installLidHelper() async -> String? {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mindmill-lid-\(UUID().uuidString)")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mindwheel-lid-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

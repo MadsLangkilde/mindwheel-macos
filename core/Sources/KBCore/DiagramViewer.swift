@@ -59,7 +59,7 @@ body { display: flex; flex-direction: column; touch-action: none; -webkit-user-s
   var dark = forced === 'dark' || (forced !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
   if (dark) document.documentElement.classList.add('dark');
   if ('{{MODE}}' === 'thumb') { document.body.classList.add('thumb'); document.documentElement.classList.add('thumb'); }
-  window.__mindmillDark = dark;
+  window.__mindwheelDark = dark;
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
@@ -147,7 +147,7 @@ body { display: flex; flex-direction: column; touch-action: none; -webkit-user-s
     fit(); requestAnimationFrame(fit);
   }
   if (window.mermaid) {
-    mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: window.__mindmillDark ? 'dark' : 'default' });
+    mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: window.__mindwheelDark ? 'dark' : 'default' });
     mermaid.run({ nodes: [document.getElementById('src')] }).then(ready, ready);
   } else ready();
 })();

@@ -131,8 +131,8 @@ import Testing
             first.append(chunk)
         }
         let greeting = String(decoding: first, as: UTF8.self).trimmingCharacters(in: .newlines)
-        #expect(greeting.hasPrefix("MINDMILL 2 "))
-        let nonce = String(greeting.dropFirst("MINDMILL 2 ".count))
+        #expect(greeting.hasPrefix("MINDWHEEL 2 "))
+        let nonce = String(greeting.dropFirst("MINDWHEEL 2 ".count))
         #expect(nonce.count == 32)
         input.fileHandleForWriting.write(Data((answer(nonce) + "\n").utf8))
         let rest = output.fileHandleForReading.readDataToEndOfFile()

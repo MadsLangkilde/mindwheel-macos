@@ -304,7 +304,7 @@ final class AppModel {
         get { engine.realtimeRelays }
         set { engine.realtimeRelays = newValue }
     }
-    /// `mindmill@mindmill` is installed in Claude Code; nil until checked.
+    /// `mindwheel@mindwheel` is installed in Claude Code; nil until checked.
     var claudePluginInstalled: Bool?
     var installingClaudePlugin = false
     /// The brain and the model for each task (Settings → AI).
@@ -767,7 +767,7 @@ final class AppModel {
     }
 
     func handle(url: URL) {
-        if url.scheme == "mindmill" {
+        if url.scheme == "mindwheel" {
             openInvite(url.absoluteString)
             return
         }

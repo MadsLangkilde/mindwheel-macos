@@ -260,7 +260,7 @@ public final class NetworkCenter {
     /// The link to send: where this MindWheel is, its certificate and the code.
     public func inviteLink(_ invite: NetworkInvite) -> String {
         var c = URLComponents()
-        c.scheme = "mindmill"
+        c.scheme = "mindwheel"
         c.host = "join"
         c.queryItems = [
             .init(name: "v", value: "1"),

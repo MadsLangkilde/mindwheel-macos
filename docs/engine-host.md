@@ -1,22 +1,22 @@
 # Engine host: a desktop shell talking to the shared engine
 
 On the Mac, the engine (`MindWheelEngine` in KBEngine, `core/`) runs inside the SwiftUI app. On Windows it runs in its
-own process, `mindmill-engine.exe` (`~/projects/mindwheel-windows/engine`), and the WinUI shell
+own process, `mindwheel-engine.exe` (`~/projects/mindwheel-windows/engine`), and the WinUI shell
 (`~/projects/mindwheel-windows/src`) is its client. This file is the contract between them. Everything in
 [remote-api.md](remote-api.md) applies; this file adds what a desktop shell needs.
 
 ## Finding and starting the engine
 
 - The engine writes `engine.json` in its data folder when it listens: `%APPDATA%\MindWheel\engine.json` (macOS:
-  `~/Library/Application Support/KB/engine.json`; `MINDMILL_DATA` or `--data` moves the folder):
+  `~/Library/Application Support/KB/engine.json`; `MINDWHEEL_DATA` or `--data` moves the folder):
   `{"port": 51234, "token": "<32 random bytes, hex>", "pid": 4321, "version": 1}`. Only the user can read it. The
   engine removes it when it stops. A file with a `version` newer than the shell knows means: update the shell.
 - The shell reads it. When there is no file, the pid isn't running or the port doesn't answer, it starts
-  `mindmill-engine.exe` (next to the shell's exe) with `--parent <shell pid>` and waits up to 10 s for the file.
-- Command line: `mindmill-engine [--kb <folder>] [--parent <pid>] [--port <n>] [--data <folder>] [--plugin <folder>]
+  `mindwheel-engine.exe` (next to the shell's exe) with `--parent <shell pid>` and waits up to 10 s for the file.
+- Command line: `mindwheel-engine [--kb <folder>] [--parent <pid>] [--port <n>] [--data <folder>] [--plugin <folder>]
   [--claude <path>] [--stay] [--phones]`. `--kb` defaults to `KB_ROOT`, else kb's config (`~/.config/kb/config.json`); `--port 0`
   (default) takes a free port; `--plugin` defaults to the plugin chosen in Settings, else `plugin\` next to the exe;
-  `--claude` (or `MINDMILL_CLAUDE`) runs that executable instead of the `claude` found on PATH (tests use a stub);
+  `--claude` (or `MINDWHEEL_CLAUDE`) runs that executable instead of the `claude` found on PATH (tests use a stub);
   `--stay` never exits for being idle (development); `--phones` turns phone access on.
 - **Staying alive.** The engine exits 5 s after the last desktop client left, unless `desktop.keepWorkingInBackground`
   is on (factories and phones keep working; the shell keeps its notification-area icon). Started with `--parent`, it

@@ -1384,11 +1384,11 @@ The index above is a title list. Read a full entry (`{kb} show <id>`, or Read th
    most five one-line bullets citing entry ids, and suggestions only where an entry changes how the task should be
    done. Say nothing when nothing is relevant. Keep them in mind while you work, not only at the start.
 2. **The user overrides the KB.** If they decide against an entry in force, do it their way, then record it
-   with the `mindmill:decide` skill: a new decision that supersedes the old one. Tell them in one line which entry
+   with the `mindwheel:decide` skill: a new decision that supersedes the old one. Tell them in one line which entry
    you superseded. Never edit an old decision's body.
 3. **New durable knowledge** the user tells you (something is done or dropped, a decision, a constraint, a fact
    about another team or system, a new action) goes in the KB, not in Claude's auto-memory or only in meeting
-   notes. If the user asked for it, write it (`mindmill:decide`, `kb new fact`, `kb new followup`). If they only
+   notes. If the user asked for it, write it (`mindwheel:decide`, `kb new fact`, `kb new followup`). If they only
    mentioned it ("that's done already"), check whether the KB has it, then ask once (AskUserQuestion, or a
    `choices` block in the MindWheel app) what to record and where, for example "Follow-up in <scope>, marked done",
    and write it on yes. Pick the scope by what the item is about (rule 6). What you noticed yourself, without
@@ -1398,8 +1398,8 @@ The index above is a title list. Read a full entry (`{kb} show <id>`, or Read th
    `$KB_SESSION_ID` is the session id). Propose as you go when something durable comes up (a fact about the
    code or a system, a decision taken in passing, an idea for later, a loose end, a page worth keeping), at most a
    few per task, after checking with `kb search` that it isn't there already, and say so in one line.
-4. **Meetings** run through `mindmill:meeting` (and `mindmill:prep`); work items through `mindmill:work-item`; questions
-   that need more than the index through `mindmill:ask`; "start my day" through `mindmill:today`.
+4. **Meetings** run through `mindwheel:meeting` (and `mindwheel:prep`); work items through `mindwheel:work-item`; questions
+   that need more than the index through `mindwheel:ask`; "start my day" through `mindwheel:today`.
 5. Entries can be edited by the user at any time in the MindWheel app. The prompt hook reports files that changed
    since your last turn; reread those before using them.
 6. **Scopes.** Everything you write goes under this session's scope `{pid}` unless it belongs elsewhere. A
@@ -2264,9 +2264,9 @@ def queue_order(order: dict) -> Path:
 
 SYNC_KINDS = ("calendar", "email", "tracker", "prs")
 SYNC_OFFLINE = {
-    "calendar": "the MindWheel app isn't running, so it can't sync the calendar. Run the mindmill:calendar skill yourself for "
+    "calendar": "the MindWheel app isn't running, so it can't sync the calendar. Run the mindwheel:calendar skill yourself for "
                 "{span}; it mirrors Outlook into the meeting files the same way.",
-    "email": "the MindWheel app isn't running, so it can't scan email. Run the mindmill:email skill yourself.",
+    "email": "the MindWheel app isn't running, so it can't scan email. Run the mindwheel:email skill yourself.",
     "tracker": "nothing to sync without the MindWheel app: `kb tracker` reads Azure DevOps live.",
     "prs": "nothing to sync without the MindWheel app: `kb pr list` and `kb pr show` read Azure DevOps live.",
 }
@@ -3027,7 +3027,7 @@ def refuse_backlog_followup(title: str) -> None:
     if backlog_task_title(title) is not None:
         sys.exit(f"kb: “{title}” is work for the tracker, not a follow-up. Propose it as a backlog item instead "
                  "(`kb new backlog --status proposed --field kind=pbi|bug --source <where it came from> …`, the "
-                 "mindmill:work-item skill); it waits under Backlog → Suggested backlog items and is checked against the "
+                 "mindwheel:work-item skill); it waits under Backlog → Suggested backlog items and is checked against the "
                  "tracker for duplicates.")
 
 

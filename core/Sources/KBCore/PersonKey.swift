@@ -23,7 +23,7 @@ public struct PersonKey: Sendable {
     /// The text a guest signs to join: the host's challenge and the certificate it saw, so a challenge relayed
     /// through someone else's connection is useless.
     public static func joinMessage(nonce: String, fingerprint: String) -> Data {
-        Data("mindmill-join-v1\n\(nonce)\n\(fingerprint.lowercased())".utf8)
+        Data("mindwheel-join-v1\n\(nonce)\n\(fingerprint.lowercased())".utf8)
     }
 
     public static func keyID(publicKey base64: String) -> String? {

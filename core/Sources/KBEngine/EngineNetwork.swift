@@ -9,7 +9,7 @@ extension MindWheelEngine {
         m.register("network.get") { [unowned self] _, _ in networkJSON() }
         m.register("network.nearby") { [unowned self] _, p in
             await links.scanTailnet(maxAge: p["refresh"]?.bool == true ? 0 : 30)
-            return ["mindmills": .array(links.nearby.filter { !$0.hosts.isEmpty }.map { l in
+            return ["mindwheels": .array(links.nearby.filter { !$0.hosts.isEmpty }.map { l in
                 .object(["id": .string(l.id), "name": .string(l.name), "owner": .string(l.owner),
                          "hosts": .array(l.hosts.map(JSONValue.string)), "port": .number(Double(l.port)),
                          "fingerprint": .string(l.fingerprint), "takesOthers": links.takesOthers[l.id].map(JSONValue.bool) ?? .null,

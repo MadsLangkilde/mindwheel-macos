@@ -45,9 +45,9 @@ extension AppModel {
         newSession(title: "Set up my tools", message: brief, display: "Set up my tools with \(Brain.name)", space: .plan)
     }
 
-    static let pluginID = "mindmill@mindmill"
+    static let pluginID = "mindwheel@mindwheel"
 
-    /// Whether `/mindmill` works in Claude Code outside KB: the plugin installed from MindWheel's own copy.
+    /// Whether `/mindwheel` works in Claude Code outside KB: the plugin installed from MindWheel's own copy.
     func checkClaudePlugin() {
         guard case .found(let exe) = claudeAvailability else { return }
         let env = claudeEnvironment()
@@ -278,8 +278,8 @@ private struct AssistantStep: View {
             if case .found = model.claudeAvailability, model.pluginFound, model.aiSetup.brainProvider.id == AIProvider.claudeCode.id {
                 RequirementRow(ok: model.claudePluginInstalled,
                                title: "MindWheel in Claude Code (optional)",
-                               detail: model.claudePluginInstalled == true ? "/mindmill works in Claude Code in Terminal too."
-                                   : "Adds MindWheel's skills to Claude Code, so /mindmill works in Terminal and your editor too. MindWheel itself works without it.") {
+                               detail: model.claudePluginInstalled == true ? "/mindwheel works in Claude Code in Terminal too."
+                                   : "Adds MindWheel's skills to Claude Code, so /mindwheel works in Terminal and your editor too. MindWheel itself works without it.") {
                     if model.installingClaudePlugin {
                         ProgressView().controlSize(.small)
                     } else if model.claudePluginInstalled != true {

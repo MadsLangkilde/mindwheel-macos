@@ -44,7 +44,7 @@ final class MacTestPlatform: TestPlatform {
 
         var devices: [TestEnvironmentFacts.Device] = []
         if tools["xcode"] != nil {
-            let json = NSTemporaryDirectory() + "mindmill-devices-\(UUID().uuidString).json"
+            let json = NSTemporaryDirectory() + "mindwheel-devices-\(UUID().uuidString).json"
             if await sh("xcrun devicectl list devices --json-output \(TestShell.quote(json)) >/dev/null 2>&1 && echo ok", timeout: 30) != nil,
                let data = FileManager.default.contents(atPath: json),
                let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -172,11 +172,11 @@ final class MacTestPlatform: TestPlatform {
                 let info = "\(archive)/Info.plist"
                 let bundle = await run("/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleIdentifier' \(TestShell.quote(info))").output.trimmingCharacters(in: .whitespacesAndNewlines)
                 let version = await run("/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleVersion' \(TestShell.quote(info))").output.trimmingCharacters(in: .whitespacesAndNewlines)
-                let base = "https://\(dns)/mindmill/\(d.id)"
+                let base = "https://\(dns)/mindwheel/\(d.id)"
                 let manifest = DeliveryFiles.installManifest(ipaURL: "\(base)/\(ipa.lastPathComponent)", bundleID: bundle, version: version.isEmpty ? "1" : version, title: t.title)
                 try? manifest.write(to: export.appendingPathComponent("manifest.plist"), atomically: true, encoding: .utf8)
                 step("Serving the install link over Tailscale…")
-                let serve = await run("tailscale serve --bg --set-path /mindmill/\(d.id) \(TestShell.quote(export.path))", timeout: 60)
+                let serve = await run("tailscale serve --bg --set-path /mindwheel/\(d.id) \(TestShell.quote(export.path))", timeout: 60)
                 guard serve.code == 0 else { return failed(&d, "Tailscale couldn't serve the build. Turn on HTTPS certificates for the tailnet.", log) }
                 d.url = DeliveryFiles.installLink(manifestURL: "\(base)/manifest.plist")
                 d.message = "Open the link on the iPhone (MindWheel shows a QR code in Test)."

@@ -124,7 +124,7 @@ import Testing
     @Test func stubClaudeFromTheEnvironment() {
         let found = LoginShell.Resolved(environment: ["A": "1"], claude: URL(fileURLWithPath: "/usr/bin/claude"), python3: nil)
         #expect(SystemTools.overriding(found, environment: [:]) == found)
-        let stub = SystemTools.overriding(found, environment: ["MINDMILL_CLAUDE": "/tmp/stub"])
+        let stub = SystemTools.overriding(found, environment: ["MINDWHEEL_CLAUDE": "/tmp/stub"])
         #expect(stub.claude?.path == "/tmp/stub" && stub.environment == ["A": "1"])
     }
 

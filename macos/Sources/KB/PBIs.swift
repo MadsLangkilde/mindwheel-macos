@@ -177,7 +177,7 @@ extension AppModel {
         let b = brief.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !b.isEmpty else { return createWorkItem(from: id) }
         let title = index.entry(id)?.title ?? id.stem
-        newSession(title: "PBI: \(title)", project: id.project, message: "/mindmill:create-pbi \(id.rawValue) \(b)",
+        newSession(title: "PBI: \(title)", project: id.project, message: "/mindwheel:create-pbi \(id.rawValue) \(b)",
                    display: "Create a PBI from “\(title)”: \(b)")
     }
 
@@ -190,7 +190,7 @@ extension AppModel {
 
     static func suggestPBIsPrompt(_ id: EntryID) -> String {
         """
-        Suggest the PBIs and bugs that the \(id.section.singularTitle.lowercased()) `\(id.rawValue)` calls for (everything it says: prep, questions, points, notes, findings, summary), following the mindmill:work-item skill's "Proposing from the knowledge base" rules. First check what exists: `kb list --section backlog` and `kb tracker items --search "<2–3 keywords>"` for each candidate. For one that exists, don't propose it again: list it as `#<id> <title> (<state>)`. Write each new one as a proposed backlog entry with `--source \(id.rawValue)` (title and body name it in words, never by KB id, since work items are shared). \(WorkItemLinks.proposalRule) Don't create anything in the tracker. Reply with two short lists: Already exists, and Proposed.
+        Suggest the PBIs and bugs that the \(id.section.singularTitle.lowercased()) `\(id.rawValue)` calls for (everything it says: prep, questions, points, notes, findings, summary), following the mindwheel:work-item skill's "Proposing from the knowledge base" rules. First check what exists: `kb list --section backlog` and `kb tracker items --search "<2–3 keywords>"` for each candidate. For one that exists, don't propose it again: list it as `#<id> <title> (<state>)`. Write each new one as a proposed backlog entry with `--source \(id.rawValue)` (title and body name it in words, never by KB id, since work items are shared). \(WorkItemLinks.proposalRule) Don't create anything in the tracker. Reply with two short lists: Already exists, and Proposed.
         """
     }
 }

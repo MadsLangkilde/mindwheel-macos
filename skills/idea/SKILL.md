@@ -1,6 +1,6 @@
 ---
 name: idea
-description: Brainstorm the user's ideas kept in the KB and grow them into backlog items, facts, decisions, follow-ups, architecture notes or a new KB project. Use for "I have an idea…", "write down this idea", "brainstorm X with me", "turn this idea into PBIs / a project", and when the MindWheel app's Ideas buttons send `/mindmill:idea <action> …`.
+description: Brainstorm the user's ideas kept in the KB and grow them into backlog items, facts, decisions, follow-ups, architecture notes or a new KB project. Use for "I have an idea…", "write down this idea", "brainstorm X with me", "turn this idea into PBIs / a project", and when the MindWheel app's Ideas buttons send `/mindwheel:idea <action> …`.
 allowed-tools: Bash(kb:*), Read, Edit, Grep, Glob
 ---
 
@@ -43,7 +43,7 @@ The user wants it to become something. Read the file and draft from it:
 - **backlog, fact, decision, followup, architecture:** propose each for approval, linked back to the idea:
   `kb inbox add --scope <scope> --section <backlog|facts|decisions|followups|architecture> --proposed-by <id>
   --source <id> --title "…" --summary "…" --reason "<one line>" --body "…"` (backlog items: Description and
-  Acceptance criteria, sized so one person can finish one in a sprint; use the mindmill:work-item skill's conventions
+  Acceptance criteria, sized so one person can finish one in a sprint; use the mindwheel:work-item skill's conventions
   when the scope has a tracker, `--field parent=<n>` for a parent the idea names and `related` for siblings). Check `kb search` first so nothing is proposed twice. Show the list and ask
   whether it's right before adding when there are more than three.
 - **project:** a new KB project. Ask with choices for what you can't tell: its name, whether it has a repo yet

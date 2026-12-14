@@ -17,17 +17,17 @@ import Testing
     @Test func sessionsGoInTheSectionOfWhereTheyWereStarted() {
         #expect(PlanSessions.kind(title: "auth investigation", about: "research:acme/research/2026-11-20-auth", firstMessage: "") == .research)
         #expect(PlanSessions.kind(title: "Idea: Offline", about: "idea:acme/ideas/2026-11-01-offline",
-                                  firstMessage: "/mindmill:idea turn pbi acme/ideas/2026-11-01-offline") == .ideas)
+                                  firstMessage: "/mindwheel:idea turn pbi acme/ideas/2026-11-01-offline") == .ideas)
         #expect(PlanSessions.kind(title: "Discussion: Login", about: "discussion:acme/discussions/2026-11-02-login",
-                                  firstMessage: "/mindmill:discussion catch-up acme/discussions/2026-11-02-login") == .discussions)
-        #expect(PlanSessions.kind(title: "New discussion", about: nil, firstMessage: "/mindmill:discussion start acme mail about login") == .discussions)
+                                  firstMessage: "/mindwheel:discussion catch-up acme/discussions/2026-11-02-login") == .discussions)
+        #expect(PlanSessions.kind(title: "New discussion", about: nil, firstMessage: "/mindwheel:discussion start acme mail about login") == .discussions)
         #expect(PlanSessions.kind(title: "Older discussion", about: nil, firstMessage: "/kb:discussion start acme mail about login") == .discussions)
         #expect(PlanSessions.kind(title: "Older PBI", about: nil, firstMessage: "/kb:create-pbi acme/followups/x") == .workItems)
         #expect(PlanSessions.kind(title: "Stand-up", about: "acme/meetings/2026-11-12-stand-up", firstMessage: "What did we agree?") == .meetings)
         #expect(PlanSessions.kind(title: "Assistant", about: "assistant", firstMessage: "Create a PBI") == .assistant)
         #expect(PlanSessions.kind(title: "Notes", about: "acme/research/2026-11-20-auth", firstMessage: "Tidy the notes") == .research)
         #expect(PlanSessions.kind(title: "Coach", about: "goals/run-a-marathon", firstMessage: "How am I doing?") == .goals)
-        #expect(PlanSessions.kind(title: "Note: Fridays", about: "note:acme/notes/2026-11-26-fridays", firstMessage: "/mindmill:notes discuss x") == .notes)
+        #expect(PlanSessions.kind(title: "Note: Fridays", about: "note:acme/notes/2026-11-26-fridays", firstMessage: "/mindwheel:notes discuss x") == .notes)
         #expect(PlanSessions.origin(about: "note:acme/notes/2026-11-26-fridays") == "acme/notes/2026-11-26-fridays")
         #expect(PlanSessionKind.allCases.map(\.title) == ["Assistant", "Work items", "Notes", "Research", "Ideas", "Discussions",
                                                            "Follow-ups", "Meetings", "Goals", "On entries", "Questions"])

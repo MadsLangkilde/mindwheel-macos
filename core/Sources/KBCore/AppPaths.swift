@@ -30,9 +30,9 @@ public enum AppPaths {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     }
 
-    /// `MINDMILL_DATA` puts the data folder elsewhere: tests and a second engine next to the Mac app use it.
+    /// `MINDWHEEL_DATA` puts the data folder elsewhere: tests and a second engine next to the Mac app use it.
     static func dataFolder(windows: Bool, environment: [String: String], applicationSupport: URL) -> URL {
-        if let custom = environment["MINDMILL_DATA"], !custom.isEmpty {
+        if let custom = environment["MINDWHEEL_DATA"], !custom.isEmpty {
             return URL(fileURLWithPath: custom, isDirectory: true)
         }
         if windows {

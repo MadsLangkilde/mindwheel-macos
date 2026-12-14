@@ -61,8 +61,8 @@ extension MindWheelEngine {
         var plugins = await installedPlugins().filter { $0.loaded(in: folders) }.compactMap { p in
             p.folder.map { SkillCatalog.Plugin(name: p.name, folder: URL(fileURLWithPath: $0)) }
         }
-        if !plugins.contains(where: { $0.name == "mindmill" }) {
-            plugins.insert(SkillCatalog.Plugin(name: "mindmill", folder: URL(fileURLWithPath: KBConfig.expandTilde(pluginRootPath))), at: 0)
+        if !plugins.contains(where: { $0.name == "mindwheel" }) {
+            plugins.insert(SkillCatalog.Plugin(name: "mindwheel", folder: URL(fileURLWithPath: KBConfig.expandTilde(pluginRootPath))), at: 0)
         }
         return SkillCatalog.scan(home: skillHome, repos: repos, plugins: plugins, listed: session?.chat.commands ?? [])
     }

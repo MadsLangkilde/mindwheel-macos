@@ -9,23 +9,23 @@ extension AppModel {
     var links: NetworkLinks { engine.links }
 
     /// Build's selection when it shows another MindWheel (`remote:<id>`) or one of its factories (`remote:<id>/<factory>`).
-    var remoteSelection: (mindmill: String, factory: String?)? {
+    var remoteSelection: (mindwheel: String, factory: String?)? {
         guard let raw = buildSelection, raw.hasPrefix(Self.remoteTag) else { return nil }
         let parts = raw.dropFirst(Self.remoteTag.count).split(separator: "/", maxSplits: 1).map(String.init)
         guard let m = parts.first else { return nil }
         return (m, parts.count > 1 ? parts[1] : nil)
     }
 
-    func showRemote(_ mindmill: String, factory: String? = nil) {
+    func showRemote(_ mindwheel: String, factory: String? = nil) {
         mode = .build
-        if selectedMindWheel != mindmill {
-            selectedMindWheel = mindmill
+        if selectedMindWheel != mindwheel {
+            selectedMindWheel = mindwheel
             remoteScope = nil
         }
-        buildSelection = Self.remoteTag + mindmill + (factory.map { "/" + $0 } ?? "")
+        buildSelection = Self.remoteTag + mindwheel + (factory.map { "/" + $0 } ?? "")
     }
 
-    /// A `mindmill://join` link, opened or pasted: kept, connected and shown.
+    /// A `mindwheel://join` link, opened or pasted: kept, connected and shown.
     func openInvite(_ text: String) {
         do {
             let link = try links.open(invite: text)
@@ -80,7 +80,7 @@ struct ConnectMindWheelSheet: View {
                     }
                 }
                 Section {
-                    TextField("mindmill://join?…", text: $invite, axis: .vertical).lineLimit(1...4)
+                    TextField("mindwheel://join?…", text: $invite, axis: .vertical).lineLimit(1...4)
                     Button("Connect") {
                         model.openInvite(invite)
                         dismiss()
@@ -111,10 +111,10 @@ struct RemoteMindWheelView: View {
     let id: String
 
     var body: some View {
-        if let m = model.links.mindmills[id] {
+        if let m = model.links.mindwheels[id] {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    RemoteOwnerHeader(mindmill: m)
+                    RemoteOwnerHeader(mindwheel: m)
                     if m.state == .admitted {
                         if m.factories.isEmpty {
                             ListEmptyState(title: "Nothing shared with you", systemImage: "lock",
@@ -167,10 +167,10 @@ func statusTitle(_ f: SharedFactory) -> String {
 /// Whose MindWheel this is, the connection, and connect, disconnect or forget.
 private struct RemoteOwnerHeader: View {
     @Environment(AppModel.self) private var model
-    let mindmill: RemoteMindWheel
+    let mindwheel: RemoteMindWheel
 
     var body: some View {
-        let m = mindmill
+        let m = mindwheel
         AdaptiveCardLayout(minInfoWidth: 220) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
@@ -213,14 +213,14 @@ private struct RemoteOwnerHeader: View {
 /// Someone else's factory: its board and questions, and only the controls its owner allows.
 struct RemoteFactoryView: View {
     @Environment(AppModel.self) private var model
-    let mindmillID: String
+    let mindwheelID: String
     let factoryID: String
     @State private var problem: String?
     @State private var working = false
     @State private var editing = false
 
     var body: some View {
-        if let m = model.links.mindmills[mindmillID], let f = m.factory(factoryID) {
+        if let m = model.links.mindwheels[mindwheelID], let f = m.factory(factoryID) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     header(m, f)
@@ -238,7 +238,7 @@ struct RemoteFactoryView: View {
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .task(id: f.id) { if f.can.contains(.view) { m.loadBoard(f.id) } }
-            .sheet(isPresented: $editing) { RemoteFactorySettingsSheet(mindmill: m, factory: f) }
+            .sheet(isPresented: $editing) { RemoteFactorySettingsSheet(mindwheel: m, factory: f) }
         } else {
             ListEmptyState(title: "Not shared with you now", systemImage: "lock",
                            message: "The factory is gone, the owner stopped sharing it, or you aren't connected.") {}
@@ -364,7 +364,7 @@ private struct RemoteBoard: View {
 /// The settings the owner lets me change, and only those.
 private struct RemoteFactorySettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
-    let mindmill: RemoteMindWheel
+    let mindwheel: RemoteMindWheel
     let factory: SharedFactory
     @State private var editable: [String] = []
     @State private var rules: [String: JSONValue] = [:]
@@ -408,7 +408,7 @@ private struct RemoteFactorySettingsSheet: View {
         }
         .frame(minWidth: 360, idealWidth: 460, minHeight: 300)
         .task {
-            guard let r = try? await mindmill.call("factory.config.get", ["id": .string(factory.id)]) else {
+            guard let r = try? await mindwheel.call("factory.config.get", ["id": .string(factory.id)]) else {
                 problem = "Couldn't read its settings."
                 loaded = true
                 return
@@ -425,8 +425,8 @@ private struct RemoteFactorySettingsSheet: View {
         saving = true
         Task {
             do {
-                _ = try await mindmill.call("factory.config.save", ["id": .string(factory.id), "rules": .object(rules)])
-                mindmill.refresh()
+                _ = try await mindwheel.call("factory.config.save", ["id": .string(factory.id), "rules": .object(rules)])
+                mindwheel.refresh()
                 dismiss()
             } catch {
                 problem = error.localizedDescription
@@ -458,7 +458,7 @@ struct CouplingSheet: View {
                         ForEach(f.couplings) { c in
                             AdaptiveCardLayout(minInfoWidth: 180) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("\(c.owner)'s “\(c.factoryName)” on \(c.mindmillName)")
+                                    Text("\(c.owner)'s “\(c.factoryName)” on \(c.mindwheelName)")
                                     Text(summary(c)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                                 }
                                 Button("Uncouple") { model.links.uncouple(factoryID, c.id) }
@@ -530,7 +530,7 @@ struct CouplingSheet: View {
     private func couple(_ options: [(RemoteMindWheel, SharedFactory)]) {
         guard let (m, sf) = options.first(where: { $0.0.link.id + "/" + $0.1.id == partner }) else { return }
         let w = waits.filter { !$0.whenTagged.trimmingCharacters(in: .whitespaces).isEmpty && !$0.waitFor.trimmingCharacters(in: .whitespaces).isEmpty }
-        model.links.couple(factoryID, FactoryCoupling(mindmill: m.link.id, mindmillName: m.link.name, owner: m.displayOwner,
+        model.links.couple(factoryID, FactoryCoupling(mindwheel: m.link.id, mindwheelName: m.link.name, owner: m.displayOwner,
                                                       factory: sf.id, factoryName: sf.name, theirTags: tags(theirTags),
                                                       myTags: tags(myTags), waits: w))
         dismiss()
@@ -575,7 +575,7 @@ struct RemoteBuildSidebar: View {
     @State private var newSession = false
 
     var body: some View {
-        let m = model.links.mindmills[id]
+        let m = model.links.mindwheels[id]
         let link = m?.link ?? model.links.all.first { $0.id == id }
         let shared = m?.factories ?? []
         let visible = model.remoteVisibleScopes(m)
@@ -650,7 +650,7 @@ struct RemoteBuildSidebar: View {
         }
         .sheet(isPresented: $newSession) {
             if let m {
-                NewRemoteSessionSheet(mindmill: m, space: "build") { sid in model.showRemoteSession(id, session: sid) }
+                NewRemoteSessionSheet(mindwheel: m, space: "build") { sid in model.showRemoteSession(id, session: sid) }
             }
         }
     }

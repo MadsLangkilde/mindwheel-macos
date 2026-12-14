@@ -3,7 +3,7 @@ import KBEngine
 import SwiftUI
 
 extension AppModel {
-    /// Claude runs one of the mindmill:idea skill's actions on an idea, in a Plan session.
+    /// Claude runs one of the mindwheel:idea skill's actions on an idea, in a Plan session.
     func ideaSession(_ action: String, _ id: EntryID, display: String) {
         engine.ideaSession(action, id, display: display)
     }

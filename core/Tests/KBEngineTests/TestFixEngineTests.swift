@@ -180,8 +180,8 @@ import Testing
 @Suite struct GitCredentialHelperTests {
     @Test func theTokenHelperAnswersFromTheEnvironmentOnly() async {
         var env = ProcessInfo.processInfo.environment
-        env["MINDMILL_GIT_USER"] = "me"
-        env["MINDMILL_GIT_SECRET"] = "s3cret"
+        env["MINDWHEEL_GIT_USER"] = "me"
+        env["MINDWHEEL_GIT_SECRET"] = "s3cret"
         let r = await TestShell.run("printf 'protocol=https\\nhost=example.com\\n\\n' | git -c credential.helper= -c credential.helper=\(TestShell.quote(GitCredentialHelper.fromEnvironment)) credential fill",
                                     environment: env, timeout: 20)
         #expect(r.code == 0)

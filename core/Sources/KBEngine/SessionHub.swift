@@ -158,7 +158,7 @@ public final class SessionHub {
         return ScopeRepositories.of(scope, in: engine.index).workingDirectory ?? root
     }
 
-    /// Opens a new session. With `message`, it starts at once (for example `/mindmill:create-pbi <id>`).
+    /// Opens a new session. With `message`, it starts at once (for example `/mindwheel:create-pbi <id>`).
     @discardableResult
     public func newSession(title: String? = nil, project: String? = nil, subject: AskSubject? = nil,
                            message: String? = nil, display: String? = nil, role: SessionRole = .solo, parentID: String? = nil,
@@ -333,7 +333,7 @@ public final class SessionHub {
 
     /// The name other Claude sessions reach a MindWheel session by. The same across restarts, so the sessions a
     /// project's skill started (twins) can still send it their reports after MindWheel was quit and opened again.
-    public static func agentName(_ s: WorkSession) -> String { "mindmill-" + s.id.prefix(8).lowercased() }
+    public static func agentName(_ s: WorkSession) -> String { "mindwheel-" + s.id.prefix(8).lowercased() }
 
     @discardableResult
     func startProcess(for s: WorkSession) -> Bool {

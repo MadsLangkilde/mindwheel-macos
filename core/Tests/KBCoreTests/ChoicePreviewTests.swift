@@ -66,7 +66,7 @@ import Testing
         #expect(TestSources.carriedFiles(listing) == ["local.properties", "app/google-services.json", ".env"])
     }
 
-    @Test func mindmillsOwnCopiesAreNobodysWork() {
+    @Test func mindwheelsOwnCopiesAreNobodysWork() {
         let porcelain = """
         worktree /repo
         branch refs/heads/main

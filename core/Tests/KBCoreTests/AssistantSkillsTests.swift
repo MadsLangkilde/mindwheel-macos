@@ -14,7 +14,7 @@ import Testing
         for name in ["notes", "create-pbi", "migrate-memory"] {
             let d = skills.appendingPathComponent(name)
             try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
-            try "---\nname: \(name)\ndescription: Does \(name).\nallowed-tools: Bash(kb:*)\n---\n\n# \(name)\n\nFollow the `mindmill:work-item` skill; the app sends `/mindmill:notes discuss <id>`.\n"
+            try "---\nname: \(name)\ndescription: Does \(name).\nallowed-tools: Bash(kb:*)\n---\n\n# \(name)\n\nFollow the `mindwheel:work-item` skill; the app sends `/mindwheel:notes discuss <id>`.\n"
                 .write(to: d.appendingPathComponent("SKILL.md"), atomically: true, encoding: .utf8)
         }
         try "x".write(to: skills.appendingPathComponent("notes/extra.md"), atomically: true, encoding: .utf8)
@@ -22,15 +22,15 @@ import Testing
     }
 
     @Test func adaptingRenamesDropsClaudesToolListAndCallsSkillsTheAssistantsWay() {
-        let text = "---\nname: notes\ndescription: D.\nallowed-tools: Bash(kb:*)\n---\n\n# Notes\nUse `mindmill:work-item`, or `/mindmill:notes sort <id>`.\n"
+        let text = "---\nname: notes\ndescription: D.\nallowed-tools: Bash(kb:*)\n---\n\n# Notes\nUse `mindwheel:work-item`, or `/mindwheel:notes sort <id>`.\n"
         let codex = AssistantSkills.adapt(text, skill: "notes", provider: AIProvider.codex.id, kbCommand: "/p/bin/kb")
-        #expect(codex.hasPrefix("---\nname: mindmill-notes\ndescription: D.\n---\n\n> MindWheel's command line is `kb`"))
+        #expect(codex.hasPrefix("---\nname: mindwheel-notes\ndescription: D.\n---\n\n> MindWheel's command line is `kb`"))
         #expect(!codex.contains("allowed-tools"))
-        #expect(codex.contains("`mindmill-work-item`"))
-        #expect(codex.contains("`$mindmill-notes sort <id>`"))
+        #expect(codex.contains("`mindwheel-work-item`"))
+        #expect(codex.contains("`$mindwheel-notes sort <id>`"))
         #expect(codex.contains("/p/bin/kb"))
         let gemini = AssistantSkills.adapt(text, skill: "notes", provider: AIProvider.gemini.id, kbCommand: "kb")
-        #expect(gemini.contains("`mindmill-notes sort <id>`"))
+        #expect(gemini.contains("`mindwheel-notes sort <id>`"))
     }
 
     @Test func skillsGoWhereAssistantsInUseReadThemAndLeaveWhenNoneDoes() throws {
@@ -43,13 +43,13 @@ import Testing
         try AssistantSkills.sync(setup, skills: skills, kbCommand: "kb", home: home)
         #expect(AssistantSkills.placed(in: folder).isEmpty)
 
-        let mine = folder.appendingPathComponent("mindmill-mine")
+        let mine = folder.appendingPathComponent("mindwheel-mine")
         try FileManager.default.createDirectory(at: mine, withIntermediateDirectories: true)
         setup.skillsIn = [AIProvider.codex.id]
         let c = try AssistantSkills.sync(setup, skills: skills, kbCommand: "kb", home: home)
         #expect(Set(c.written) == ["notes", "create-pbi"])
-        #expect(AssistantSkills.placed(in: folder) == ["mindmill-create-pbi", "mindmill-notes"])
-        #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("mindmill-notes/extra.md").path))
+        #expect(AssistantSkills.placed(in: folder) == ["mindwheel-create-pbi", "mindwheel-notes"])
+        #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("mindwheel-notes/extra.md").path))
         #expect(try AssistantSkills.sync(setup, skills: skills, kbCommand: "kb", home: home).isEmpty)
 
         try FileManager.default.removeItem(at: skills.appendingPathComponent("create-pbi"))

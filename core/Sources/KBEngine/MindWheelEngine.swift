@@ -80,7 +80,7 @@ public final class RemoteMethods {
 
 /// The engine: the knowledge base and its current scope, the `kb` CLI, the action layer and the companion hub, with
 /// the remote API's methods. The macOS app owns one in process and observes it; on Windows the engine host
-/// (`mindmill-engine`) owns it and the desktop shell is one more client of its hub.
+/// (`mindwheel-engine`) owns it and the desktop shell is one more client of its hub.
 @MainActor
 @Observable
 public final class MindWheelEngine {

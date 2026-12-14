@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-The `mindmill` Claude Code plugin (skills `mindmill:*`, installed as `mindmill@mindmill`) and its macOS app,
+The `mindwheel` Claude Code plugin (skills `mindwheel:*`, installed as `mindwheel@mindwheel`) and its macOS app,
 MindWheel. The CLI, bundle id `dk.langkilde.kb` and module names stay `kb`/`KB`. See `README.md` for what it does.
 
 ## Layout
@@ -26,7 +26,7 @@ MindWheel. The CLI, bundle id `dk.langkilde.kb` and module names stay `kb`/`KB`.
 - Shared code: `swift test` in `core/`. Put logic that can be tested in KBCore (or KBEngine) and cover it there.
 - App: `swift build` and `swift test` in `macos/`.
 - CLI: `python3 -m unittest tests.test_kb` from the repo root.
-- Install only when the user says "install", and only while MindWheel is closed (`pgrep -fl "Applications/(MindWheel|Mindmill|KB).app"`):
+- Install only when the user says "install", and only while MindWheel is closed (`pgrep -fl "Applications/(MindWheel|KB).app"`):
   `./build.sh --install` in `macos/`, then confirm with
   `cmp build/MindWheel.app/Contents/MacOS/MindWheel ~/Applications/MindWheel.app/Contents/MacOS/MindWheel`.
 - Commit or push only when asked.

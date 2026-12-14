@@ -8,7 +8,7 @@ import SwiftUI
 enum BackgroundMode {
     static let keepRunningKey = "runInBackground"
     static let openAtLoginKey = "openAtLogin"
-    static let phoneCanStartKey = "phoneCanStartMindmill"
+    static let phoneCanStartKey = "phoneCanStartMindWheel"
 
     static var keepsRunning: Bool { UserDefaults.standard.bool(forKey: keepRunningKey) }
 

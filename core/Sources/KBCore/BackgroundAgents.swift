@@ -50,7 +50,7 @@ public enum BackgroundAgents {
         # Version: \(launcherVersion)
         keys=\(LidAwake.shellQuoted(keys))
         nonce=$(/usr/bin/openssl rand -hex 16) || exit 0
-        printf 'MINDMILL \(launcherVersion) %s\\n' "$nonce"
+        printf 'MINDWHEEL \(launcherVersion) %s\\n' "$nonce"
         IFS= read -r -t 10 line || exit 0
         line=${line%$'\\r'}
         case "$line" in

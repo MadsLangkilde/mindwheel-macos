@@ -165,7 +165,7 @@ import Testing
         let dialer = PipeDialer { conn in listener.onConnection?(conn) }
         let (guest, _) = try makeEngine("guest", dialer: dialer)
         let opened = try guest.links.open(invite: link)
-        let remote = try #require(guest.links.mindmills[opened.id])
+        let remote = try #require(guest.links.mindwheels[opened.id])
         for _ in 0..<300 where remote.factories.isEmpty { try? await Task.sleep(for: .milliseconds(10)) }
         #expect(remote.state == .admitted)
         #expect(remote.ownerName == host.network.ownerName)
@@ -179,7 +179,7 @@ import Testing
         await #expect(throws: RemoteError.self) { try await remote.call("entries.list") }
 
         let mine = guest.factories.save(id: nil, name: "UI", rules: rules)
-        guest.links.couple(mine, FactoryCoupling(mindmill: opened.id, mindmillName: opened.name, owner: remote.ownerName,
+        guest.links.couple(mine, FactoryCoupling(mindwheel: opened.id, mindwheelName: opened.name, owner: remote.ownerName,
                                                  factory: shared, factoryName: "API", theirTags: ["api"]))
         for _ in 0..<300 where host.factories.factory(shared)?.partnerClaims.isEmpty != false { try? await Task.sleep(for: .milliseconds(10)) }
         let claim = try #require(host.factories.factory(shared)?.partnerClaims.first)

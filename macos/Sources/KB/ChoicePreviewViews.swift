@@ -7,9 +7,9 @@ import WebKit
 /// Where a previews window gets its files: this Mac's engine, or another MindWheel's through `preview.get`.
 enum PreviewSource: Equatable {
     case local(id: String)
-    case remote(mindmill: String, id: String)
+    case remote(mindwheel: String, id: String)
 
-    /// The window's value: `local|<id>` or `remote|<mindmill>|<id>`.
+    /// The window's value: `local|<id>` or `remote|<mindwheel>|<id>`.
     var windowValue: String {
         switch self {
         case .local(let id): return "local|\(id)"
@@ -20,7 +20,7 @@ enum PreviewSource: Equatable {
     init?(windowValue: String) {
         let parts = windowValue.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
         if parts.count == 2, parts[0] == "local" { self = .local(id: parts[1]) }
-        else if parts.count == 3, parts[0] == "remote" { self = .remote(mindmill: parts[1], id: parts[2]) }
+        else if parts.count == 3, parts[0] == "remote" { self = .remote(mindwheel: parts[1], id: parts[2]) }
         else { return nil }
     }
 }
@@ -46,8 +46,8 @@ extension AppModel {
             let url = engine.previewFolder(id).appendingPathComponent(safe)
             return (try Data(contentsOf: url), DeliveryFiles.mime(safe))
         case .remote(let m, let id):
-            guard let mindmill = links.mindmills[m] else { throw ActionError("That MindWheel isn't connected.") }
-            let r = try await mindmill.call("preview.get", ["delivery": .string(id), "path": .string(safe)])
+            guard let mindwheel = links.mindwheels[m] else { throw ActionError("That MindWheel isn't connected.") }
+            let r = try await mindwheel.call("preview.get", ["delivery": .string(id), "path": .string(safe)])
             guard let b64 = r["base64"]?.string, let data = Data(base64Encoded: b64) else { throw ActionError("No such file.") }
             return (data, r["mime"]?.string ?? DeliveryFiles.mime(safe))
         }
@@ -114,9 +114,9 @@ private struct PreviewWebView: NSViewRepresentable {
     func makeCoordinator() -> PreviewSchemeHandler { PreviewSchemeHandler(source: source, model: model) }
 }
 
-/// Serves `mindmill-preview://options/<path>` from the previews folder, here or on another MindWheel.
+/// Serves `mindwheel-preview://options/<path>` from the previews folder, here or on another MindWheel.
 final class PreviewSchemeHandler: NSObject, WKURLSchemeHandler {
-    static let scheme = "mindmill-preview"
+    static let scheme = "mindwheel-preview"
     let source: PreviewSource
     weak var model: AppModel?
     private var stopped = Set<ObjectIdentifier>()

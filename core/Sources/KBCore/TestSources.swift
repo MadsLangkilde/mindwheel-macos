@@ -35,7 +35,7 @@ public enum TestSources {
 
     /// Where MindWheel keeps its own copy of each repository's latest main branch to build from, outside the
     /// repository, so the project's own folder (its branch, its uncommitted work) is never touched.
-    public static let snapshotFolder = "mindmill-test-checkouts"
+    public static let snapshotFolder = "mindwheel-test-checkouts"
 
     /// The folder name of a repository's copy: readable, and unique per path.
     public static func snapshotName(repo: String) -> String {

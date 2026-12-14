@@ -1,7 +1,7 @@
 # core: the code MindWheel's apps share
 
 A Swift package with two libraries. The macOS app (`../macos`) links both in process; on Windows they run in the
-engine host, `mindmill-engine.exe`, which the WinUI shell talks to over [docs/engine-host.md](../docs/engine-host.md).
+engine host, `mindwheel-engine.exe`, which the WinUI shell talks to over [docs/engine-host.md](../docs/engine-host.md).
 
 ```sh
 swift build
@@ -174,7 +174,7 @@ needs it:
 - `PollingFileWatcher` walks the folder every second; fine for a KB, slow for huge repositories.
 - `withObservationTracking` (the engine's `remote.changed` events) and `@Observable` need the Observation module of
   the Windows toolchain.
-- `AppPaths.data` honours `MINDMILL_DATA`, so tests and a second engine on a Mac never touch the app's data folder.
+- `AppPaths.data` honours `MINDWHEEL_DATA`, so tests and a second engine on a Mac never touch the app's data folder.
 - Build on Windows (unverified): the crew tick is a `Task` loop on the main actor (the host runs `dispatchMain`);
   `TestShell` and dev servers run through Git Bash (`./gradlew` works there, `.cmd` shims don't start from
   `Process`); `URLSession.data(for:)` (backend previews, dev server checks) needs corelibs' async API; the

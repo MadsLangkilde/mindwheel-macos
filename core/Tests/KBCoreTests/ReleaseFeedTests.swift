@@ -6,9 +6,9 @@ struct ReleaseFeedTests {
     static let sample = """
     {
       "schema": 1,
-      "product": "mindmill",
+      "product": "mindwheel",
       "name": "MindWheel",
-      "page": "https://software.guldfisklabs.com/mindmill/",
+      "page": "https://software.guldfisklabs.com/mindwheel/",
       "releases": [
         {
           "version": "0.1.0",
@@ -19,14 +19,14 @@ struct ReleaseFeedTests {
           "notes": ["What is new, one plain-text line per entry."],
           "platforms": {
             "macos": {
-              "url": "https://software.guldfisklabs.com/downloads/mindmill/0.1.0/MindWheel-0.1.0.dmg",
+              "url": "https://software.guldfisklabs.com/downloads/mindwheel/0.1.0/MindWheel-0.1.0.dmg",
               "size": 48234567,
               "sha256": "…",
               "minimumSystem": "14.0",
               "architectures": ["arm64"]
             },
             "android": {
-              "url": "https://software.guldfisklabs.com/downloads/mindmill/0.1.0/MindWheel-0.1.0.apk",
+              "url": "https://software.guldfisklabs.com/downloads/mindwheel/0.1.0/MindWheel-0.1.0.apk",
               "size": 30123456,
               "sha256": "…",
               "minimumSystem": "10"
@@ -56,7 +56,7 @@ struct ReleaseFeedTests {
 
     @Test func readsTheDocumentedFeed() throws {
         let feed = try Self.feed(Self.sample)
-        #expect(feed.page?.absoluteString == "https://software.guldfisklabs.com/mindmill/")
+        #expect(feed.page?.absoluteString == "https://software.guldfisklabs.com/mindwheel/")
         #expect(feed.releases.count == 1)
         let r = feed.releases[0]
         #expect(r.version == "0.1.0")
@@ -64,7 +64,7 @@ struct ReleaseFeedTests {
         #expect(r.title == "First public beta")
         #expect(r.notes == ["What is new, one plain-text line per entry."])
         #expect(Set(r.platforms.keys) == ["macos", "android"])
-        #expect(r.platforms["macos"]?.url?.absoluteString == "https://software.guldfisklabs.com/downloads/mindmill/0.1.0/MindWheel-0.1.0.dmg")
+        #expect(r.platforms["macos"]?.url?.absoluteString == "https://software.guldfisklabs.com/downloads/mindwheel/0.1.0/MindWheel-0.1.0.dmg")
     }
 
     @Test func optionalFieldsMayBeMissing() throws {

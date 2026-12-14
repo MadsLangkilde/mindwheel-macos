@@ -48,7 +48,7 @@ public struct NoteBody: Equatable, Sendable {
     }
 }
 
-/// What the AI does with a note, in its session (the mindmill:notes skill).
+/// What the AI does with a note, in its session (the mindwheel:notes skill).
 public enum NoteAction: String, CaseIterable, Sendable {
     /// Talk it through: summarise, check with the user, suggest where things belong.
     case discuss

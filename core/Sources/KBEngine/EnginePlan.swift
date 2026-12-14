@@ -73,7 +73,7 @@ extension MindWheelEngine {
     @discardableResult
     public func discussionSession(_ action: String, _ id: EntryID, display: String, show: Bool = true) -> WorkSession {
         let title = index.entry(id)?.title ?? id.stem
-        return sessions.newSession(title: "Discussion: \(title)", project: id.project, message: "/mindmill:discussion \(action) \(id.rawValue)",
+        return sessions.newSession(title: "Discussion: \(title)", project: id.project, message: "/mindwheel:discussion \(action) \(id.rawValue)",
                                    display: "\(display): \(title)", about: "discussion:\(id.rawValue)", show: show)
     }
 
@@ -81,7 +81,7 @@ extension MindWheelEngine {
     public func startDiscussion(project: String, lookFor: String, show: Bool = true) -> WorkSession? {
         let q = lookFor.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return nil }
-        return sessions.newSession(title: "New discussion", project: project, message: "/mindmill:discussion start \(project) \(q)",
+        return sessions.newSession(title: "New discussion", project: project, message: "/mindwheel:discussion start \(project) \(q)",
                                    display: "Start a discussion from mail or Teams: \(q)", show: show)
     }
 
@@ -97,7 +97,7 @@ extension MindWheelEngine {
     @discardableResult
     public func ideaSession(_ action: String, _ id: EntryID, display: String, show: Bool = true) -> WorkSession {
         let title = index.entry(id)?.title ?? id.stem
-        return sessions.newSession(title: "Idea: \(title)", project: id.project, message: "/mindmill:idea \(action) \(id.rawValue)",
+        return sessions.newSession(title: "Idea: \(title)", project: id.project, message: "/mindwheel:idea \(action) \(id.rawValue)",
                                    display: "\(display): \(title)", about: "idea:\(id.rawValue)", show: show)
     }
 
@@ -109,12 +109,12 @@ extension MindWheelEngine {
         return sessions.list.first { $0.about == Self.noteKey(id) }
     }
 
-    /// Runs one of the mindmill:notes skill's actions on a note in its session, starting it the first time. `spoken`:
+    /// Runs one of the mindwheel:notes skill's actions on a note in its session, starting it the first time. `spoken`:
     /// the user talks out loud, so replies are short and read aloud.
     @discardableResult
     public func noteSession(_ action: NoteAction, _ id: EntryID, spoken: Bool = false, show: Bool = true) -> WorkSession {
         let title = index.entry(id)?.title ?? id.stem
-        let command = "/mindmill:notes \(action.rawValue) \(id.rawValue)"
+        let command = "/mindwheel:notes \(action.rawValue) \(id.rawValue)"
         let message = spoken ? SpokenReply.message(command) : command
         let display = "\(action.display): \(title)"
         if let s = noteSession(id) {
@@ -217,7 +217,7 @@ extension MindWheelEngine {
         let t = researchTitle(title: title, question: q, target: target)
         guard !t.isEmpty else { throw ActionError("What should it research?") }
         let id = try await createResearch(scope: scope, title: t, question: q, target: target)
-        let s = startResearchSession(id, message: "/mindmill:research start \(id.rawValue)", display: "Research: \(t)")
+        let s = startResearchSession(id, message: "/mindwheel:research start \(id.rawValue)", display: "Research: \(t)")
         return (id, s)
     }
 
@@ -232,7 +232,7 @@ extension MindWheelEngine {
     /// waits for the current reply.
     @discardableResult
     public func researchAction(_ action: String, _ id: EntryID, display: String) -> String? {
-        let message = "/mindmill:research \(action) \(id.rawValue)"
+        let message = "/mindwheel:research \(action) \(id.rawValue)"
         guard let s = researchSession(id) else {
             startResearchSession(id, message: message, display: display)
             return nil
@@ -275,7 +275,7 @@ extension MindWheelEngine {
         let n = note.trimmingCharacters(in: .whitespacesAndNewlines)
         let action = kind == .teams ? "teams" : "email"
         return sessions.newSession(title: "Save \(kind.title.lowercased())", project: project,
-                                   message: "/mindmill:reference \(action) \(project) \(q)" + (n.isEmpty ? "" : "\n\nWhy it matters: \(n)"),
+                                   message: "/mindwheel:reference \(action) \(project) \(q)" + (n.isEmpty ? "" : "\n\nWhy it matters: \(n)"),
                                    display: "Save \(kind == .teams ? "a Teams chat" : "an email") to References: \(q)", show: show)
     }
 
@@ -381,7 +381,7 @@ extension MindWheelEngine {
     public func prepareMeeting(_ id: EntryID, show: Bool = true) -> WorkSession {
         let title = index.entry(id)?.title ?? id.stem
         return sessions.newSession(title: "Prepare: \(title)", project: id.project,
-                                   message: "/mindmill:prep \(id.rawValue)", display: "Prepare “\(title)”", show: show, space: .plan)
+                                   message: "/mindwheel:prep \(id.rawValue)", display: "Prepare “\(title)”", show: show, space: .plan)
     }
 
     // MARK: Actions

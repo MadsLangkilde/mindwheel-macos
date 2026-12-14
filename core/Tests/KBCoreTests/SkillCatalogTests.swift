@@ -35,13 +35,13 @@ struct SkillCatalogTests {
             "home/.claude/commands/standup.md": "---\ndescription: Draft my stand-up\n---\n",
             "home/.claude/skills/synced/abc/docx/SKILL.md": "---\nname: docx\ndescription: Word files\n---\n",
             "repo/.claude/skills/deploy/SKILL.md": "---\nname: deploy\ndescription: Deploy the app\n---\n",
-            "plugins/mindmill/skills/idea/SKILL.md": "---\nname: idea\ndescription: Brainstorm ideas\n---\n",
+            "plugins/mindwheel/skills/idea/SKILL.md": "---\nname: idea\ndescription: Brainstorm ideas\n---\n",
         ])
         let home = SkillCatalog.Home(user: root.appendingPathComponent("home/.claude"), projectFolder: ".claude")
         let all = SkillCatalog.scan(home: home, repos: [("app", root.appendingPathComponent("repo"))],
-                                    plugins: [.init(name: "mindmill", folder: root.appendingPathComponent("plugins/mindmill"))],
-                                    listed: ["compact", "mindmill:idea", "release-notes"])
-        #expect(Set(all.map(\.command)) == ["/release-notes", "/standup", "/anthropic-skills:docx", "/deploy", "/mindmill:idea", "/compact"])
+                                    plugins: [.init(name: "mindwheel", folder: root.appendingPathComponent("plugins/mindwheel"))],
+                                    listed: ["compact", "mindwheel:idea", "release-notes"])
+        #expect(Set(all.map(\.command)) == ["/release-notes", "/standup", "/anthropic-skills:docx", "/deploy", "/mindwheel:idea", "/compact"])
         let deploy = try #require(all.first { $0.name == "deploy" })
         #expect(deploy.source == .project && deploy.scope == "app" && deploy.editable && deploy.location == .project)
         #expect(all.first { $0.name == "release-notes" }?.description == "Write release notes from merged PRs")
@@ -51,13 +51,13 @@ struct SkillCatalogTests {
 
     @Test func slashMatchesRankPrefixesFirst() {
         let skills = [
-            SkillInfo(name: "idea", description: "Brainstorm ideas", source: .plugin, plugin: "mindmill"),
-            SkillInfo(name: "research", description: "Look into an idea", source: .plugin, plugin: "mindmill"),
+            SkillInfo(name: "idea", description: "Brainstorm ideas", source: .plugin, plugin: "mindwheel"),
+            SkillInfo(name: "research", description: "Look into an idea", source: .plugin, plugin: "mindwheel"),
             SkillInfo(name: "ideate", description: "", source: .user),
             SkillInfo(name: "deploy", description: "", source: .project, scope: "app"),
         ]
-        #expect(SkillCatalog.matches(skills, query: "ide").map(\.command) == ["/ideate", "/mindmill:idea", "/mindmill:research"])
-        #expect(SkillCatalog.matches(skills, query: "mindmill:r").map(\.command) == ["/mindmill:research"])
+        #expect(SkillCatalog.matches(skills, query: "ide").map(\.command) == ["/ideate", "/mindwheel:idea", "/mindwheel:research"])
+        #expect(SkillCatalog.matches(skills, query: "mindwheel:r").map(\.command) == ["/mindwheel:research"])
         #expect(SkillCatalog.matches(skills, query: "").first?.command == "/deploy")
     }
 
