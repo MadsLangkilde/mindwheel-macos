@@ -242,12 +242,24 @@ def scope_checkout(sc: dict) -> Path | None:
     return main
 
 
+def _main_checkout(sc: dict) -> Path | None:
+    return next((x for x in (Path(os.path.expanduser(p)).resolve() for p in sc.get("paths") or []) if x.is_dir()), None)
+
+
 def team_dir(root: Path, sid: str) -> Path | None:
     if not is_split(root):
         return None
-    sc = scope_map(root).get(sid)
+    known = scope_map(root)
+    sc = known.get(sid)
     checkout = scope_checkout(sc) if sc else None
-    return checkout / TEAM_FOLDER if checkout else None
+    if not checkout:
+        return None
+    # A scope of several projects whose first repository is also a project's own: the team folder is that project's.
+    main, n = _main_checkout(sc), len(sc.get("paths") or [])
+    if n > 1 and any(o["id"] != sid and len(o.get("paths") or []) < n and _main_checkout(o) == main
+                     for o in known.values()):
+        return None
+    return checkout / TEAM_FOLDER
 
 
 def scope_dirs(root: Path, sid: str) -> list[Path]:

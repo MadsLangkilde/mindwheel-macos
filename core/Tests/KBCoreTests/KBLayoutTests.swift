@@ -42,6 +42,26 @@ import Testing
         #expect(EntryID(fileURL: root.appendingPathComponent("overview/facts/brand.md"), root: root)?.rawValue == "overview/facts/brand")
     }
 
+    @Test func aScopeOverSeveralReposDoesNotListAProjectsTeamEntriesAgain() throws {
+        let (root, repo) = try makeKB()
+        let other = root.deletingLastPathComponent().appendingPathComponent("web")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let registry = """
+        {"version": 2, "projects": [{"id": "p", "title": "P", "scopes": [
+          {"id": "overview", "title": "Overview", "wide": true, "paths": []},
+          {"id": "android", "title": "Android", "paths": ["\(repo.path)"]},
+          {"id": "full", "title": "Full Stack", "paths": ["\(repo.path)", "\(other.path)"]}]}]}
+        """
+        try registry.write(to: root.appendingPathComponent("shared/kb.json"), atomically: true, encoding: .utf8)
+        let layout = KBLayout.of(root: root)
+        #expect(layout.teamDir("android") != nil)
+        #expect(layout.teamDir("full") == nil)
+        #expect(layout.checkouts["full"] != nil)
+        let index = try KBIndex.load(root: root)
+        #expect(index.entries(project: "android", section: .decisions).map(\.title) == ["Use Room"])
+        #expect(index.entries(project: "full", section: .decisions).isEmpty)
+    }
+
     @Test func newEntriesAlwaysGoInThePrivateFolder() throws {
         let (root, _) = try makeKB()
         let layout = KBLayout.of(root: root)

@@ -17,11 +17,22 @@ public struct KBLayout: Sendable, Equatable {
     public let isSplit: Bool
     /// Each scope's main checkout, for scopes with a repo on this Mac.
     public let checkouts: [String: URL]
+    /// Scopes that share their checkout with a scope over fewer repositories (a scope of several projects whose
+    /// first repository is also a project's own). The repo's team folder is that project's, not theirs.
+    let borrowed: Set<String>
 
-    public init(root: URL, isSplit: Bool, checkouts: [String: URL]) {
+    /// `pathCounts`: how many repositories each scope works in.
+    public init(root: URL, isSplit: Bool, checkouts: [String: URL], pathCounts: [String: Int] = [:]) {
         self.root = root
         self.isSplit = isSplit
         self.checkouts = checkouts
+        let byRepo = Dictionary(grouping: checkouts.keys) { checkouts[$0]!.standardizedFileURL.path }
+        var borrowed: Set<String> = []
+        for scopes in byRepo.values where scopes.count > 1 {
+            let fewest = scopes.map { pathCounts[$0] ?? 1 }.min() ?? 1
+            borrowed.formUnion(scopes.filter { (pathCounts[$0] ?? 1) > fewest })
+        }
+        self.borrowed = borrowed
     }
 
     public static func isSplit(root: URL) -> Bool {
@@ -42,12 +53,14 @@ public struct KBLayout: Sendable, Equatable {
         defer { cache.lock.unlock() }
         if let hit = cache.layouts[root.path], hit.stamp == stamp { return hit.layout }
         var checkouts: [String: URL] = [:]
+        var counts: [String: Int] = [:]
         if split, let (scopes, _) = try? KBIndex.parseRegistry(at: registry) {
             for s in scopes {
                 if let dir = checkout(paths: s.paths) { checkouts[s.id] = dir }
+                counts[s.id] = s.paths.count
             }
         }
-        let layout = KBLayout(root: root, isSplit: split, checkouts: checkouts)
+        let layout = KBLayout(root: root, isSplit: split, checkouts: checkouts, pathCounts: counts)
         cache.layouts[root.path] = (stamp, layout)
         return layout
     }
@@ -77,7 +90,7 @@ public struct KBLayout: Sendable, Equatable {
     }
 
     public func teamDir(_ scope: String) -> URL? {
-        guard isSplit else { return nil }
+        guard isSplit, !borrowed.contains(scope) else { return nil }
         return checkouts[scope]?.appendingPathComponent(Self.teamFolder, isDirectory: true)
     }
 

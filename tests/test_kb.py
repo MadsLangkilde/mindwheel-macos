@@ -1685,6 +1685,17 @@ class SplitLayoutTest(KbTestCase):
         self.assertIn(str(self.repo_a / "knowledgebase"), show)
 
 
+    def test_scope_over_several_repos_does_not_list_a_projects_team_entries_again(self):
+        dest = self.migrate()
+        reg = dest / "shared" / "kb.json"
+        data = json.loads(reg.read_text())
+        scopes = data["projects"][0].get("scopes", data["projects"])
+        scopes.append(
+            {"id": "full", "title": "Full Stack", "paths": [str(self.repo_a), str(self.repo_b)], "remotes": [], "related": []})
+        reg.write_text(json.dumps(data))
+        self.assertIn("use-room", self.cli("list", "--project", "app-a").stdout)
+        self.assertNotIn("use-room", self.cli("list", "--project", "full").stdout)
+
     def test_sharing_defaults_per_kind(self):
         dest = self.migrate()
         team = self.repo_a / "knowledgebase"
