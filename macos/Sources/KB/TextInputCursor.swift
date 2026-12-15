@@ -19,7 +19,8 @@ enum TextInputCursor {
             // After the event is handled, so nothing it triggers sets another cursor over ours.
             DispatchQueue.main.async {
                 switch kind {
-                case .mouseMoved, .scrollWheel: updateCursor(window: window, at: location)
+                case .mouseMoved: updateCursor(window: window, at: location)
+                case .scrollWheel: updateCursor(window: window, at: location, links: false)
                 default: updateCaret(window: window ?? NSApp.keyWindow)
                 }
             }
@@ -34,17 +35,18 @@ enum TextInputCursor {
         NSApp.windows.forEach { $0.acceptsMouseMovedEvents = true }
     }
 
-    private static func updateCursor(window: NSWindow?, at location: NSPoint) {
+    /// `links`: also look for a link under the mouse. Not while scrolling: the text views are left alone then.
+    private static func updateCursor(window: NSWindow?, at location: NSPoint, links: Bool = true) {
         guard let window, window.isKeyWindow || window.isMainWindow, NSEvent.pressedMouseButtons == 0 else { return }
         let inside = textInput(under: location, in: window)
         if inside {
             NSCursor.iBeam.set()
-        } else if overLink(location, in: window) {
+        } else if links, overLink(location, in: window) {
             NSCursor.pointingHand.set()
             onLink = true
             overText = inside
             return
-        } else if onLink {
+        } else if onLink, links {
             // Off the link: the hand this set goes back to what's under the mouse.
             (textUnder(location, in: window) ? NSCursor.iBeam : NSCursor.arrow).set()
         } else if NSCursor.current == NSCursor.iBeam, overText || !textUnder(location, in: window) {

@@ -159,6 +159,8 @@ struct SessionView: View {
     @FocusState private var findFocused: Bool
     /// The conversation is scrolled to (near) its end; new output keeps it there. Scrolled up, a bar offers the way back.
     @State private var atEnd = true
+    /// What is left below what shows, as last measured (macOS 15 and later).
+    @State private var endGap: Double?
     /// The user is scrolling the conversation: nothing scrolls it for them meanwhile.
     @State private var userScrolling = false
     /// How many of the latest message groups are drawn; "Show Earlier" raises it.
@@ -511,15 +513,21 @@ struct SessionView: View {
                 .frame(maxWidth: .infinity)
                 Color.clear.frame(height: 18).id("end")
             }
-            .modifier(EndTracker(atEnd: $atEnd, scrolling: $userScrolling))
+            .modifier(EndTracker(atEnd: $atEnd, scrolling: $userScrolling, gap: $endGap))
             .onChange(of: atEnd) { _, now in if now { newBelow = false } }
-            .onChange(of: userScrolling) { _, now in if !now, atEnd, !finding { scrollToEnd(proxy) } }
+            .onChange(of: userScrolling) { _, now in if !now, !finding, settledAtEnd { scrollToEnd(proxy) } }
             .onChange(of: session.chat.items.count) { old, new in
                 guard !finding else { return }
+                let glide = old > 0 && new - old <= 2
                 // Your own message always takes the view to the end.
-                if session.chat.items.last.map(\.isTheUsers) == true { atEnd = true }
+                if session.chat.items.last.map(\.isTheUsers) == true {
+                    atEnd = true
+                    newBelow = false
+                    scrollToEnd(proxy, animated: glide)
+                    return
+                }
                 // A conversation loading in (many items at once) jumps; one new message glides.
-                follow(proxy, animated: old > 0 && new - old <= 2)
+                follow(proxy, animated: glide)
             }
             .onChange(of: session.chat.items.last?.text.count) { _, _ in if !finding { follow(proxy, animated: false) } }
             .onChange(of: session.chat.isBusy) { _, _ in if !finding { follow(proxy) } }
@@ -537,7 +545,7 @@ struct SessionView: View {
                 shownGroups = SessionTranscriptWindow.initial
                 openAtEnd(proxy)
             }
-            .onChange(of: session.input.isEmpty) { _, _ in if atEnd && !finding { scrollToEnd(proxy, animated: false) } }
+            .onChange(of: session.input.isEmpty) { _, _ in if !finding, settledAtEnd { scrollToEnd(proxy, animated: false) } }
         }
     }
 
@@ -559,11 +567,20 @@ struct SessionView: View {
 
     /// Keeps the end in view while you're there; scrolled up, it only says something new arrived.
     private func follow(_ proxy: ScrollViewProxy, animated: Bool = true) {
-        if atEnd {
-            if !userScrolling { scrollToEnd(proxy, animated: animated) }
+        if atEnd, userScrolling { return }
+        if settledAtEnd {
+            scrollToEnd(proxy, animated: animated)
         } else if !session.chat.items.isEmpty {
             newBelow = true
         }
+    }
+
+    /// At the end by what shows now. A flag left on while the view is well away from the end is put right instead of
+    /// pulling the view down from where the user reads.
+    private var settledAtEnd: Bool {
+        if ScrollEnd.follows(atEnd: atEnd, scrolling: userScrolling, gap: endGap) { return true }
+        if atEnd, !userScrolling, let g = endGap, g >= ScrollEnd.leave { DispatchQueue.main.async { atEnd = false } }
+        return false
     }
 
     /// In the layout under the conversation, never over it.
@@ -842,28 +859,11 @@ struct SessionView: View {
     }
 
     private var suggestionList: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.vertical) {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(suggestions.enumerated()), id: \.element.id) { i, skill in
-                        Button {
-                            session.input = skill.command + " "
-                            inputFocused = true
-                        } label: {
-                            SkillSuggestionRow(skill: skill, selected: i == min(suggestionIndex, suggestions.count - 1))
-                        }
-                        .buttonStyle(.plain)
-                        .id(i)
-                    }
-                }
-                .padding(.vertical, 4)
-            }
-            .frame(maxHeight: 240)
-            .fixedSize(horizontal: false, vertical: true)
-            .onChange(of: suggestionIndex) { _, i in proxy.scrollTo(i) }
+        let list = suggestions
+        return SkillSuggestionList(skills: list, selected: min(suggestionIndex, list.count - 1), query: session.input) { skill in
+            session.input = skill.command + " "
+            inputFocused = true
         }
-        .background(Color(nsColor: .controlBackgroundColor))
-        .overlay(alignment: .top) { Divider() }
     }
 
     private var inputBar: some View {
@@ -1261,6 +1261,7 @@ struct CrewMessageView: View {
 private struct EndTracker: ViewModifier {
     @Binding var atEnd: Bool
     @Binding var scrolling: Bool
+    @Binding var gap: Double?
 
     func body(content: Content) -> some View {
         if #available(macOS 15, *) {
@@ -1268,8 +1269,9 @@ private struct EndTracker: ViewModifier {
                 .defaultScrollAnchor(.bottom, for: .initialOffset)
                 .onScrollGeometryChange(for: Double.self) { g in
                     g.contentSize.height - g.contentOffset.y - g.containerSize.height
-                } action: { _, gap in
-                    let now = ScrollEnd.atEnd(gap: gap, was: atEnd)
+                } action: { _, measured in
+                    gap = measured
+                    let now = ScrollEnd.atEnd(gap: measured, was: atEnd)
                     if now != atEnd { atEnd = now }
                 }
                 .onScrollPhaseChange { _, phase in
@@ -1329,6 +1331,39 @@ struct MessageTime: View {
             .foregroundStyle(.tertiary)
             .monospacedDigit()
             .help(at.formatted(date: .complete, time: .shortened))
+    }
+}
+
+/// The skills that match what follows the slash, over the message box. The rows are made again for each query, by
+/// command, so the list never shows the matches of what was typed before.
+struct SkillSuggestionList: View {
+    let skills: [SkillInfo]
+    let selected: Int
+    let query: String
+    let pick: (SkillInfo) -> Void
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(skills.prefix(60).enumerated()), id: \.element.command) { i, skill in
+                        Button { pick(skill) } label: {
+                            SkillSuggestionRow(skill: skill, selected: i == selected)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.vertical, 4)
+                .id(query)
+            }
+            .frame(maxHeight: 240)
+            .fixedSize(horizontal: false, vertical: true)
+            .onChange(of: selected) { _, i in
+                if skills.indices.contains(i) { proxy.scrollTo(skills[i].command) }
+            }
+        }
+        .background(Color(nsColor: .controlBackgroundColor))
+        .overlay(alignment: .top) { Divider() }
     }
 }
 
