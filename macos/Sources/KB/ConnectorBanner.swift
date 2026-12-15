@@ -36,11 +36,15 @@ struct ConnectorBanner: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 ChipRow(spacing: 6, alignment: .top) {
-                    Button("Reconnect…") { model.fixConnector(problems.first?.server) }
-                        .buttonStyle(.borderedProminent)
-                        .help(problems.first?.server.fromClaudeAI ?? true
-                              ? "Opens claude.ai → Settings → Connectors. MindWheel checks again when you come back."
-                              : "Opens Claude Code's /mcp in Terminal.")
+                    if let name = model.connectorSigningIn {
+                        ProgressView().controlSize(.small)
+                        Text("Finish signing in to \(name) in your browser.").foregroundStyle(.secondary)
+                        Button("Cancel") { model.cancelConnectorSignIn() }
+                    } else if let first = problems.first {
+                        Button(first.fixTitle) { model.fixConnector(first) }
+                            .buttonStyle(.borderedProminent)
+                            .help(help(first))
+                    }
                     if calendarAffected(problems) {
                         Button("Choose Calendar…") {
                             SettingsPane.connections.select()
@@ -50,7 +54,7 @@ struct ConnectorBanner: View {
                     }
                     if model.connectorsChecking {
                         ProgressView().controlSize(.small)
-                    } else {
+                    } else if problems.first?.fix != .checkAgain {
                         Button("Check Again") { model.checkConnectors(force: true) }
                     }
                     Button("Troubleshoot with \(Brain.name)") { model.troubleshootConnections() }
@@ -66,7 +70,15 @@ struct ConnectorBanner: View {
         }
     }
 
-    private func calendarAffected(_ problems: [ClaudeConnectors.Problem]) -> Bool {
+    private func help(_ p: ClaudeConnectors.Problem) -> String {
+        switch p.fix {
+        case .signIn: return "Opens \(p.server.displayName)'s sign-in in your browser. MindWheel checks again once you're done."
+        case .connectorsPage: return "Opens claude.ai → Settings → Connectors. MindWheel checks again when you come back."
+        case .checkAgain: return "Checks now whether Claude can reach it again"
+        }
+    }
+
+        private func calendarAffected(_ problems: [ClaudeConnectors.Problem]) -> Bool {
         let calendar = model.calendarSource
         return calendar.isSet && problems.contains { $0.server.name == calendar.server }
     }

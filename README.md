@@ -57,12 +57,16 @@ The knowledge base defaults to `~/projects/knowledge`. Change it in `~/.config/k
 
 **Updates.** A few seconds after it opens, MindWheel reads `https://software.guldfisklabs.com/mindwheel/releases.json`,
 the feed the website's download page comes from. When the newest release there for macOS has a higher version than
-the running app, a popup shows what's new in each release since yours, newest first, with **Download**, **Skip This Version** (the launch check stays quiet about that
-version) and **Later**. A check at launch that fails says nothing. **MindWheel → Check for Updates…** checks at once,
+the running app, a popup shows what's new in each release since yours, newest first, with **Update and Restart**,
+**Download Only**, **Skip This Version** (the launch check stays quiet about that version) and **Later**. A check at launch that fails says nothing. **MindWheel → Check for Updates…** checks at once,
 shows a skipped version too, and otherwise says you have the newest version or why it couldn't check. The request
 carries only `MindWheel/<version>` as its User-Agent. When the feed gives the DMG's `sha256`, **Download** fetches it
 into Downloads, checks it against that checksum and opens it; a file that doesn't match is deleted and the popup says
-so. Without a checksum it opens the DMG, or the product page, in the browser. A team that builds MindWheel itself can
+so. **Update and Restart** goes further: it opens the checked DMG, copies its MindWheel beside the running one and
+checks that it is MindWheel, the version offered and signed intact by the same signer, then quits (asking first while
+sessions work); once MindWheel has gone, the new app takes its place and opens, or the old one is put back if that
+fails. It needs MindWheel in a folder it can write to (Applications, not the disk image). Without a checksum it opens
+the DMG, or the product page, in the browser. It's also in **Settings → About → Updates**. A team that builds MindWheel itself can
 put the address of its own static `releases.json` in **Settings → About → Updates**.
 
 **Making a release.** Set `version` in `.claude-plugin/plugin.json`: the app's version comes from it, and its build

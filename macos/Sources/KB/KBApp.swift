@@ -72,6 +72,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSApp.setActivationPolicy(.regular)
             }
         }
+        keepWindowsOnTheirScreens()
+    }
+
+    /// A window bigger than its screen's free area (a small display, a default size made for a big one) shrinks to
+    /// fit it when it opens or moves to another screen, so nothing at its bottom hangs out of reach.
+    private func keepWindowsOnTheirScreens() {
+        let center = NotificationCenter.default
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didBecomeMainNotification, NSWindow.didChangeScreenNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { note in
+                MainActor.assumeIsolated {
+                    guard let w = note.object as? NSWindow else { return }
+                    Self.fit(w)
+                }
+            }
+        }
+        center.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { NSApp.windows.forEach { Self.fit($0) } }
+        }
+    }
+
+    @MainActor
+    private static func fit(_ w: NSWindow) {
+        guard w.isVisible, w.styleMask.contains(.titled), !w.styleMask.contains(.fullScreen),
+              let screen = w.screen ?? NSScreen.main,
+              let f = WindowFit.fitted(w.frame, in: screen.visibleFrame, minimum: w.minSize) else { return }
+        w.setFrame(f, display: true)
     }
 
     @MainActor

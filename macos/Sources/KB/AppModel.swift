@@ -172,6 +172,9 @@ final class AppModel {
     @ObservationIgnored var connectorTimer: Timer?
     /// When the user pressed Reconnect: KB checks often for a while after.
     @ObservationIgnored var connectorFixStarted: Date?
+    /// The tool whose browser sign-in (`claude mcp login`) is running, and its process.
+    var connectorSigningIn: String?
+    @ObservationIgnored var connectorSignIn: Process?
     /// Meetings whose window should start taking notes as soon as it opens.
     var pendingStart: Set<EntryID> = []
     @ObservationIgnored var backgroundStarted = false {
@@ -188,6 +191,8 @@ final class AppModel {
     var askConversations: [String: AskConversation] = [:]
     /// The Ask window's kept conversations, newest first.
     var askHistory: [AskRecord] = []
+    /// Kept Ask conversations open in Plan's panes or their own windows, by id.
+    @ObservationIgnored var askOpen: [String: AskConversation] = [:]
     /// When the goal coach of each goal last had a message, so Plan → Sessions lists it.
     var goalCoachUpdated: [String: Date] {
         get { engine.plan.goalCoachUpdated }

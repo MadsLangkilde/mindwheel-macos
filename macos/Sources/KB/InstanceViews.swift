@@ -90,6 +90,9 @@ extension AppModel {
         } else if !restarting {
             return
         }
+        if updates.startInstallAtQuit(open: BackgroundAgents.openCommand(app: BackgroundMode.appPath, background: relaunchInBackground)) {
+            return
+        }
         let pid = ProcessInfo.processInfo.processIdentifier
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")

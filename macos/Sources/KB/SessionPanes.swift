@@ -274,7 +274,7 @@ extension AppModel {
     func layout(_ mode: AppMode) -> PaneLayout { mode == .build ? buildLayout : planLayout }
 
     /// The layout a session's window belongs to.
-    func windowLayout(_ id: String) -> PaneLayout { layout(session(id)?.space == .plan ? .plan : .build) }
+    func windowLayout(_ id: String) -> PaneLayout { layout(session(id)?.space == .plan || isAskItem(id) ? .plan : .build) }
 
     func inWindow(_ id: String) -> Bool { windowLayout(id).windows.contains(id) }
 
@@ -293,10 +293,10 @@ extension AppModel {
 
     /// Closes a session's own window and shows the session in the main pane again.
     func bringWindowBack(_ id: String) {
-        let space = session(id)?.space
+        let plan = session(id)?.space == .plan || isAskItem(id)
         windowLayout(id).reclaim(id)
         windowLayout(id).closeWindow(id)
-        if space == .plan { selectedSessionID = id } else { buildSelection = id }
+        if plan { selectedSessionID = id } else { buildSelection = id }
     }
 }
 
@@ -391,7 +391,7 @@ private struct PaneCell<Content: View>: View {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .overlay { dropZone }
         .onDrop(of: [.mindwheelSession], delegate: PaneDropDelegate(layout: layout, pane: pane.id, size: size, target: $target) {
-            model.session($0) != nil
+            model.session($0) != nil || (layout === model.planLayout && model.isAskItem($0))
         })
         .pulsingBorder(pane.item ?? "")
     }
@@ -462,6 +462,7 @@ private struct PaneBar: View {
 
     var body: some View {
         let session = model.session(pane.item)
+        let movable = session?.id ?? (model.isAskItem(pane.item) ? pane.item : nil)
         HStack(spacing: 8) {
             Image(systemName: "line.3.horizontal")
                 .font(.callout.weight(.semibold))
@@ -474,8 +475,8 @@ private struct PaneBar: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .allowsHitTesting(false)
             Spacer(minLength: 4)
-            if let session {
-                Button { model.openSessionWindow(session.id) } label: {
+            if let movable {
+                Button { model.openSessionWindow(movable) } label: {
                     Image(systemName: "macwindow.badge.plus").font(.callout)
                 }
                 .buttonStyle(.borderless)
@@ -496,19 +497,22 @@ private struct PaneBar: View {
         .padding(.vertical, 4)
         .frame(minHeight: 32)
         .background {
-            if let session {
-                PaneDragArea(id: session.id) { model.openSessionWindow(session.id) }
+            if let movable {
+                PaneDragArea(id: movable) { model.openSessionWindow(movable) }
             }
         }
         .background(active ? Color.accentColor.opacity(0.10) : Color.secondary.opacity(0.05))
         .overlay(alignment: .top) {
             if active { Color.accentColor.frame(height: 2) }
         }
-        .help(session == nil ? "" : "Drag to move it beside, above or below another pane, or out of the window")
+        .help(movable == nil ? "" : "Drag to move it beside, above or below another pane, or out of the window")
     }
 
     private func title(_ s: WorkSession?) -> String {
         if let s { return s.title }
+        if let c = model.askConversation(item: pane.item) {
+            return "Ask: " + (c.turns.first?.question ?? model.index.project(c.project)?.title ?? "New conversation")
+        }
         guard let item = pane.item else { return model.mode == .build ? "Overview" : "New Session" }
         if item == AppModel.testTag { return "Test" }
         if item == AppModel.readyTag { return "Ready to Start" }
@@ -567,6 +571,9 @@ struct SessionWindow: View {
             if let s = model.session(id) {
                 SessionView(session: s).id(s.id)
                     .navigationTitle(s.title)
+            } else if model.isAskItem(id) {
+                AskPane(item: id, inWindow: true)
+                    .navigationTitle("Ask — " + (model.askConversation(item: id).flatMap { model.index.project($0.project)?.title } ?? ""))
             } else {
                 ListEmptyState(title: "Session Gone", systemImage: "bubble.left.and.text.bubble.right",
                                message: "This session was deleted or archived.")

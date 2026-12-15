@@ -183,6 +183,8 @@ struct AskView: View {
     @Environment(AppModel.self) private var model
     @Bindable var conversation: AskConversation
     let project: KBProject
+    /// In a pane or a window of its own, New Conversation opens the new one there instead of in the Ask window.
+    var newConversation: (() -> Void)?
     @FocusState private var inputFocused: Bool
 
     var body: some View {
@@ -204,7 +206,7 @@ struct AskView: View {
                         .help("Nothing of this conversation is kept")
                 }
                 Button {
-                    model.newAskConversation(project.id)
+                    if let newConversation { newConversation() } else { model.newAskConversation(project.id) }
                 } label: {
                     Label("New Conversation", systemImage: "square.and.pencil")
                 }
@@ -299,8 +301,7 @@ struct SourceChips: View {
         let chips: [(id: String, title: String, icon: String)] =
             BuiltinSources.all.map { ($0.id, $0.title, $0.id == BuiltinSources.kb ? "books.vertical" : $0.id == BuiltinSources.code ? "chevron.left.forwardslash.chevron.right" : "link") }
             + configured.map { ($0.source.id, $0.source.title, SourceRow.icon($0.source.kind)) }
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+        ChipRow(spacing: 6) {
                 Text("Sources").font(.caption).foregroundStyle(.secondary)
                 ForEach(chips, id: \.id) { chip in
                     let on = !conversation.excluded.contains(chip.id)
@@ -326,10 +327,10 @@ struct SourceChips: View {
                 }
                 .buttonStyle(.borderless)
                 .help("Add a knowledge source")
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
         }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

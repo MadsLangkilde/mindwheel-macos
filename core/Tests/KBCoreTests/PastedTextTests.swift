@@ -105,6 +105,14 @@ struct BackgroundPromptTests {
         #"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"\#(id)","content":"ok"}]}}"#
     }
 
+    @Test func aRequestCopyOfAnAnsweredCallIsNotAPrompt() throws {
+        // Claude Code 2.1.347 writes `api-request-blob` records that repeat the request's last turn; the call's
+        // result lies before the part of the transcript MindWheel reads.
+        let blob = #"{"type":"api-request-blob","sessionId":"s","hash":"h","message":{"role":"assistant","content":[{"type":"tool_use","id":"a","name":"Bash","input":{"command":"grep x"}}]}}"#
+        #expect(BackgroundPending.prompt(transcripts: [[blob]]) == nil)
+        #expect(BackgroundActivity.now(main: [blob], helpers: []).working == false)
+    }
+
     @Test func aPendingCommandIsAPermissionWithAllowAndDontAllow() throws {
         let main = [use("a", "Bash", #"{"command":"ls"}"#, at: "2026-12-12T08:00:00Z"), result("a"),
                     use("b", "Bash", #"{"command":"rm -rf build","description":"Clean the build"}"#, at: "2026-12-12T08:01:00Z")]

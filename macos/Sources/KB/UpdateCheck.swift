@@ -20,6 +20,8 @@ final class UpdateChecker {
     private(set) var downloading: Double??
     /// Why the download didn't work, shown in the update sheet.
     var downloadError: String?
+    /// After the download, while the new app is unpacked and checked.
+    private(set) var preparing = false
     @ObservationIgnored private var downloadTask: Task<Void, Never>?
     @ObservationIgnored private var launchCheckStarted = false
     /// No cookies or cache kept between checks.
@@ -32,6 +34,7 @@ final class UpdateChecker {
     func checkAtLaunch() {
         guard !launchCheckStarted else { return }
         launchCheckStarted = true
+        cleanUpLeftovers()
         Task {
             try? await Task.sleep(for: .seconds(5))
             guard case .success(let found?) = await Self.check(), offer == nil,
@@ -79,6 +82,129 @@ final class UpdateChecker {
         }
     }
 
+    /// Why this copy can't update itself in place (it runs from the disk image, or its folder is read-only); nil when it can.
+    var cannotUpdateInPlace: String? {
+        let app = Bundle.main.bundleURL
+        return AppUpdate.cannotReplace(appPath: app.path,
+                                       folderWritable: FileManager.default.isWritableFile(atPath: app.deletingLastPathComponent().path))
+    }
+
+    /// Downloads and checks the DMG, puts its app beside this one and checks that too, then quits; once MindWheel has
+    /// gone, the new app takes this one's place and opens. `restart` quits (asking first when sessions are working)
+    /// and returns only when the quit was called off.
+    func install(_ offer: UpdateOffer, restart: @escaping @MainActor () -> Void) {
+        guard let url = offer.downloadURL, let sha256 = offer.sha256, cannotUpdateInPlace == nil else { return download(offer) }
+        downloadError = nil
+        downloading = .some(nil)
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("MindWheel/Updates")
+        let app = Bundle.main.bundleURL
+        let version = offer.newest.version
+        downloadTask = Task {
+            let outcome = await Self.fetch(url, sha256: sha256, name: offer.fileName, into: caches) { fraction in
+                Task { @MainActor [weak self] in if self?.downloading != nil { self?.downloading = .some(fraction) } }
+            }
+            downloading = nil
+            guard case .success(let dmg) = outcome else {
+                if case .failure(let why) = outcome, !Task.isCancelled, !why.message.isEmpty { downloadError = why.message }
+                return
+            }
+            preparing = true
+            let staged = await Task.detached { Self.stage(dmg: dmg, beside: app, version: version) }.value
+            preparing = false
+            try? FileManager.default.removeItem(at: dmg)
+            if let problem = staged {
+                downloadError = problem
+                return
+            }
+            pendingInstall = true
+            restart()
+            // Still running: the quit was called off.
+            pendingInstall = false
+            try? FileManager.default.removeItem(at: AppUpdate.stagedURL(for: app))
+            downloadError = "The update is called off because MindWheel didn't quit. Press Update and Restart again when you're ready."
+        }
+    }
+
+    /// Set while MindWheel quits to install an update: at quit the swap script starts instead of a plain relaunch.
+    @ObservationIgnored private(set) var pendingInstall = false
+
+    /// Mounts the DMG, copies its MindWheel beside `app` and checks it is MindWheel, the offered version, intact, and
+    /// signed by the same team as this one. Returns why not, or nil when it's ready.
+    nonisolated static func stage(dmg: URL, beside app: URL, version: String) -> String? {
+        let fm = FileManager.default
+        let mount = fm.temporaryDirectory.appendingPathComponent("mindwheel-update-\(UUID().uuidString)")
+        let staged = AppUpdate.stagedURL(for: app)
+        try? fm.removeItem(at: staged)
+        guard tool("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mount.path, dmg.path]).status == 0 else {
+            return "The downloaded disk image couldn't be opened."
+        }
+        defer {
+            _ = tool("/usr/bin/hdiutil", ["detach", mount.path, "-force"])
+            try? fm.removeItem(at: mount)
+        }
+        let apps = ((try? fm.contentsOfDirectory(atPath: mount.path)) ?? []).filter { $0.hasSuffix(".app") }
+        guard let name = apps.first(where: { $0 == app.lastPathComponent }) ?? apps.first else {
+            return "The disk image has no app in it."
+        }
+        guard tool("/usr/bin/ditto", [mount.appendingPathComponent(name).path, staged.path]).status == 0 else {
+            try? fm.removeItem(at: staged)
+            return "The new version couldn't be copied next to this one."
+        }
+        let info = NSDictionary(contentsOf: staged.appendingPathComponent("Contents/Info.plist")) as? [String: Any] ?? [:]
+        var problem = AppUpdate.problem(info: info, bundleID: Bundle.main.bundleIdentifier ?? "", version: version)
+        if problem == nil, tool("/usr/bin/codesign", ["--verify", "--deep", "--strict", staged.path]).status != 0 {
+            problem = "The new version's signature doesn't check out, so it wasn't installed."
+        }
+        if problem == nil, let mine = signingTeam(app), mine != signingTeam(staged) {
+            problem = "The new version is signed by someone else than this one, so it wasn't installed."
+        }
+        if problem != nil { try? fm.removeItem(at: staged) }
+        return problem
+    }
+
+    /// The signing team, or nil for an ad-hoc signed app.
+    nonisolated private static func signingTeam(_ app: URL) -> String? {
+        let out = tool("/usr/bin/codesign", ["-dv", app.path]).output
+        guard let line = out.split(separator: "\n").first(where: { $0.hasPrefix("TeamIdentifier=") }) else { return nil }
+        let id = String(line.dropFirst("TeamIdentifier=".count))
+        return id == "not set" ? nil : id
+    }
+
+    nonisolated private static func tool(_ path: String, _ args: [String]) -> (status: Int32, output: String) {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: path)
+        p.arguments = args
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = pipe
+        p.standardInput = FileHandle.nullDevice
+        do { try p.run() } catch { return (-1, "") }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return (p.terminationStatus, String(decoding: data, as: UTF8.self))
+    }
+
+    /// At quit, when an update is staged: the script that swaps it in once MindWheel has gone, then opens it.
+    func startInstallAtQuit(open: [String]) -> Bool {
+        let app = Bundle.main.bundleURL
+        guard pendingInstall, FileManager.default.fileExists(atPath: AppUpdate.stagedURL(for: app).path) else { return false }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = AppUpdate.swapArguments(pid: ProcessInfo.processInfo.processIdentifier, current: app, open: open)
+        p.standardInput = FileHandle.nullDevice
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        return (try? p.run()) != nil
+    }
+
+    /// A staged copy left from an update that didn't go ahead.
+    func cleanUpLeftovers() {
+        let app = Bundle.main.bundleURL
+        try? FileManager.default.removeItem(at: AppUpdate.stagedURL(for: app))
+        try? FileManager.default.removeItem(at: AppUpdate.backupURL(for: app))
+    }
+
     func cancelDownload() {
         downloadTask?.cancel()
         downloadTask = nil
@@ -87,7 +213,7 @@ final class UpdateChecker {
 
     /// Streams the file to a temporary place, checks its SHA-256, then moves it to Downloads. A file that doesn't match
     /// is deleted.
-    nonisolated static func fetch(_ url: URL, sha256: String, name: String,
+    nonisolated static func fetch(_ url: URL, sha256: String, name: String, into folder: URL? = nil,
                                   progress: @escaping @Sendable (Double?) -> Void) async -> Result<URL, DownloadFailure> {
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("mindwheel-update-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: temp) }
@@ -128,8 +254,9 @@ final class UpdateChecker {
         guard UpdateCheck.matches(file: temp, sha256: sha256) else {
             return .failure(DownloadFailure("The download doesn't match the checksum in the update information, so MindWheel deleted it. Try again later, or get it from the product page."))
         }
-        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        let downloads = folder ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser
+        try? FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
         let dest = UpdateCheck.destination(for: name, in: downloads)
         do {
             try FileManager.default.moveItem(at: temp, to: dest)
@@ -222,7 +349,8 @@ struct CheckForUpdatesButton: View {
     }
 }
 
-/// A newer MindWheel is out: what's new since this one, newest first, and Download, Skip This Version or Later.
+/// A newer MindWheel is out: what's new since this one, newest first, and Update and Restart, Download Only, Skip This
+/// Version or Later.
 struct UpdateSheet: View {
     @Environment(AppModel.self) private var model
     let offer: UpdateOffer
@@ -255,7 +383,13 @@ struct UpdateSheet: View {
                 .frame(maxHeight: 320)
             }
             Divider()
-            if let progress = updates.downloading {
+            if updates.preparing {
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small)
+                    Text("Checking the new version and getting it ready…").font(.callout).foregroundStyle(.secondary)
+                    Spacer()
+                }
+            } else if let progress = updates.downloading {
                 HStack(spacing: 10) {
                     if let progress {
                         ProgressView(value: progress).frame(maxWidth: .infinity)
@@ -281,15 +415,26 @@ struct UpdateSheet: View {
                     Spacer()
                     Button("Later") { updates.offer = nil; updates.downloadError = nil }
                         .keyboardShortcut(.cancelAction)
-                    Button("Download") { updates.download(offer) }
-                        .keyboardShortcut(.defaultAction)
-                        .help(offer.sha256 == nil ? "Opens the download in your browser"
-                              : "Downloads it to your Downloads folder, checks it is the right file, and opens it")
+                    if offer.sha256 != nil, updates.cannotUpdateInPlace == nil {
+                        Button("Download Only") { updates.download(offer) }
+                            .help("Downloads it to your Downloads folder, checks it is the right file, and opens it")
+                        Button("Update and Restart") { updates.install(offer) { model.restartApp() } }
+                            .keyboardShortcut(.defaultAction)
+                            .help("Downloads it, checks it is the right file, replaces this MindWheel with it and opens it again")
+                    } else {
+                        Button("Download") { updates.download(offer) }
+                            .keyboardShortcut(.defaultAction)
+                            .help(offer.sha256 == nil ? "Opens the download in your browser"
+                                  : "Downloads it to your Downloads folder, checks it is the right file, and opens it")
+                    }
+                }
+                if offer.sha256 != nil, let why = updates.cannotUpdateInPlace {
+                    Text(why).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
         .padding(22)
-        .frame(width: 480)
+        .frame(minWidth: 360, idealWidth: 520, maxWidth: 560)
     }
 }
 

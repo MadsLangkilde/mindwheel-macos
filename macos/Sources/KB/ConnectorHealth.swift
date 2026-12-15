@@ -57,15 +57,86 @@ extension AppModel {
         }
     }
 
-    /// The fix for a connector: claude.ai's Connectors page for claude.ai connectors, Claude Code's /mcp for others.
-    func fixConnector(_ server: ClaudeConnectors.Server?) {
+    /// The fix for a connector: a browser sign-in for one that was signed out, claude.ai's Connectors page for one
+    /// Claude doesn't list, and another check for one that fails (an outage: signing in doesn't help).
+    func fixConnector(_ problem: ClaudeConnectors.Problem?) {
         connectorFixStarted = Date()
         scheduleConnectorRecheck()
-        if server?.fromClaudeAI ?? true {
+        guard let problem else {
             NSWorkspace.shared.open(ConnectionsSettingsView.connectorsURL)
-        } else {
-            signInToConnectors(server?.name)
+            return
         }
+        switch problem.fix {
+        case .connectorsPage: NSWorkspace.shared.open(ConnectionsSettingsView.connectorsURL)
+        case .checkAgain: checkConnectors(force: true)
+        case .signIn: signIn(problem.server)
+        }
+    }
+
+    /// `claude mcp login` in a pseudo-terminal: the browser opens on the tool's sign-in page, and the command ends
+    /// once the browser has answered. No Terminal window. After ten minutes it gives up.
+    func signIn(_ server: ClaudeConnectors.Server) {
+        guard case .found(let exe) = claudeAvailability else {
+            errorMessage = claudeMissingExplanation
+            return
+        }
+        cancelConnectorSignIn()
+        let command = ClaudeConnectors.signInCommand(claude: exe.path, server: server)
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: command.executable)
+        p.arguments = command.arguments
+        p.environment = claudeEnvironment()
+        p.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = out
+        p.standardInput = FileHandle.nullDevice
+        let name = server.displayName
+        p.terminationHandler = { proc in
+            let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            let status = proc.terminationStatus
+            let killed = proc.terminationReason == .uncaughtSignal
+            Task { @MainActor [weak self] in
+                guard let self, self.connectorSignIn === proc else { return }
+                self.connectorSignIn = nil
+                self.connectorSigningIn = nil
+                if killed { return }
+                switch ClaudeConnectors.signInOutcome(status: status, output: text) {
+                case .signedIn:
+                    self.notice = "\(name) is signed in again."
+                case .unsupported:
+                    if server.fromClaudeAI {
+                        NSWorkspace.shared.open(ConnectionsSettingsView.connectorsURL)
+                    } else {
+                        self.signInToConnectors(server.name)
+                    }
+                case .failed(let why):
+                    self.notice = "Signing in to \(name) didn't finish: \(why)"
+                }
+                self.checkConnectors(force: true)
+            }
+        }
+        do {
+            try p.run()
+        } catch {
+            notice = "Couldn't start the sign-in: \(error.localizedDescription)"
+            return
+        }
+        connectorSignIn = p
+        connectorSigningIn = name
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(600))
+            guard let self, self.connectorSignIn === p, p.isRunning else { return }
+            self.cancelConnectorSignIn()
+            self.notice = "The sign-in to \(name) wasn't finished in the browser. Press Sign In to try again."
+        }
+    }
+
+    func cancelConnectorSignIn() {
+        guard let p = connectorSignIn else { return }
+        connectorSignIn = nil
+        connectorSigningIn = nil
+        if p.isRunning { p.terminate() }
     }
 
     /// A Claude session that finds out why the tools KB uses don't work and walks the user through fixing them.

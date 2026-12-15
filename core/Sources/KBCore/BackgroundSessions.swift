@@ -312,7 +312,7 @@ public enum BackgroundPending {
             for line in lines {
                 guard let data = line.data(using: .utf8),
                       let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                      let content = (o["message"] as? [String: Any])?["content"] as? [[String: Any]] else { continue }
+                      let content = TranscriptRecord.content(o) else { continue }
                 let at = o["timestamp"] as? String ?? ""
                 for b in content {
                     if b["type"] as? String == "tool_use", let id = b["id"] as? String, let name = b["name"] as? String {
@@ -461,7 +461,7 @@ public enum BackgroundActivity {
             for line in lines {
                 guard let data = line.data(using: .utf8),
                       let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                      let content = (o["message"] as? [String: Any])?["content"] as? [[String: Any]] else { continue }
+                      let content = TranscriptRecord.content(o) else { continue }
                 for b in content {
                     if b["type"] as? String == "tool_use", let id = b["id"] as? String, let name = b["name"] as? String {
                         uses.append((id, name, b["input"] as? [String: Any] ?? [:]))
@@ -495,7 +495,7 @@ public struct UndeliveredMessage: Equatable, Sendable {
         for line in lines {
             guard let data = line.data(using: .utf8),
                   let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let content = (o["message"] as? [String: Any])?["content"] as? [[String: Any]] else { continue }
+                  let content = TranscriptRecord.content(o) else { continue }
             let at = (o["timestamp"] as? String).flatMap { iso.date(from: $0) }
             for b in content {
                 if b["type"] as? String == "tool_use", b["name"] as? String == "SendMessage", let id = b["id"] as? String {
@@ -515,5 +515,15 @@ public struct UndeliveredMessage: Equatable, Sendable {
         }
         guard let id = lastID, failed.contains(id), let m = sends[id], !m.message.isEmpty else { return nil }
         return m
+    }
+}
+
+/// A Claude Code transcript line's message blocks, from the conversation's own records only. Claude Code also writes
+/// other records with a `message` (2.1.347's `api-request-blob` copies the request's last turn, with tool calls
+/// whose results lie further back), and counting those makes an answered call look as if it still waits.
+enum TranscriptRecord {
+    static func content(_ o: [String: Any]) -> [[String: Any]]? {
+        guard ["assistant", "user"].contains(o["type"] as? String ?? "") else { return nil }
+        return (o["message"] as? [String: Any])?["content"] as? [[String: Any]]
     }
 }

@@ -320,7 +320,7 @@ extension AppModel {
         guard let r = askHistory.first(where: { $0.id == id }) else { return }
         if askConversations[r.project]?.id != id {
             askConversations[r.project]?.chat.stop()
-            _ = keepAsk(AskConversation(record: r))
+            _ = keepAsk(askOpen[id] ?? AskConversation(record: r))
         }
         if projectID != r.project, index.project(r.project) != nil { selectProject(r.project) }
         openAsk()
@@ -340,6 +340,8 @@ extension AppModel {
     func deleteAsk(_ id: String) {
         askHistory.removeAll { $0.id == id }
         if let c = askConversations.values.first(where: { $0.id == id }) { newAskConversation(c.project) }
+        askOpen[id]?.chat.stop()
+        askOpen[id] = nil
         try? AskStore.save(askHistory, to: askStoreURL)
     }
 

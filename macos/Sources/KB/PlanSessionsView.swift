@@ -166,7 +166,9 @@ extension AppModel {
             selectedGoalID = c.target
         case .ask:
             if askHistory.contains(where: { $0.id == c.target }) {
-                openAskConversation(c.target)
+                mode = .plan
+                selectSidebar(.sessions)
+                clickPlanSession(c.id)
             } else {
                 if projectID != c.target, index.project(c.target) != nil { selectProject(c.target) }
                 openAsk()
@@ -337,6 +339,26 @@ struct PlanSessionSections: View {
                     archiveButton(item)
                     Button("Delete", role: .destructive) { model.deleteSession(s) }
                 }
+        case .linked(let c) where c.place == .ask:
+            LinkedConversationRow(conversation: c, showScope: scope == nil || c.project != scope)
+                .runningRow(c.busy, id: c.id)
+                .tag(c.id)
+                .itemProvider { NSItemProvider.session(c.id) }
+                .contextMenu {
+                    if !inSessionsWindow {
+                        Button("Open Beside") { model.planLayout.drop(c.id, on: model.planLayout.active, .trailing) }
+                        Button("Open Below") { model.planLayout.drop(c.id, on: model.planLayout.active, .bottom) }
+                    }
+                    if model.inWindow(c.id) {
+                        Button("Find Its Window") { model.findSessionWindow(c.id) }
+                        Button("Bring Back to the Main Window") { model.bringWindowBack(c.id) }
+                    } else {
+                        Button("Open in Its Own Window") { model.openSessionWindow(c.id) }
+                    }
+                    Divider()
+                    archiveButton(item)
+                    Button("Delete", role: .destructive) { model.deleteAsk(c.target) }
+                }
         case .linked(let c):
             Button { model.openLinked(c) } label: {
                 LinkedConversationRow(conversation: c, showScope: scope == nil || c.project != scope)
@@ -408,7 +430,7 @@ struct LinkedConversationRow: View {
         switch conversation.place {
         case .meeting: return "In the meeting window"
         case .goals: return "In Goals"
-        case .ask: return "In Ask"
+        case .ask: return "Ask"
         }
     }
 
@@ -543,6 +565,8 @@ struct PlanPanes: View {
         PaneGrid(layout: model.planLayout, activated: { model.selectedSessionID = $0 }) { pane in
             if let s = model.session(pane.item), s.space == .plan {
                 SessionView(session: s).id(s.id)
+            } else if let item = pane.item, model.isAskItem(item) {
+                AskPane(item: item)
             } else {
                 SessionStartView()
             }
@@ -550,7 +574,7 @@ struct PlanPanes: View {
         .onChange(of: model.selectedSessionID) { _, new in pick(new) }
         .onAppear {
             model.loadSessionsIfNeeded()
-            model.planLayout.prune { model.session($0)?.space == .plan }
+            model.planLayout.prune { model.isPlanPaneItem($0) }
             if model.selectedSessionID == nil {
                 model.selectedSessionID = model.planLayout.activeItem
             } else {
@@ -559,9 +583,9 @@ struct PlanPanes: View {
         }
     }
 
-    /// Only Plan sessions go in these panes; a linked conversation opens where it lives.
+    /// Plan sessions and Ask conversations go in these panes; a meeting's or goal's conversation opens where it lives.
     private func pick(_ id: String?) {
-        guard id == nil || model.session(id)?.space == .plan else { return }
+        guard id == nil || model.isPlanPaneItem(id) else { return }
         model.planLayout.picked(id) { model.openSessionWindow($0) }
     }
 }

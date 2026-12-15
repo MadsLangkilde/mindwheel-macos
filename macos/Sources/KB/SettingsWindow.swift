@@ -365,6 +365,12 @@ struct AboutSettingsView: View {
                 SetupCheckSection()
             }
             Section("Updates") {
+                ChipRow(spacing: 8) {
+                    CheckForUpdatesButton(updates: model.updates)
+                    if model.updates.isChecking { ProgressView().controlSize(.small) }
+                }
+                Text("Shows what's new and the version numbers. Update and Restart downloads it, checks it, puts it in place of this one and opens it again.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 UpdateFeedSetting()
             }
             Section("Where things are") {

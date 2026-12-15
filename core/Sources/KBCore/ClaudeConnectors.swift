@@ -158,16 +158,55 @@ extension ClaudeConnectors {
                 return "Add it at claude.ai → Settings → Connectors, or choose another calendar, or none, in Settings → Connections."
             }
             switch (server.status, server.fromClaudeAI) {
-            case (.needsAuth, true):
-                return "Its sign-in expired or was revoked, which a password change does. Reconnect it at claude.ai → Settings → Connectors, sign in, then come back here."
-            case (.needsAuth, false):
-                return "Its sign-in expired or was revoked. Sign in again in Claude Code's /mcp (Sign In opens it in Terminal)."
+            case (.needsAuth, _):
+                return "Its sign-in expired or was revoked, which a password change does. Sign In opens your browser to sign in again; MindWheel checks again by itself."
             case (_, true):
-                return "Claude couldn't reach it. Check it at claude.ai → Settings → Connectors, or try again in a minute."
+                return "Claude couldn't reach it, which is usually the service itself having trouble. MindWheel tries again by itself; if it lasts, check it at claude.ai → Settings → Connectors."
             default:
-                return "Claude couldn't start or reach it. Sign In opens Claude Code's /mcp in Terminal, where its error shows."
+                return "Claude couldn't start or reach it, which is usually the service itself having trouble. MindWheel tries again by itself; if it lasts, Troubleshoot finds out why."
             }
         }
+
+        /// What the banner's button does: sign in again in the browser, open claude.ai's Connectors page (a tool
+        /// Claude doesn't list at all), or check again (a failing tool: no sign-in fixes an outage).
+        public enum Fix: Equatable, Sendable { case signIn, connectorsPage, checkAgain }
+
+        public var fix: Fix {
+            if missing { return .connectorsPage }
+            return server.status == .needsAuth ? .signIn : .checkAgain
+        }
+
+        public var fixTitle: String {
+            switch fix {
+            case .signIn: return "Sign In…"
+            case .connectorsPage: return "Reconnect…"
+            case .checkAgain: return "Try Again"
+            }
+        }
+    }
+
+    /// `claude mcp login <name>` signs a tool in through the browser, but only in a terminal: `script` gives it one
+    /// without opening a Terminal window. It waits for the browser's answer on a local port, then exits.
+    public static func signInCommand(claude: String, server: Server) -> (executable: String, arguments: [String]) {
+        ("/usr/bin/script", ["-q", "/dev/null", claude, "mcp", "login", server.name])
+    }
+
+    public enum SignInOutcome: Equatable, Sendable {
+        case signedIn
+        /// This Claude Code has no `mcp login`: sign in the old way (Terminal's /mcp, or claude.ai).
+        case unsupported
+        case failed(String)
+    }
+
+    public static func signInOutcome(status: Int32, output: String) -> SignInOutcome {
+        let text = output.replacingOccurrences(of: #"\x{1B}\][^\x{07}\x{1B}]*(\x{07}|\x{1B}\\)|\x{1B}\[[0-9;?]*[A-Za-z]"#,
+                                               with: "", options: .regularExpression)
+        let lower = text.lowercased()
+        if lower.contains("unknown command") || lower.contains("too many arguments") { return .unsupported }
+        if status == 0 { return .signedIn }
+        let line = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+            .last { !$0.isEmpty && $0 != "^D" && !$0.hasPrefix("exit") } ?? ""
+        return .failed(line.isEmpty ? "it stopped before the sign-in finished" : String(line.prefix(300)))
     }
 
     /// The catalog's tools that have a server Claude knows but can't use: signed out, or failing. A service with

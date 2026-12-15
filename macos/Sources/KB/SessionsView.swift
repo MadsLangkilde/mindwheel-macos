@@ -32,6 +32,8 @@ struct SessionsWindow: View {
         } detail: {
             if let s = model.selectedSession {
                 SessionView(session: s).id(s.id)
+            } else if let item = model.selectedSessionID, model.isAskItem(item) {
+                AskPane(item: item).id(item)
             } else {
                 SessionStartView()
             }
@@ -42,7 +44,7 @@ struct SessionsWindow: View {
         .onAppear {
             model.loadSessionsIfNeeded()
             model.loadMeetingChatsIfNeeded()
-            if model.selectedSession?.space != .plan {
+            if model.selectedSession?.space != .plan, !model.isAskItem(model.selectedSessionID) {
                 model.selectedSessionID = model.sessions.first { $0.space == .plan && $0.role != .overseer }?.id
             }
         }
