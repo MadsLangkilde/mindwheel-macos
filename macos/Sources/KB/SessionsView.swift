@@ -189,6 +189,7 @@ struct SessionView: View {
             }
             if session.space == .plan { CreatedItemsBar(session: session) }
             if let brief = session.brief { SessionBriefHeader(title: session.title, brief: brief) }
+            if let p = session.progress, session.role != .overseer { SessionProgressBar(progress: p, working: session.chat.isBusy) }
             HStack(spacing: 0) {
             VStack(spacing: 0) {
             if hasWaitingPanel, waitingDock == .top {
@@ -680,6 +681,12 @@ struct SessionView: View {
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)
                             .help("Sign in to \(Brain.name) in the browser; this session then sends your message again")
+                    } else if session.connectionLostAt != nil, item.id == lastErrorID {
+                        Button { model.engine.sessions.resumeAfterDrop(session) } label: {
+                            Label("Try Again", systemImage: "arrow.clockwise")
+                        }
+                        .controlSize(.small)
+                        .help("Carry on where it was")
                     } else if item.id == session.chat.retryItemID {
                         Button { model.retryLast(in: session) } label: {
                             Label("Retry", systemImage: "arrow.clockwise")

@@ -140,6 +140,14 @@ extension MindWheelEngine {
         ]
         if let q = s.openQuestion, let i = s.chat.items.lastIndex(where: { $0.id == q.id }) { o["asking"] = .number(Double(i)) }
         if s.isWorkingNow, let a = s.liveActivity { o["activity"] = .string(a) }
+        if s.connectionLostAt != nil { o["connectionLost"] = true }
+        if s.chat.retryItemID != nil || s.connectionLostAt != nil { o["canRetry"] = true }
+        if let p = s.progress, !archived {
+            var po: [String: JSONValue] = ["steps": .array(p.steps.map(JSONValue.string)), "current": .number(Double(p.current)),
+                                           "now": .string(p.now), "done": .bool(p.done)]
+            if let n = p.next { po["next"] = .string(n) }
+            o["progress"] = .object(po)
+        }
         if s.space == .plan {
             o["kind"] = .string(s.planKind.rawValue)
             o["kindTitle"] = .string(s.planKind.title)
@@ -539,7 +547,8 @@ extension MindWheelEngine {
             return ActionResult("Stopped \(s.title).")
         }
         a.register("session.retry") { [unowned self] p in
-            sessions.retryLast(in: try sessionParam(p))
+            let s = try sessionParam(p)
+            if s.connectionLostAt != nil { sessions.resumeAfterDrop(s) } else { sessions.retryLast(in: s) }
             return ActionResult("Sent it again.")
         }
         a.register("session.allow") { [unowned self] p in

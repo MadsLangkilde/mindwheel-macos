@@ -42,6 +42,7 @@ public final class SessionHub {
     @ObservationIgnored var staleChecked: Set<String> = []
     @ObservationIgnored var staleChecking = false
     @ObservationIgnored var staleTicked = Date.distantPast
+    @ObservationIgnored var progressChecking = false
     /// Claude Code's settings file with folder trust; tests point it elsewhere.
     @ObservationIgnored var trustConfig = ClaudeTrust.configFile
     func trustCheck(_ folder: String) -> Bool { ClaudeTrust.isTrusted(folder, config: trustConfig) }
@@ -398,13 +399,18 @@ public final class SessionHub {
                 s.claudeSessionID = id
             case .limited:
                 s.limitStopped = true
+            case .error:
+                self.noteConnection(s, failed: true)
             case .turnResult(_, let isError, let tag):
                 s.updated = Date()
                 s.stateSince = Date()
+                self.noteConnection(s, failed: isError)
                 self.save()
                 self.crewChanged()
                 if s.limitStopped, isError {
                     // It carries on, with what waits in its inbox, once the limit resets (`resumeAfterLimit`).
+                } else if s.connectionLostAt != nil, isError {
+                    // What waits goes with Try Again (`resumeAfterDrop`).
                 } else if !s.queued.isEmpty, !s.chat.isBusy {
                     self.sendQueued(s)
                 } else if !s.inbox.isEmpty, !s.chat.isBusy {

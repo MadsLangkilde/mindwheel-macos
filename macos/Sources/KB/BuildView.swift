@@ -395,10 +395,6 @@ struct BuildSidebar: View {
                                 Text("No sessions in \(model.projectID.map(model.scopeChoiceTitle) ?? "this scope") yet.")
                                     .foregroundStyle(.secondary).font(.callout)
                                     .fixedSize(horizontal: false, vertical: true)
-                                if let everything = ScopeChoices(model.index).all {
-                                    Button("Show All \(all.count)") { model.selectProject(everything) }
-                                        .buttonStyle(.link)
-                                }
                             }
                         }
                     }

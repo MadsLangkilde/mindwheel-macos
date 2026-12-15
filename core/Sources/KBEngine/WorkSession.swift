@@ -94,6 +94,13 @@ public final class WorkSession: Identifiable {
     @ObservationIgnored var backgroundBlocked = false
     /// What it does right now, from its transcript and its helpers' (`BackgroundActivity`).
     public var backgroundActivity: String?
+    /// When its turn failed because Claude couldn't be reached (`ConnectionDrop`): its error offers Try Again.
+    public var connectionLostAt: Date?
+    /// Where it is in its work (`SessionProgress`), worked out as it goes.
+    public var progress: SessionProgress?
+    /// How many of its lines the last look at its progress had seen, and when that was.
+    @ObservationIgnored var progressSeen = 0
+    @ObservationIgnored var progressAt = Date.distantPast
     /// What it is doing now, whoever runs it: MindWheel's own chat, or Claude Code for a background session.
     public var liveActivity: String? { background != nil ? backgroundActivity : chat.activity }
     /// Working now: MindWheel's chat runs a turn, or Claude Code (or a helper of it) works on a background session.

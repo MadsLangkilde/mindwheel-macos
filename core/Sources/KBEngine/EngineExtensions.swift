@@ -49,7 +49,8 @@ extension MindWheelEngine {
         let layout = KBLayout.of(root: rootURL)
         var repos: [(scope: String, folder: URL)] = []
         if let s = session, let sc = s.project { repos.append((sc, s.workingDirectory)) }
-        let scopes = scope.map { [$0] } ?? (session == nil ? index.projects.map(\.id) : [])
+        // A session not in a project yet may go to any of them.
+        let scopes = scope.map { [$0] } ?? (session?.project == nil ? index.projects.map(\.id) : [])
         for sc in scopes {
             for r in ScopeRepositories.of(sc, in: index).work {
                 if let dir = r.checkout ?? layout.checkouts[r.scope], !repos.contains(where: { $0.folder.standardizedFileURL == dir.standardizedFileURL }) {

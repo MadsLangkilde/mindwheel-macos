@@ -313,6 +313,41 @@ import Testing
         #expect(s.openQuestion == nil && s.waitingChoices == nil && !s.questionLeftBehind)
     }
 
+    @Test func progressIsLookedAtOnlyAfterSomethingNewWasSaid() throws {
+        let engine = try makeEngine()
+        let hub = engine.sessions
+        let s = hub.newSession(title: "Job", show: false, space: .build)
+        s.keeping = .saved
+        s.chat.items.append(.init(role: .user, text: "/twin-overwatch go"))
+        s.chat.items.append(.init(role: .assistant, text: "Reading the PBI."))
+        #expect(hub.progressCandidate() == nil, "one reply isn't enough to go on")
+        s.chat.items.append(.init(role: .assistant, text: "Writing plan.md."))
+        #expect(hub.progressCandidate() === s)
+        s.progressSeen = s.chat.items.count
+        #expect(hub.progressCandidate() == nil, "nothing new since")
+        s.chat.items.append(.init(role: .assistant, text: "Starting the sessions."))
+        s.progressAt = Date()
+        #expect(hub.progressCandidate() == nil, "looked at less than half a minute ago")
+        s.progressAt = .distantPast
+        s.progress = SessionProgress(steps: ["Plan", "Build"], current: 1, now: "Done", done: true)
+        #expect(hub.progressCandidate() == nil, "finished and not working")
+        s.progress?.done = false
+        #expect(hub.progressCandidate() === s)
+        guard case .object(let o) = engine.sessionJSON(s), case .object(let p)? = o["progress"] else { Issue.record("no progress"); return }
+        #expect(p["current"]?.int == 1 && p["steps"]?.array?.count == 2)
+    }
+
+    @Test func aSessionCutOffByTheNetworkSaysSoAndCanCarryOn() throws {
+        let engine = try makeEngine()
+        let hub = engine.sessions
+        let s = hub.newSession(title: "Job", show: false, space: .build)
+        s.connectionLostAt = Date()
+        guard case .object(let o) = engine.sessionJSON(s) else { Issue.record("not an object"); return }
+        #expect(o["connectionLost"]?.bool == true && o["canRetry"]?.bool == true)
+        hub.resumeAfterDrop(s)
+        #expect(s.connectionLostAt == nil)
+    }
+
     @Test func remoteMethodsListSessionsWithLinkedOnesAndArchive() async throws {
         let engine = try makeEngine()
         let hub = engine.sessions
