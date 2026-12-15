@@ -813,19 +813,32 @@ struct SessionView: View {
     private var suggestions: [SkillInfo] {
         let t = session.input
         guard t.hasPrefix("/"), !t.contains(" "), !t.contains("\n") else { return [] }
-        let all = skills.isEmpty
-            ? (session.chat.commands.isEmpty ? model.fallbackCommands(for: session) : session.chat.commands).map { name in
-                let parts = name.split(separator: ":", maxSplits: 1).map(String.init)
-                return parts.count == 2 ? SkillInfo(name: parts[1], description: "", source: .command, plugin: parts[0])
-                    : SkillInfo(name: name, description: "", source: .command)
-            }
-            : skills
-        return SkillCatalog.matches(all, query: String(t.dropFirst()))
+        return SkillCatalog.matches(skills.isEmpty ? quickSkills : skills, query: String(t.dropFirst()))
+    }
+
+    /// Until the full list is read: the skill folders' names and the commands Claude Code has described.
+    private var quickSkills: [SkillInfo] {
+        let names = session.chat.commands.isEmpty ? model.fallbackCommands(for: session) : session.chat.commands
+        let found = names.map { name in
+            let parts = name.split(separator: ":", maxSplits: 1).map(String.init)
+            return parts.count == 2 ? SkillInfo(name: parts[1], description: "", source: .command, plugin: parts[0])
+                : SkillInfo(name: name, description: "", source: .command)
+        }
+        var seen = Set(found.map(\.command))
+        return SkillCatalog.withKnown(found, known: session.chat.commandInfos + model.engine.builtinCommands, seen: &seen)
     }
 
     /// Each new slash looks again: a skill can appear in the repository at any time (a branch switched, a pull).
+    /// What was found last for this place shows meanwhile.
     private func loadSkills() {
-        Task { skills = await model.engine.skillCatalog(scope: session.project, session: session) }
+        if skills.isEmpty, let cached = model.engine.cachedSkillCatalog(scope: session.project, session: session) {
+            skills = cached
+        }
+        let id = session.id
+        Task {
+            let found = await model.engine.skillCatalog(scope: session.project, session: session)
+            if session.id == id { skills = found }
+        }
     }
 
     private var suggestionList: some View {
@@ -887,7 +900,12 @@ struct SessionView: View {
                     suggestionIndex = 0
                     if new.hasPrefix("/"), !old.hasPrefix("/") { loadSkills() }
                 }
-                .onChange(of: model.skillsRevision) { _, _ in if session.input.hasPrefix("/") { loadSkills() } }
+                .onChange(of: model.skillsRevision) { _, _ in loadSkills() }
+                .onChange(of: session.chat.commandInfos) { _, _ in loadSkills() }
+                .task(id: session.id) {
+                    skills = []
+                    loadSkills()
+                }
                 .promptKeys($session.input, paused: !suggestions.isEmpty, history: PromptHistory(sessionMessages: session.chat.items.filter { $0.role == .user }.map(\.text)))
                 .pastesAttachments(active: inputFocused) { model.attachFromPasteboard($0, to: session) }
             Button { model.pickAttachments(for: session) } label: { Image(systemName: "paperclip") }
@@ -1113,7 +1131,14 @@ struct UserMessageView: View {
                         .help("Said out loud")
                 }
                 Group {
-                    if Self.isPlain(text) {
+                    if let c = SlashCommands.leading(text), !c.rest.contains("\n") {
+                        Text((Self.commandPill(c.command) + Self.linked(c.rest)).highlighting(highlight)).textSelection(.enabled)
+                    } else if let c = SlashCommands.leading(text) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(Self.commandPill(c.command).highlighting(highlight)).textSelection(.enabled)
+                            MarkdownDocument(text: c.rest.trimmingCharacters(in: .whitespacesAndNewlines))
+                        }
+                    } else if Self.isPlain(text) {
                         Text(Self.linked(text).highlighting(highlight)).textSelection(.enabled)
                     } else {
                         MarkdownDocument(text: text)
@@ -1129,13 +1154,32 @@ struct UserMessageView: View {
 
     /// The text with every web address in it a link to click.
     static func linked(_ text: String) -> AttributedString {
-        var out = AttributedString(text)
-        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return out }
-        for match in detector.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
-            guard let url = match.url, let r = Range(match.range, in: text), let range = Range(r, in: out) else { continue }
-            out[range].link = url
+        linkingAddresses(AttributedString(text))
+    }
+
+    /// Web addresses written out in `text` made links, leaving the links it already has.
+    static func linkingAddresses(_ text: AttributedString) -> AttributedString {
+        let plain = String(text.characters)
+        guard plain.contains("://") || plain.contains("www."),
+              let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return text }
+        var out = text
+        for match in detector.matches(in: plain, range: NSRange(plain.startIndex..., in: plain)) {
+            guard let url = match.url, url.scheme?.hasPrefix("http") == true, let r = Range(match.range, in: plain) else { continue }
+            let lo = plain.distance(from: plain.startIndex, to: r.lowerBound), hi = plain.distance(from: plain.startIndex, to: r.upperBound)
+            let a = out.characters.index(out.startIndex, offsetBy: lo), b = out.characters.index(out.startIndex, offsetBy: hi)
+            guard !out[a..<b].runs.contains(where: { $0.link != nil }) else { continue }
+            out[a..<b].link = url
         }
         return out
+    }
+
+    /// A slash command the user sent, marked as the skill or command it runs.
+    static func commandPill(_ command: String) -> AttributedString {
+        var pill = AttributedString(command)
+        pill.font = .body.monospaced().weight(.semibold)
+        pill.foregroundColor = .accentColor
+        pill.backgroundColor = Color.accentColor.opacity(0.16)
+        return pill
     }
 
     /// One short line without markup reads best as it is, and keeps the bubble narrow.
@@ -1294,16 +1338,47 @@ struct SkillSuggestionRow: View {
     let selected: Bool
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(skill.command).font(.callout.monospaced()).fixedSize()
-            Text(skill.description).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text(Self.source(skill)).font(.caption2).foregroundStyle(.tertiary).fixedSize()
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                command
+                description.frame(minWidth: 160, maxWidth: .infinity, alignment: .leading)
+                source
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    command
+                    Spacer(minLength: 0)
+                    source
+                }
+                description
+            }
         }
+        .help(skill.description)
         .padding(.horizontal, 12)
         .padding(.vertical, 5)
         .background(selected ? Color.accentColor.opacity(0.14) : Color.clear)
         .contentShape(Rectangle())
+    }
+
+    private var command: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text(skill.command).font(.callout.monospaced().weight(.medium)).foregroundStyle(Color.accentColor)
+            if let hint = skill.argumentHint, hint.count <= 40 {
+                Text(hint).font(.caption.monospaced()).foregroundStyle(.tertiary).lineLimit(1)
+            }
+        }
+        .fixedSize()
+    }
+
+    @ViewBuilder private var description: some View {
+        if !skill.description.isEmpty {
+            Text(SkillCatalog.summary(skill.description)).font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var source: some View {
+        Text(Self.source(skill)).font(.caption2).foregroundStyle(.tertiary).fixedSize()
     }
 
     static func source(_ s: SkillInfo) -> String {

@@ -52,6 +52,8 @@ public final class ClaudeChat {
     public var lastError: String?
     /// Slash commands the session knows, from its init line.
     public private(set) var commands: [String] = []
+    /// The commands described, from Claude Code's `commands_changed` line.
+    public private(set) var commandInfos: [CommandInfo] = []
     /// Tool calls refused in the last turn, as `Tool(detail)`.
     public private(set) var denials: [String] = []
     /// What this conversation's turns have used, across restarts of its process (Claude Code's estimate, in US dollars).
@@ -66,6 +68,8 @@ public final class ClaudeChat {
     @ObservationIgnored public static var onConnectors: (([String: String]) -> Void)?
     /// A chat whose Claude failed to sign in, with the error. The app asks the user to sign in again.
     @ObservationIgnored public static var onSignInProblem: ((ClaudeChat, String) -> Void)?
+    /// The commands a chat's Claude Code described, so sessions that haven't started yet can suggest them.
+    @ObservationIgnored public static var onCommandInfos: (([CommandInfo]) -> Void)?
     /// The plan's usage, from every chat's turns.
     @ObservationIgnored public static var onUsage: ((ClaudeUsage) -> Void)?
     /// A chat whose turn stopped at a usage limit.
@@ -273,6 +277,9 @@ public final class ClaudeChat {
             if showsTools && !isHiddenTurn { items.append(Item(role: .tool, text: "\(name)\t\(summary)")) }
         case .commands(let list):
             commands = list
+        case .commandInfos(let list):
+            commandInfos = list
+            Self.onCommandInfos?(list)
         case .denied(let list):
             denials = list
             deniedThisTurn = true

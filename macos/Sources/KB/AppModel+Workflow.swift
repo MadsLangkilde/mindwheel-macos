@@ -128,6 +128,9 @@ extension AppModel {
                 projectSettingsRequest = ProjectSettingsRequest(project: p, tab: ProjectSettingsTab(rawValue: value("tab") ?? "") ?? .tracker)
             }
             return true
+        case "session":
+            do { try show(screen: "session", id: value("id")) } catch { errorMessage = "No session with id \(value("id") ?? "")." }
+            return true
         case "reminders":
             navigate { [self] in
                 sidebarSelection = .reminders

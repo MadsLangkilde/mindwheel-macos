@@ -16,6 +16,8 @@ public enum ClaudeEvent: Equatable, Sendable {
     case toolDetail(name: String, summary: String)
     /// From the `init` line: the slash commands (skills and commands) this session knows.
     case commands([String])
+    /// From a `commands_changed` line: the same commands, described.
+    case commandInfos([CommandInfo])
     /// Tool calls the permission settings refused during the turn, as `Tool(detail)`.
     case denied([String])
     /// The plan's usage limits, as Claude Code reports them with each turn.
@@ -37,6 +39,7 @@ public enum ClaudeStreamLine: Equatable, Sendable {
     case toolUse(String)
     case toolDetail(name: String, summary: String)
     case commands([String])
+    case commandInfos([CommandInfo])
     case denied([String])
     case usage(ClaudeUsage)
     case result(text: String, isError: Bool)
@@ -49,6 +52,10 @@ public enum ClaudeStreamLine: Equatable, Sendable {
               let type = json["type"] as? String else { return [] }
         switch type {
         case "system":
+            if json["subtype"] as? String == "commands_changed" {
+                let list = SlashCommands.parse(commandsChanged: json)
+                return list.isEmpty ? [] : [.commandInfos(list)]
+            }
             guard json["subtype"] as? String == "init", let id = json["session_id"] as? String else { return [] }
             var status: [String: String] = [:]
             for server in json["mcp_servers"] as? [[String: Any]] ?? [] {
@@ -61,11 +68,13 @@ public enum ClaudeStreamLine: Equatable, Sendable {
         case "assistant":
             let message = json["message"] as? [String: Any]
             let content = message?["content"] as? [[String: Any]] ?? []
+            // Claude Code's own output, such as a built-in command's (`/usage`), comes as a reply no model wrote.
+            let synthetic = message?["model"] as? String == "<synthetic>"
             return content.flatMap { block -> [ClaudeStreamLine] in
                 switch block["type"] as? String {
                 case "text":
                     let t = block["text"] as? String ?? ""
-                    return t.isEmpty ? [] : [.text(t)]
+                    return t.isEmpty ? [] : [.text(synthetic ? CommandOutput.markdown(t) : t)]
                 case "tool_use":
                     let name = block["name"] as? String ?? "tool"
                     let summary = ToolSummary.line(name: name, input: block["input"] as? [String: Any] ?? [:])

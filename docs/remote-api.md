@@ -381,6 +381,12 @@ What `session.get` gives is the Mac's transcript as is:
 - `session.questionLeftBehind: true`: the session's last reply asks something, but the user has since written in a
   session of the same work (its lead, a member, or the session the overview session asked about), so it doesn't
   wait for an answer: show its choices as history, not as buttons to answer, and don't count it as needing the user.
+- A reply can hold a ` ```meters ` block (2026-12-15 and later): one bar per line, `Label | amount | detail?`, where
+  the amount is a percentage (`42%`) or `part/whole` (`3/10`, `32.5k / 1m`; numbers may end in k, m or b) and the
+  detail is optional. Draw each line as its label and amount over a bar, with the detail under it; a bar at 90% or
+  more is drawn in a warning colour. A line without an amount is left out. Claude uses it for usage, progress and
+  budgets, and the Mac turns a built-in command's output (`/usage`) into it. A client that doesn't know the block
+  shows it as code.
 - A reply that asks the user to choose between things to see has a ` ```previews ` block (`Title | /path` per line)
   before its choices: don't show the block as text. Its item in `session.get` carries `previews{id, titles[]}` (Mac
   2026-12-09 and later): show a "Review options" button that opens `preview.get` with `delivery` = `id` and `path`
@@ -743,7 +749,7 @@ plugins (Codex), the plugin methods fail with `unavailable`.
 
 | Method | Params | Result |
 |---|---|---|
-| `skills.list` | `session?`, `scope?` | `skills[]`: `{name, command, description, source, plugin?, location?, scope?, editable}`. `command` is what to type (`/mindwheel:idea`), `source` is plugin/user/project/command; `location` (user: for every project, project: only in the scope's repository) and `scope` are set for the user's own skills, which are `editable`. Typing `/` in a session's composer lists these, filtered by what follows the slash, in a scrollable list over the keyboard; picking one puts `command` and a space in the composer |
+| `skills.list` | `session?`, `scope?` | `skills[]`: `{name, command, description, source, plugin?, location?, scope?, editable, argumentHint?}`. `command` is what to type (`/mindwheel:idea`), `source` is plugin/user/project/command (command: Claude Code's built-in commands, such as `/usage`, are listed too, described); `argumentHint` is what goes after the command (`[on|off]`), when it takes something; `location` (user: for every project, project: only in the scope's repository) and `scope` are set for the user's own skills, which are `editable`. Typing `/` in a session's composer lists these, filtered by what follows the slash, in a scrollable list over the keyboard; picking one puts `command` and a space in the composer. A message that starts with a command shows the command marked in the conversation. |
 | `skill.get` | `name`, `location`, `scope?` | `name`, `description`, `content` (the whole SKILL.md) |
 | `skill.save` | `name`, `location`, `scope?` (for project), `content` | `saved`; a new name creates the skill |
 | `skill.draft` | `description` (what it should do, in the user's words), `name?`, `location`, `scope?`, `content?` (the current text, when changing one) | `name`, `content`: the AI writes the SKILL.md (or changes `content` as described); not saved until `skill.save` |

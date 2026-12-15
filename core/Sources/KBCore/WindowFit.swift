@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// A window must fit the part of its screen that's free of the menu bar and Dock. macOS keeps only a window's title
 /// bar on screen, so one taller than the screen (a default size made for a bigger display) hangs below its edge and

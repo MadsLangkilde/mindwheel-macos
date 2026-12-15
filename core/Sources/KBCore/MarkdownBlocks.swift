@@ -18,6 +18,57 @@ public enum MarkdownBlock: Equatable, Sendable {
     case capture(urls: [String])
     /// A ```previews block: an image or page for each option the user is asked to choose between.
     case previews([ChoicePreview])
+    /// A ```meters block: amounts against a whole, drawn as bars (`Label | 42% | detail`, or `3/10`).
+    case meters([Meter])
+}
+
+/// One bar of a ```meters block: how much of something is used or done.
+public struct Meter: Equatable, Sendable {
+    public var label: String
+    /// From 0 to 1.
+    public var fraction: Double
+    /// The amount as written (`42%`, `3/10`, `32.5k / 1m`).
+    public var amount: String
+    public var detail: String?
+
+    public init(label: String, fraction: Double, amount: String, detail: String? = nil) {
+        self.label = label
+        self.fraction = fraction
+        self.amount = amount
+        self.detail = detail
+    }
+
+    /// One line of a ```meters block: `label | amount | detail`; the amount is a percentage or `part/whole` (numbers
+    /// may end in k, m or b). Nil for a line that has no amount.
+    public static func parse(_ line: String) -> Meter? {
+        let cells = line.split(separator: "|", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        guard cells.count >= 2, !cells[0].isEmpty, let f = fraction(of: cells[1]) else { return nil }
+        let detail = cells.dropFirst(2).joined(separator: " | ").trimmingCharacters(in: .whitespaces)
+        return Meter(label: cells[0], fraction: f, amount: cells[1], detail: detail.isEmpty ? nil : detail)
+    }
+
+    /// `42%` → 0.42, `3/10` and `32.5k / 1m` → their ratio, clamped to 0...1.
+    public static func fraction(of amount: String) -> Double? {
+        let t = amount.trimmingCharacters(in: .whitespaces)
+        if t.hasSuffix("%"), let v = Double(t.dropLast().trimmingCharacters(in: .whitespaces)) {
+            return min(max(v / 100, 0), 1)
+        }
+        let parts = t.split(separator: "/").map { $0.trimmingCharacters(in: .whitespaces) }
+        guard parts.count == 2, let a = number(parts[0]), let b = number(parts[1]), b > 0 else { return nil }
+        return min(max(a / b, 0), 1)
+    }
+
+    /// `32.5k` → 32 500; `1m` → 1 000 000; `1,200` → 1 200.
+    static func number(_ s: String) -> Double? {
+        var t = s.lowercased().replacingOccurrences(of: ",", with: "")
+        var scale = 1.0
+        if let last = t.last, let m = ["k": 1e3, "m": 1e6, "b": 1e9][String(last)] {
+            scale = m
+            t.removeLast()
+        }
+        return Double(t).map { $0 * scale }
+    }
 }
 
 public enum MarkdownBlocks {
@@ -76,6 +127,9 @@ public enum MarkdownBlocks {
                 } else if words.first == "strategy" || words.first == "strategies" {
                     let options = body.map(cleanOption).filter { !$0.isEmpty }
                     if !options.isEmpty { blocks.append(.strategies(options: options)) }
+                } else if words.first == "meters" || words.first == "meter" {
+                    let meters = body.compactMap(Meter.parse)
+                    if !meters.isEmpty { blocks.append(.meters(meters)) }
                 } else if words.first == "choices" {
                     let options = body.map(cleanOption).filter { !$0.isEmpty }
                     if !options.isEmpty { blocks.append(.choices(multi: words.contains("multi"), options: options)) }

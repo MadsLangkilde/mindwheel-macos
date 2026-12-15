@@ -129,6 +129,9 @@ public final class MindWheelEngine {
 
     /// The installed plugins and when they were read (`installedPlugins`).
     @ObservationIgnored public var pluginCache: (at: Date, plugins: [AIExtensions.InstalledPlugin])?
+    @ObservationIgnored var knownCommandsCache: [CommandInfo]?
+    /// The last skill list each session's place gave, so `/` shows it at once while it is read again.
+    @ObservationIgnored var skillCatalogCache: [String: [SkillInfo]] = [:]
     /// Skills, plugins or tools changed (from the phone or the Mac); the host refreshes what it shows.
     @ObservationIgnored public var onSkillsChanged: (() -> Void)?
     /// An entry's sharing or a sharing default changed from the phone.
@@ -268,6 +271,7 @@ public final class MindWheelEngine {
         registerQuickWork()
         onTrackerChanged = { [weak self] in self?.tracker.refreshBacklog(force: true) }
         ClaudeChat.onUsage = { [weak self] u in self?.usage.record(u) }
+        ClaudeChat.onCommandInfos = { [weak self] list in self?.rememberCommands(list) }
         ClaudeChat.onLimit = { [weak self] _, l in self?.usage.reached(l) }
         onReload.append { [weak self] _ in self?.tracker.kindCache = [:] }
         observeRemote()

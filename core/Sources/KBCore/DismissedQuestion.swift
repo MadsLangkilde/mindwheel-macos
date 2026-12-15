@@ -11,7 +11,7 @@ public enum DismissedQuestion {
             case .listItem(_, let marker, _, let t): lines.append("\(marker) \(t)")
             case .choices(_, let options), .strategies(let options):
                 lines.append(contentsOf: options.map { "• " + ChoiceAnswer.label($0) })
-            case .code, .table, .rule, .capture, .previews: continue
+            case .code, .table, .rule, .capture, .previews, .meters: continue
             }
         }
         return lines.joined(separator: "\n")

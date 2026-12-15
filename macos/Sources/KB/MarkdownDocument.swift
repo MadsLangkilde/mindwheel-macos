@@ -91,11 +91,13 @@ struct MarkdownDocument: View {
             CaptureLinksView(urls: urls)
         case .previews(let list):
             if let previews { ChoicePreviewsCard(titles: list.map(\.title), open: previews) }
+        case .meters(let meters):
+            MetersView(meters: meters)
         }
     }
 
     static func inline(_ text: String) -> AttributedString {
-        EntryIDLinks.attributed(text)
+        UserMessageView.linkingAddresses(EntryIDLinks.attributed(text))
     }
 
     private func marked(_ text: String) -> AttributedString {
@@ -329,5 +331,63 @@ struct MarkdownTable: View {
             for r in rows where i < r.count { w = max(w, width(r[i], regular)) }
             return min(max(ceil(w) + 2, Self.minColumn), Self.maxColumn)
         }
+    }
+}
+
+/// A ```meters block: each amount as a bar, with its label, the amount as written, and what it says beside it.
+struct MetersView: View {
+    let meters: [Meter]
+    @Environment(\.findHighlight) private var highlight
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(Array(meters.enumerated()), id: \.offset) { _, m in
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(MarkdownDocument.inline(m.label).highlighting(highlight))
+                            .font(.callout.weight(.medium))
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        Text(m.amount)
+                            .font(.callout.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(Self.tint(m.fraction))
+                            .fixedSize()
+                    }
+                    MeterBar(fraction: m.fraction, tint: Self.tint(m.fraction))
+                    if let detail = m.detail {
+                        Text(MarkdownDocument.inline(detail).highlighting(highlight))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: 560, alignment: .leading)
+        .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    /// Nearly all of it: orange, as a warning that the rest is small.
+    static func tint(_ fraction: Double) -> Color {
+        fraction >= 0.9 ? .orange : .accentColor
+    }
+}
+
+struct MeterBar: View {
+    let fraction: Double
+    let tint: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.secondary.opacity(0.18))
+                Capsule().fill(tint)
+                    .frame(width: fraction > 0 ? max(6, geo.size.width * fraction) : 0)
+            }
+        }
+        .frame(height: 6)
+        .accessibilityLabel("\(Int((fraction * 100).rounded())) percent")
     }
 }

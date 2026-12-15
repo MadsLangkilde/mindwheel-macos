@@ -1,11 +1,13 @@
 import AppKit
 
 /// Every editable text field and text view in the app shows the text cursor (I-beam) under the mouse and a blinking
-/// caret when focused, whatever the SwiftUI views around or over it do with the cursor.
+/// caret when focused, whatever the SwiftUI views around or over it do with the cursor. A link in selectable text
+/// shows the pointing hand, as links do in other apps.
 @MainActor
 enum TextInputCursor {
     private static var monitor: Any?
     private static var overText = false
+    private static var onLink = false
     private static weak var focused: NSTextView?
 
     static func install() {
@@ -37,12 +39,71 @@ enum TextInputCursor {
         let inside = textInput(under: location, in: window)
         if inside {
             NSCursor.iBeam.set()
+        } else if overLink(location, in: window) {
+            NSCursor.pointingHand.set()
+            onLink = true
+            overText = inside
+            return
+        } else if onLink {
+            // Off the link: the hand this set goes back to what's under the mouse.
+            (textUnder(location, in: window) ? NSCursor.iBeam : NSCursor.arrow).set()
         } else if NSCursor.current == NSCursor.iBeam, overText || !textUnder(location, in: window) {
             // Leaving a field, or an I-beam left over from selectable text above a button: buttons and the rest
             // set no cursor of their own, so the I-beam would stay.
             NSCursor.arrow.set()
         }
         overText = inside
+        onLink = false
+    }
+
+    /// Whether the mouse is over a link in selectable text. SwiftUI's selectable `Text` is a text field holding the
+    /// attributed text, links included; the text is laid out again at the field's width to find the character under
+    /// the mouse.
+    private static func overLink(_ location: NSPoint, in window: NSWindow) -> Bool {
+        guard let frame = window.contentView?.superview, let view = frame.hitTest(location) else { return false }
+        var field: NSTextField?
+        var v: NSView? = view
+        for _ in 0..<3 {
+            if let f = v as? NSTextField { field = f; break }
+            v = v?.superview
+        }
+        guard let field, !field.isEditable else { return false }
+        let text = field.attributedStringValue
+        guard text.length > 0 else { return false }
+        var hasLink = false
+        text.enumerateAttribute(.link, in: NSRange(location: 0, length: text.length)) { value, _, stop in
+            if value != nil { hasLink = true; stop.pointee = true }
+        }
+        guard hasLink else { return false }
+        let point = field.convert(location, from: nil)
+        let layout = linkLayout(for: field, text: text)
+        var y = point.y
+        if !field.isFlipped { y = field.bounds.height - y }
+        let at = NSPoint(x: point.x, y: y)
+        let glyph = layout.manager.glyphIndex(for: at, in: layout.container)
+        let box = layout.manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: layout.container)
+        guard box.insetBy(dx: -1, dy: -1).contains(at) else { return false }
+        let index = layout.manager.characterIndexForGlyph(at: glyph)
+        return index < text.length && text.attribute(.link, at: index, effectiveRange: nil) != nil
+    }
+
+    private static var cachedLayout: (field: ObjectIdentifier, text: NSAttributedString, width: CGFloat,
+                                      manager: NSLayoutManager, container: NSTextContainer, storage: NSTextStorage)?
+
+    private static func linkLayout(for field: NSTextField, text: NSAttributedString) -> (manager: NSLayoutManager, container: NSTextContainer) {
+        let width = field.bounds.width
+        if let c = cachedLayout, c.field == ObjectIdentifier(field), c.width == width, c.text.isEqual(to: text) {
+            return (c.manager, c.container)
+        }
+        let storage = NSTextStorage(attributedString: text)
+        let manager = NSLayoutManager()
+        storage.addLayoutManager(manager)
+        let container = NSTextContainer(size: NSSize(width: width, height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 2
+        manager.addTextContainer(container)
+        manager.ensureLayout(for: container)
+        cachedLayout = (ObjectIdentifier(field), text, width, manager, container, storage)
+        return (manager, container)
     }
 
     /// Whether any text view is under the mouse (selectable text included), as the views' classes say.

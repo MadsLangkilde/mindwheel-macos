@@ -65,7 +65,43 @@ extension MindWheelEngine {
         if !plugins.contains(where: { $0.name == "mindwheel" }) {
             plugins.insert(SkillCatalog.Plugin(name: "mindwheel", folder: URL(fileURLWithPath: KBConfig.expandTilde(pluginRootPath))), at: 0)
         }
-        return SkillCatalog.scan(home: skillHome, repos: repos, plugins: plugins, listed: session?.chat.commands ?? [])
+        let own = session?.chat.commandInfos ?? []
+        let found = SkillCatalog.scan(home: skillHome, repos: repos, plugins: plugins, listed: session?.chat.commands ?? [],
+                                      known: own + builtinCommands)
+        skillCatalogCache[Self.skillCacheKey(scope: scope, session: session)] = found
+        return found
+    }
+
+    /// What `skillCatalog` gave last for the same place, at once; nil before it has run there.
+    public func cachedSkillCatalog(scope: String?, session: WorkSession? = nil) -> [SkillInfo]? {
+        skillCatalogCache[Self.skillCacheKey(scope: scope, session: session)]
+    }
+
+    static func skillCacheKey(scope: String?, session: WorkSession?) -> String {
+        (scope ?? "") + "|" + (session?.workingDirectory.standardizedFileURL.path ?? "")
+    }
+
+    /// Claude Code's built-in commands as a session last described them on this machine, else the ones MindWheel
+    /// knows of.
+    public var builtinCommands: [CommandInfo] {
+        let seen = knownCommands.filter(\.builtin)
+        return seen.isEmpty ? SlashCommands.builtins : seen
+    }
+
+    var knownCommands: [CommandInfo] {
+        if let c = knownCommandsCache { return c }
+        let file = dataFile("known-commands.json")
+        let loaded = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([CommandInfo].self, from: $0) } ?? []
+        knownCommandsCache = loaded
+        return loaded
+    }
+
+    func rememberCommands(_ list: [CommandInfo]) {
+        guard list.contains(where: \.builtin), list != knownCommands else { return }
+        knownCommandsCache = list
+        let file = dataFile("known-commands.json")
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(list).write(to: file, options: .atomic)
     }
 
     /// Where a skill of the user's is (or goes): a skill folder's SKILL.md, or a command file of that name.
@@ -173,6 +209,7 @@ extension MindWheelEngine {
                 if let v = k.plugin { o["plugin"] = .string(v) }
                 if let v = k.location { o["location"] = .string(v.rawValue) }
                 if let v = k.scope { o["scope"] = .string(v) }
+                if let v = k.argumentHint { o["argumentHint"] = .string(v) }
                 return .object(o)
             })]
         }

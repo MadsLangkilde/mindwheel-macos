@@ -144,6 +144,8 @@ public final class ClaudeSession: @unchecked Sendable {
                 continuation.yield(.toolDetail(name: name, summary: summary))
             case .commands(let list):
                 continuation.yield(.commands(list))
+            case .commandInfos(let list):
+                continuation.yield(.commandInfos(list))
             case .denied(let list):
                 continuation.yield(.denied(list))
             case .usage(let u):

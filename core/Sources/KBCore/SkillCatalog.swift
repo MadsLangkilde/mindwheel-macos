@@ -25,6 +25,8 @@ public struct SkillInfo: Equatable, Sendable, Identifiable {
     public var scope: String?
     /// The SKILL.md (or command file), when there is one.
     public var path: String?
+    /// What goes after the command, as Claude Code shows it (`[on|off]`).
+    public var argumentHint: String?
 
     public var id: String { command }
     public var command: String { "/" + (plugin.map { "\($0):" } ?? "") + name }
@@ -37,7 +39,9 @@ public struct SkillInfo: Equatable, Sendable, Identifiable {
         }
     }
 
-    public init(name: String, description: String, source: Source, plugin: String? = nil, scope: String? = nil, path: String? = nil) {
+    public init(name: String, description: String, source: Source, plugin: String? = nil, scope: String? = nil, path: String? = nil,
+                argumentHint: String? = nil) {
+        self.argumentHint = argumentHint
         self.name = name
         self.description = description
         self.source = source
@@ -132,7 +136,7 @@ public enum SkillCatalog {
     /// Everything the AI can run: the user's skills and commands, each repository's, the skills synced from the AI's
     /// account, and the plugins'; then `listed` (what a running session reports) that none of those explain.
     public static func scan(home: Home, repos: [(scope: String, folder: URL)], plugins: [Plugin], listed: [String] = [],
-                            fm: FileManager = .default) -> [SkillInfo] {
+                            known: [CommandInfo] = [], fm: FileManager = .default) -> [SkillInfo] {
         var out = skills(in: home.skills, source: .user, fm: fm)
             + commands(in: home.user.appendingPathComponent("commands"), source: .user, fm: fm)
         let synced = home.skills.appendingPathComponent("synced")
@@ -150,6 +154,7 @@ public enum SkillCatalog {
         }
         var seen = Set<String>()
         out = out.filter { seen.insert($0.command).inserted }
+        out = withKnown(out, known: known, seen: &seen)
         for raw in listed {
             let name = raw.hasPrefix("/") ? String(raw.dropFirst()) : raw
             guard !seen.contains("/" + name) else { continue }
@@ -161,8 +166,30 @@ public enum SkillCatalog {
         return out
     }
 
-    /// The matches for what follows the slash: names that start with it first (also after `plugin:`), then names and
-    /// descriptions that contain it; the user's own before plugins' at equal rank.
+    /// The commands Claude Code reported (or the built-ins it has): what they add to the files found, a description
+    /// and the arguments for one that has none, and the commands with no file at all.
+    public static func withKnown(_ found: [SkillInfo], known: [CommandInfo], seen: inout Set<String>) -> [SkillInfo] {
+        var out = found
+        for c in known {
+            let command = "/" + c.name
+            if let i = out.firstIndex(where: { $0.command == command }) {
+                if out[i].description.isEmpty { out[i].description = c.description }
+                if out[i].argumentHint == nil { out[i].argumentHint = c.argumentHint }
+                continue
+            }
+            guard seen.insert(command).inserted else { continue }
+            let parts = c.name.split(separator: ":", maxSplits: 1).map(String.init)
+            out.append(SkillInfo(name: parts.count == 2 ? parts[1] : c.name, description: c.description,
+                                 source: c.builtin || parts.count < 2 ? .command : .plugin,
+                                 plugin: parts.count == 2 ? parts[0] : nil, argumentHint: c.argumentHint))
+        }
+        return out
+    }
+
+    /// The matches for what follows the slash: the name itself, then names that start with it (also after
+    /// `plugin:`), then a word in the name that does (`rev` finds `code-review`), then names that contain it, then
+    /// names with its letters in order (`cmpt` finds `compact`), then descriptions that contain it; the user's own
+    /// before plugins' and built-ins at equal rank.
     public static func matches(_ skills: [SkillInfo], query: String) -> [SkillInfo] {
         let q = query.lowercased().trimmingCharacters(in: .whitespaces)
         func rank(_ s: SkillInfo) -> Int? {
@@ -171,8 +198,10 @@ public enum SkillCatalog {
             if q.isEmpty { return 0 }
             if name == q || full == q { return 0 }
             if name.hasPrefix(q) || full.hasPrefix(q) { return 1 }
-            if full.contains(q) { return 2 }
-            if s.description.lowercased().contains(q) { return 3 }
+            if name.split(whereSeparator: { "-_:.".contains($0) }).contains(where: { $0.hasPrefix(q) }) { return 2 }
+            if full.contains(q) { return 3 }
+            if q.count >= 3, inOrder(q, in: name) { return 4 }
+            if q.count >= 3, s.description.lowercased().contains(q) { return 5 }
             return nil
         }
         func order(_ s: SkillInfo) -> Int {
@@ -190,6 +219,23 @@ public enum SkillCatalog {
                 return a.0.command < b.0.command
             }
             .map(\.0)
+    }
+
+    /// A description's first sentence, for a list with room for a line or two.
+    public static func summary(_ description: String) -> String {
+        let t = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let end = t.range(of: ". ") ?? t.range(of: ".\n") else { return t }
+        return String(t[..<end.lowerBound]) + "."
+    }
+
+    /// Whether every letter of `query` appears in `text` in the same order.
+    static func inOrder(_ query: String, in text: String) -> Bool {
+        var rest = Substring(text)
+        for ch in query {
+            guard let i = rest.firstIndex(of: ch) else { return false }
+            rest = rest[rest.index(after: i)...]
+        }
+        return true
     }
 
     /// A folder name for a new skill: lowercase words joined by dashes.
