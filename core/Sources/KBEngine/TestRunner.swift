@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import KBCore
 
 /// One delivery a platform adapter builds itself (on a Mac: an iPhone build with Xcode).
