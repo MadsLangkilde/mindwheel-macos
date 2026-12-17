@@ -44,3 +44,16 @@ public enum AppPaths {
         return applicationSupport.appendingPathComponent("KB", isDirectory: true)
     }
 }
+
+extension FileManager {
+    /// Puts `newItem` in the place of `original`. Foundation on Windows doesn't implement `replaceItemAt` (it traps),
+    /// so there the old file is removed and the new one moved in.
+    public func replaceFile(at original: URL, with newItem: URL) throws {
+        #if os(Windows)
+        try removeItem(at: original)
+        try moveItem(at: newItem, to: original)
+        #else
+        _ = try replaceItemAt(original, withItemAt: newItem)
+        #endif
+    }
+}

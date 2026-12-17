@@ -119,7 +119,7 @@ public final class FileSecretStore: SecretStore, @unchecked Sendable {
         let temp = folder.appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString)")
         guard fm.createFile(atPath: temp.path, contents: data, attributes: [.posixPermissions: 0o600]) else { return }
         do {
-            if fm.fileExists(atPath: url.path) { _ = try fm.replaceItemAt(url, withItemAt: temp) } else { try fm.moveItem(at: temp, to: url) }
+            if fm.fileExists(atPath: url.path) { try fm.replaceFile(at: url, with: temp) } else { try fm.moveItem(at: temp, to: url) }
         } catch {
             try? fm.removeItem(at: temp)
         }
