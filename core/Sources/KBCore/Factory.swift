@@ -480,7 +480,11 @@ extension FactoryRules {
         case .any: "in any sprint"
         }
         let names = scopes.map(scopeTitle)
+        #if canImport(Darwin)
         let place = names.isEmpty ? "the scopes you pick" : ListFormatter.localizedString(byJoining: names)
+        #else
+        let place = names.count < 2 ? (names.first ?? "the scopes you pick") : names.dropLast().joined(separator: ", ") + " and " + names.last!
+        #endif
         var pick = "Takes \(whose) \(kinds) from \(place), \(sprintText)."
         if unassigned { pick += " It assigns unassigned ones to you first." }
         if resumeStarted { pick += " Your items already in progress come first." }
