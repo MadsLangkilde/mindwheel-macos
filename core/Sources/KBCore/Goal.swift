@@ -133,7 +133,7 @@ public enum Goals {
         let tmp = g.url.deletingLastPathComponent().appendingPathComponent(".\(g.url.lastPathComponent).tmp")
         try g.serialized.write(to: tmp, atomically: false, encoding: .utf8)
         if FileManager.default.fileExists(atPath: g.url.path) {
-            _ = try FileManager.default.replaceItemAt(g.url, withItemAt: tmp)
+            try FileManager.default.replaceFile(at: g.url, with: tmp)
         } else {
             try FileManager.default.moveItem(at: tmp, to: g.url)
         }

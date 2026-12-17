@@ -114,7 +114,7 @@ public enum Reminders {
         let tmp = r.url.deletingLastPathComponent().appendingPathComponent(".\(r.url.lastPathComponent).tmp")
         try r.serialized.write(to: tmp, atomically: false, encoding: .utf8)
         if FileManager.default.fileExists(atPath: r.url.path) {
-            _ = try FileManager.default.replaceItemAt(r.url, withItemAt: tmp)
+            try FileManager.default.replaceFile(at: r.url, with: tmp)
         } else {
             try FileManager.default.moveItem(at: tmp, to: r.url)
         }
