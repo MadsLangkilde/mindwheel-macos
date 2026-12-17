@@ -37,7 +37,8 @@ public struct OpenAIRealtimeWire: RealtimeWire {
                         "format": ["type": "audio/pcm", "rate": 24000],
                         "transcription": ["model": "gpt-transcribe"],
                         "noise_reduction": ["type": "near_field"],
-                        "turn_detection": ["type": "semantic_vad", "create_response": true, "interrupt_response": true],
+                        // Low eagerness: waits for the user to finish a thought instead of answering at the first pause.
+                        "turn_detection": ["type": "semantic_vad", "eagerness": "low", "create_response": true, "interrupt_response": true],
                     ],
                     "output": ["format": ["type": "audio/pcm", "rate": 24000], "voice": .string(voice)],
                 ],
@@ -119,7 +120,7 @@ public struct XAIRealtimeWire: RealtimeWire {
             "session": [
                 "instructions": .string(instructions),
                 "voice": .string(voice),
-                "turn_detection": ["type": "server_vad"],
+                "turn_detection": ["type": "server_vad", "silence_duration_ms": 1500],
                 "audio": [
                     "input": ["format": ["type": "audio/pcm", "rate": 24000]],
                     "output": ["format": ["type": "audio/pcm", "rate": 24000]],
@@ -170,6 +171,8 @@ public struct GeminiLiveWire: RealtimeWire {
                 // A knock or a clink mustn't cut it off mid-sentence: only speech that lasts counts as the user.
                 "realtimeInputConfig": ["automaticActivityDetection": [
                     "startOfSpeechSensitivity": "START_SENSITIVITY_LOW", "prefixPaddingMs": 300,
+                    // A pause to think mid-sentence isn't the end of the turn.
+                    "endOfSpeechSensitivity": "END_SENSITIVITY_LOW", "silenceDurationMs": 1500,
                 ]],
                 "inputAudioTranscription": [:],
                 "outputAudioTranscription": [:],

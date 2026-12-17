@@ -82,6 +82,7 @@ extension SessionHub {
         engine.scans.tick()
         for hook in onTick { hook() }
         followBackground()
+        lookForOutsideSessions()
         noteGoneFolders()
         watchReviews()
         noteDoneSessions()
@@ -175,6 +176,8 @@ extension SessionHub {
             engine.factories.asked(from: from, text: text, options: options, checkpoint: checkpoint)
         case .factoryLog(let from, let text):
             engine.factories.logged(from: from, text: text)
+        case .factoryQueue(let from, let factory, let titles, let kind, let start):
+            queueForFactory(from: from, factory: factory, titles: titles, kind: kind, start: start)
         case .background(let from, let names, let resumes):
             expectBackground(from: from, names: names, resumes: resumes)
         case .trust(let from, let folders, let why):
@@ -722,5 +725,25 @@ extension SessionHub {
 
     public static func number(_ key: String, _ prefix: String) -> Int? {
         key.hasPrefix(prefix) ? Int(key.dropFirst(prefix.count)) : nil
+    }
+}
+
+extension SessionHub {
+    /// The tasks a session about a factory listed with the user become work items queued in that factory; the session
+    /// hears what was made.
+    func queueForFactory(from: String, factory: String?, titles: [String], kind: String, start: Bool) {
+        guard let s = session(from) else { return }
+        guard let fid = factory ?? FactoryLoop.factoryID(about: s.about), let f = engine.factories.factory(fid) else {
+            deliver("Couldn't queue them: this session isn't about a factory. Name one with --factory.", to: s, from: ChatSender.app)
+            return
+        }
+        let scope = s.project ?? f.rules.scopes.first ?? ""
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let r = await engine.createQuickWork(scope: scope, titles: titles, kind: kind, description: nil, sprint: "current",
+                                                 factory: fid, start: start)
+            engine.report(r.text)
+            deliver(r.text.isEmpty ? "Nothing was created." : r.text, to: s, from: ChatSender.app)
+        }
     }
 }

@@ -201,6 +201,7 @@ extension AppModel {
     func retryLast(in s: WorkSession) { engine.sessions.retryLast(in: s) }
 
     func allowDenied(in s: WorkSession) { engine.sessions.allowDenied(in: s) }
+    func dismissDenials(in s: WorkSession) { engine.sessions.dismissDenials(in: s) }
 
     static func allowPattern(_ denial: String) -> String { SessionHub.allowPattern(denial) }
 
@@ -246,6 +247,10 @@ extension AppModel {
             return
         }
         NSWorkspace.shared.open(url)
+        if s.background == nil {
+            engine.sessions.shareOutside(s, in: .terminal)
+            notice = "“\(s.title)” goes on in the terminal. What you write there shows here too, and you can carry on from either place."
+        }
     }
 
     /// Claude Code here can hand a session to Claude desktop (`--desktop`).
@@ -264,14 +269,15 @@ extension AppModel {
         var env = claudeEnvironment()
         env["KB_CREW_DIR"] = engine.sessions.crewDirectory.path
         env["KB_SCANS_DIR"] = engine.scans.directory.path
+        let run = ClaudeDesktopLink.inTerminal(exe.path, args)
         let process = Process()
-        process.executableURL = exe
-        process.arguments = args
+        process.executableURL = URL(fileURLWithPath: run.executable)
+        process.arguments = run.arguments
         process.currentDirectoryURL = s.workingDirectory
         process.environment = env
-        let err = Pipe()
-        process.standardError = err
-        process.standardOutput = FileHandle.nullDevice
+        let out = Pipe()
+        process.standardOutput = out
+        process.standardError = out
         process.standardInput = FileHandle.nullDevice
         do {
             try process.run()
@@ -279,12 +285,12 @@ extension AppModel {
             errorMessage = "Couldn't start \(exe.lastPathComponent): \(error.localizedDescription)"
             return
         }
+        engine.sessions.shareOutside(s, in: .desktop)
         Task {
             try? await Task.sleep(for: .seconds(8))
             if process.isRunning { return }
             if process.terminationStatus != 0 {
-                let why = String(data: err.fileHandleForReading.availableData, encoding: .utf8)?
-                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let why = ClaudeDesktopLink.plainOutput(String(decoding: out.fileHandleForReading.availableData, as: UTF8.self))
                 errorMessage = "Claude desktop didn't take the session" + (why.isEmpty ? " (exit \(process.terminationStatus))." : ":\n\n" + String(why.suffix(500)))
             }
         }

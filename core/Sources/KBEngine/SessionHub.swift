@@ -40,7 +40,8 @@ public final class SessionHub {
     @ObservationIgnored var goneChecked = Date.distantPast
     /// Questions Claude was asked about, by question and the last thing said since (`SessionStaleQuestions`).
     @ObservationIgnored var staleChecked: Set<String> = []
-    @ObservationIgnored var staleChecking = false
+    /// Stale-question checks under way (a few at once).
+    @ObservationIgnored var staleChecks = 0
     @ObservationIgnored var staleTicked = Date.distantPast
     @ObservationIgnored var progressChecking = false
     /// Claude Code's settings file with folder trust; tests point it elsewhere.
@@ -49,6 +50,15 @@ public final class SessionHub {
     func trustFolders(_ folders: [String]) throws { try ClaudeTrust.trust(folders, config: trustConfig) }
     /// Where Claude Code keeps conversations; tests point it elsewhere.
     @ObservationIgnored var claudeProjects = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/projects")
+    /// Sessions started in a terminal or Claude desktop in the projects' folders, newest first (`SessionOutside`).
+    public var outside: [OutsideSession] = []
+    /// Found ones the user ignored, listed apart.
+    public var outsideHidden: [OutsideSession] = []
+    @ObservationIgnored var sharedFollowed = Date.distantPast
+    @ObservationIgnored var outsideChecked = Date.distantPast
+    @ObservationIgnored var outsideChecking = false
+    /// What each transcript said when last read, by path and modification date, so unchanged ones aren't read again.
+    @ObservationIgnored var outsideHeaders: OutsideSessions.HeaderCache = [:]
 
     // MARK: Hooks for the host
 
@@ -236,6 +246,7 @@ public final class SessionHub {
             return
         }
         if ChatSender.isTheUser(from), !trimmed.hasPrefix("[From ") {
+            noteFolders(ForeignFolders.paths(inText: trimmed), in: s)
             settleOverviewAsk(s, answer: display ?? trimmed)
             settleQuestions(around: s)
         }
@@ -243,7 +254,9 @@ public final class SessionHub {
             // Nothing gets through until the limit resets; then it goes out after the session carries on.
             s.inbox.append((spoken ? SpokenReply.message(text) : text, display ?? trimmed))
             s.limitStopped = true
-            s.chat.note("Waits for \(Brain.name)'s limit to reset at \(ClaudeLimit.when(limit.resetsAt ?? limit.resumeAt)), then goes out by itself: \(display ?? trimmed)")
+            // The message shows at once, as any sent one does; it isn't shown again when it goes.
+            s.chat.items.append(ClaudeChat.Item(role: .user, text: display ?? trimmed, attachments: files, from: from, spoken: spoken))
+            s.chat.note("That waits for \(Brain.name)'s limit to reset at \(ClaudeLimit.when(limit.resetsAt ?? limit.resumeAt)), then goes out by itself.")
             save()
             remoteChanged(s)
             return
@@ -265,8 +278,9 @@ public final class SessionHub {
             s.archived = nil
             s.archivedAt = nil
         }
-        if s.toolsChanged {
+        if s.toolsChanged || s.sharedStale {
             s.toolsChanged = false
+            s.sharedStale = false
             if s.chat.isRunning { s.chat.stop() }
         }
         let fresh = !s.chat.isRunning
@@ -359,6 +373,7 @@ public final class SessionHub {
                                    about: s.about)
                 + (s.space == .build ? engine.testingNote(s.project) : "")
                 + (s.isAssistant ? "\n" + ClaudeModes.assistant : "")
+                + (FactoryLoop.factoryID(about: s.about).flatMap(engine.factories.factory).map { "\n" + FactoryLoop.sessionRules($0) } ?? "")
         let tools = (s.role == .overseer ? Self.sessionTools : Self.buildTools) + s.extraTools
             + (s.isAssistant ? MCPActions.allowedTools : [])
         let model = s.model.flatMap { $0.isEmpty ? nil : $0 } ?? engine.model(for: .work)
@@ -370,6 +385,8 @@ public final class SessionHub {
         launch.disallowedTools = ["AskUserQuestion"]
         launch.permissionMode = SessionAutonomy.permissionMode(defaults)
         launch.name = Self.agentName(s)
+        // Taken over from a terminal or Claude desktop: the first start makes MindWheel's own copy of it.
+        if s.carry == .takeOver, s.claudeSessionID == s.outsideID { launch.fork = true }
         if s.isIncognito { launch.persist = false }
         if s.isAssistant { launch.mcpConfig = mcpConfig() }
         if s.role != .overseer, let scope = s.project, engine.index.project(scope) != nil {
@@ -397,6 +414,8 @@ public final class SessionHub {
             switch event {
             case .sessionStarted(let id):
                 s.claudeSessionID = id
+            case .toolPaths(let paths):
+                self.noteFolders(paths, in: s)
             case .limited:
                 s.limitStopped = true
             case .error:
@@ -415,7 +434,7 @@ public final class SessionHub {
                     self.sendQueued(s)
                 } else if !s.inbox.isEmpty, !s.chat.isBusy {
                     let next = s.inbox.removeFirst()
-                    self.send(next.text, in: s, display: next.display)
+                    self.send(next.text, in: s, display: next.display, attachments: [], listed: false, spoken: false, from: nil, shown: true)
                 } else if s.stopAfterTurn, !s.chat.isBusy {
                     s.stopAfterTurn = false
                     s.chat.stop()
@@ -530,6 +549,15 @@ public final class SessionHub {
         send(last.text, in: s, display: last.display, attachments: last.attachments, listed: true)
     }
 
+    /// Leaves what Claude was refused as it is: it isn't needed, or the user deals with it some other way.
+    public func dismissDenials(in s: WorkSession) {
+        guard !s.chat.denials.isEmpty else { return }
+        s.chat.clearDenials()
+        s.chat.note("Left the refused calls as they are.")
+        crewChanged()
+        remoteChanged(s)
+    }
+
     /// Allows what Claude was refused in the last turn, for this session. Nothing is said in the user's name: with
     /// a question open, the question stays and Claude hears about it with the answer; otherwise Claude retries on
     /// its own. While it works, the tools apply from its next turn.
@@ -566,14 +594,7 @@ public final class SessionHub {
     }
 
     /// `Bash(npm run build)` → `Bash(npm:*)`; any other tool → the tool itself.
-    public static func allowPattern(_ denial: String) -> String {
-        guard let open = denial.firstIndex(of: "(") else { return denial }
-        let name = String(denial[..<open])
-        guard name == "Bash" else { return name }
-        let inner = denial[denial.index(after: open)...].dropLast()
-        let first = inner.split(separator: " ").first.map(String.init) ?? ""
-        return first.isEmpty ? "Bash" : "Bash(\(first):*)"
-    }
+    public static func allowPattern(_ denial: String) -> String { PendingDenials.allowPattern(denial) }
 
     public func stop(_ s: WorkSession) {
         if s.background != nil { return stopBackground(s) }
@@ -606,7 +627,7 @@ public final class SessionHub {
         s.held = false
         if !s.chat.isBusy, !s.inbox.isEmpty {
             let next = s.inbox.removeFirst()
-            send(next.text, in: s, display: next.display)
+            send(next.text, in: s, display: next.display, attachments: [], listed: false, spoken: false, from: nil, shown: true)
         }
     }
 
@@ -896,7 +917,7 @@ extension SessionHub {
     }
 
     func forgetTranscript(_ s: WorkSession) {
-        guard let sid = s.claudeSessionID, !sid.isEmpty, !sid.contains("/") else { return }
+        guard !s.sharesTranscript, let sid = s.claudeSessionID, !sid.isEmpty, !sid.contains("/") else { return }
         let fm = FileManager.default
         let projects = fm.homeDirectoryForCurrentUser.appendingPathComponent(".claude/projects")
         for dir in (try? fm.contentsOfDirectory(at: projects, includingPropertiesForKeys: nil)) ?? [] {

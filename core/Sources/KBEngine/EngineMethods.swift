@@ -77,7 +77,10 @@ extension MindWheelEngine {
         }
 
         m.register("inbox.approve") { [unowned self] _, p in
-            for id in p["ids"]?.strings.compactMap(EntryID.init) ?? [] { _ = try await cli.approveInbox(id) }
+            let note = p["note"]?.string ?? ""
+            for id in p["ids"]?.strings.compactMap(EntryID.init) ?? [] {
+                if note.isEmpty { _ = try await cli.approveInbox(id) } else { try await addSuggestion(id, note: note) }
+            }
             reload()
             return ["done": true]
         }

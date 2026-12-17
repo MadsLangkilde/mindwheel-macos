@@ -89,8 +89,18 @@ public final class TrackerCache {
                 engine.sessions.groupSessionsByWork()
             } catch {
                 myWorkError = error.localizedDescription
+                if KBCLIError.isConnectionProblem(error.localizedDescription) { retryMyWork() }
             }
             myWorkLoading = false
+        }
+    }
+
+    /// After a lost connection, tries My Work again every minute until it comes back.
+    private func retryMyWork() {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(60))
+            guard let self, let e = myWorkError, KBCLIError.isConnectionProblem(e) else { return }
+            refreshMyWork(force: true)
         }
     }
 

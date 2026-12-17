@@ -45,4 +45,17 @@ public enum ClaudeDesktopLink {
         guard capabilities?.options.contains("--desktop") == true else { return nil }
         return ["--resume", sessionID, "--desktop"]
     }
+
+    /// The handoff run in a pseudo-terminal by `script`: `--desktop` refuses to run with its output redirected.
+    public static func inTerminal(_ executable: String, _ arguments: [String]) -> (executable: String, arguments: [String]) {
+        ("/usr/bin/script", ["-q", "/dev/null", executable] + arguments)
+    }
+
+    /// What the handoff printed, as plain text: no colour codes, no echoed end-of-input.
+    public static func plainOutput(_ raw: String) -> String {
+        raw.replacingOccurrences(of: "\u{1B}\\[[0-9;?]*[A-Za-z]", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "^D", with: "")
+            .replacingOccurrences(of: "\r", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 }

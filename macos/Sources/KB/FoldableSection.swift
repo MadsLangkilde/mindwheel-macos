@@ -1,9 +1,10 @@
 import SwiftUI
 
 /// A list section that folds: the whole header toggles it, and the arrow has its own space at the trailing edge,
-/// shown on hover (and while folded), so nothing in the header moves. Used instead of `Section(isExpanded:)`, whose
-/// sidebar arrow appears on hover and pushes the header's badges aside. The sidebar's own folding is turned off: its
-/// arrow showed beside this one, and a section it folded behind this one's back left rows that took no clicks.
+/// shown on hover (and while folded), so nothing in the header moves. The header is the section's first row, not a
+/// section header: a sidebar draws its own fold arrow on hover beside a section header's, even when told not to
+/// (macOS 26), and that arrow did nothing. `Section(isExpanded:)` isn't used either: its arrow pushes the header's
+/// badges aside.
 struct FoldableSection<Content: View, Header: View>: View {
     @Binding var isExpanded: Bool
     @ViewBuilder var content: Content
@@ -19,12 +20,15 @@ struct FoldableSection<Content: View, Header: View>: View {
 
     var body: some View {
         Section {
-            if isExpanded { content }
-        } header: {
             FoldHeader(isExpanded: $isExpanded) { header }
-                .padding(.bottom, headerSpacing && isExpanded ? 8 : 0)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.top, 6)
+                .padding(.bottom, headerSpacing && isExpanded ? 4 : 0)
+                .selectionDisabled()
+                .listRowSeparator(.hidden)
+            if isExpanded { content }
         }
-        .collapsible(false)
     }
 }
 

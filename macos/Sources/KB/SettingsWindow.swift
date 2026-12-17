@@ -170,6 +170,7 @@ struct GeneralSettingsView: View {
                 Text("Counted from when a session was archived. Research and note sessions stay as long as their entry does. An archived session whose conversation is gone is removed sooner.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
+            Section("Sessions Started Outside MindWheel") { OutsideSourcesSettings() }
             Section("In the Background") { BackgroundSettings() }
             Section {
                 MirrorSettings()
@@ -401,6 +402,33 @@ struct AboutSettingsView: View {
                 .buttonStyle(.borderless)
                 .help("Show in Finder")
             }
+        }
+    }
+}
+
+/// Which Claude Code sessions started elsewhere show in Build, beside each project's own.
+struct OutsideSourcesSettings: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage("outsideSessionsFrom.terminal") private var terminal = true
+    @AppStorage("outsideSessionsFrom.desktop") private var desktop = true
+    @AppStorage("outsideSessionsFrom.other") private var other = false
+
+    var body: some View {
+        Toggle(Self.title(.terminal), isOn: $terminal)
+            .onChange(of: terminal) { _, on in model.engine.sessions.setOutsideSource(.terminal, shown: on) }
+        Toggle(Self.title(.desktop), isOn: $desktop)
+            .onChange(of: desktop) { _, on in model.engine.sessions.setOutsideSource(.desktop, shown: on) }
+        Toggle(Self.title(.other), isOn: $other)
+            .onChange(of: other) { _, on in model.engine.sessions.setOutsideSource(.other, shown: on) }
+        Text("Sessions started in a project's folder in the last two weeks show with that project's sessions in Build, to work on together or take over. Ones you ignore go under Ignored.")
+            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    static func title(_ o: OutsideSession.Origin) -> String {
+        switch o {
+        case .terminal: return "From the terminal"
+        case .desktop: return "From Claude desktop"
+        case .other: return "From other apps (editor extensions and others)"
         }
     }
 }

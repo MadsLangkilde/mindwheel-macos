@@ -132,10 +132,10 @@ extension MindWheelEngine {
             "scope": s.project.map(JSONValue.string) ?? .null, "state": .string(s.crewState.rawValue),
             "busy": .bool(s.isWorkingNow), "updated": .number(s.updated.timeIntervalSince1970),
             "count": .number(Double(s.chat.items.count)), "archived": .bool(archived),
-            "needsYou": .bool(!archived && s.crewState.needsUser),
+            "needsYou": .bool(!archived && s.crewState.needsUser && !s.waitsOnlyToArchive),
             "questionLeftBehind": .bool(s.questionLeftBehind),
             "asksArchive": .bool(s.archiveAsk),
-            "offersArchive": .bool(!archived && !s.archiveAsk && s.space == .build && sessions.asksToArchive(s)),
+            "offersArchive": .bool(!archived && s.space == .build && (s.waitsOnlyToArchive || (!s.archiveAsk && sessions.asksToArchive(s)))),
             "canTakeBack": .bool(sessions.lastTakeBack(in: s) != nil),
         ]
         if let q = s.openQuestion, let i = s.chat.items.lastIndex(where: { $0.id == q.id }) { o["asking"] = .number(Double(i)) }
@@ -160,6 +160,8 @@ extension MindWheelEngine {
         if let origin = PlanSessions.origin(about: s.about) { o["origin"] = .string(origin) }
         if s.role == .member, let lead = s.parentID { o["lead"] = .string(lead) }
         if let k = s.keeping { o["keeping"] = .string(k.rawValue) }
+        if let f = s.foreignFolder { o["foreignFolder"] = .string(Registry.tildePath(f, home: NSHomeDirectory())) }
+        if let c = s.carry { o["carry"] = .string(c.rawValue) }
         if let t = s.trustAsk { o["trustAsk"] = ["folders": .array(t.folders.map { .string($0) }), "why": .string(t.why)] }
         if let b = s.background {
             var bg: [String: JSONValue] = ["id": .string(b.id), "name": .string(b.name), "attach": .string(b.attachCommand)]
@@ -179,6 +181,13 @@ extension MindWheelEngine {
             o["aboutFactory"] = ["id": .string(f.id), "name": .string(f.name)]
         }
         if !archived, let why = waitsFor(s) { o["waitsFor"] = .string(why) }
+        // What it asks, for a Needs you card without a session.get per card.
+        if !archived, s.crewState.needsUser, !s.waitsOnlyToArchive, let q = s.openQuestion ?? s.chat.items.last(where: { $0.role == .assistant }) {
+            var question: [String: JSONValue] = ["text": .string(q.text),
+                                                 "options": .array((s.waitingChoices.map { $0.itemID == q.id ? $0.options : [] } ?? []).map(JSONValue.string))]
+            if let p = choicePreviews(s, q) { question["previews"] = ["id": .string(p.id), "titles": .array(p.titles.map(JSONValue.string))] }
+            o["question"] = .object(question)
+        }
         if s.space == .build, let l = sessions.landing(s) { o["landing"] = LandingTracker.json(l) }
         if s.space == .build, let p = s.prOutcome { o["prOutcome"] = Self.prOutcomeJSON(p, asks: sessions.prOffer(s) != nil) }
         if s.limitStopped {
@@ -236,7 +245,7 @@ extension MindWheelEngine {
 
     /// What waits for the user now: sessions that need them, as `sessions.list` items.
     public func waitingSessionItems() -> [JSONValue] {
-        sessions.list.filter { !sessions.sessionArchived($0) && $0.crewState.needsUser }
+        sessions.list.filter { !sessions.sessionArchived($0) && $0.crewState.needsUser && !$0.waitsOnlyToArchive }
             .sorted { $0.updated > $1.updated }.map(sessionJSON)
     }
 
@@ -258,7 +267,7 @@ extension MindWheelEngine {
         x.factoryQuestions = factories.questionCount
         for section in ScopeSections.split(sessions.topLevelBuildSessions, order: index.projects.map(\.id), scope: { $0.project }) {
             let all = section.items + section.items.flatMap { sessions.members(of: $0) }
-            x.buildScopes.append((section.scope, section.items.count, all.filter { $0.crewState.needsUser }.count))
+            x.buildScopes.append((section.scope, section.items.count, all.filter { $0.crewState.needsUser && !$0.waitsOnlyToArchive }.count))
         }
         x.archivedBuild = sessions.archivedBuildSessions.count
         return x
@@ -508,7 +517,7 @@ extension MindWheelEngine {
         a.register("sessions.list") { [unowned self] _ in
             sessions.loadIfNeeded()
             let list = sessions.list.filter { !sessions.sessionArchived($0) }.sorted { $0.updated > $1.updated }
-            let waiting = list.filter { $0.crewState.needsUser }
+            let waiting = list.filter { $0.crewState.needsUser && !$0.waitsOnlyToArchive }
             let speech = waiting.isEmpty ? "\(ActionText.count(list.count, "session")), none waiting for you."
                 : "\(ActionText.count(waiting.count, "session")) waiting for you: " + ActionText.list(waiting.prefix(3).map(\.title)) + "."
             return ActionResult(speech, data: ["sessions": .array(list.prefix(40).map(sessionJSON))])
@@ -554,6 +563,60 @@ extension MindWheelEngine {
         a.register("session.allow") { [unowned self] p in
             sessions.allowDenied(in: try sessionParam(p))
             return ActionResult("Allowed it for that session.")
+        }
+        a.register("session.dismiss_denials") { [unowned self] p in
+            sessions.dismissDenials(in: try sessionParam(p))
+            return ActionResult("Left it as it is.")
+        }
+        a.register("session.folder") { [unowned self] p in
+            let s = try sessionParam(p)
+            guard let repo = s.foreignFolder else { return ActionResult("It doesn't offer a folder now.") }
+            let add = p["add"]?.bool == true
+            try await sessions.answerFolder(in: s, add: add, includeIn: p["include_in"]?.string, never: p["never"]?.bool == true)
+            let name = URL(fileURLWithPath: repo).lastPathComponent
+            return ActionResult(add ? "Added \(name) as a project." : "Left \(name) out.")
+        }
+        a.register("outside.list") { [unowned self] _ in
+            sessions.lookForOutsideSessions()
+            let shown = sessions.outside.map { outsideJSON($0, ignored: false) }
+            let ignored = sessions.outsideHidden.map { outsideJSON($0, ignored: true) }
+            return ActionResult(ActionText.count(shown.count, "session") + " started outside MindWheel.",
+                                data: ["sessions": .array(shown + ignored),
+                                       "sources": .array(sessions.outsideSources.map { .string($0.rawValue) }.sorted { $0.string ?? "" < $1.string ?? "" })])
+        }
+        a.register("outside.get") { [unowned self] p in
+            guard let id = p["id"]?.string, let o = sessions.outsideSession(id) else { throw ActionError("There's no such session.") }
+            let file = o.file
+            let entries = await Task.detached(priority: .userInitiated) {
+                ClaudeTranscript.entries((FileManager.default.contents(atPath: file).map { String(decoding: $0, as: UTF8.self) } ?? "")
+                    .split(separator: "\n").map(String.init))
+            }.value
+            let items: [JSONValue] = entries.suffix(200).map { e in
+                var o: [String: JSONValue] = ["role": .string(e.role.rawValue), "text": .string(e.text)]
+                if let at = e.at { o["at"] = .number(at.timeIntervalSince1970) }
+                return .object(o)
+            }
+            return ActionResult(o.title, data: ["session": outsideJSON(o, ignored: sessions.outsideHidden.contains { $0.id == o.id }),
+                                                "items": .array(items)])
+        }
+        a.register("outside.continue") { [unowned self] p in
+            guard let id = p["id"]?.string, let o = sessions.outsideSession(id) else { throw ActionError("There's no such session.") }
+            let carry = p["carry"]?.string.flatMap(OutsideSession.Carry.init(rawValue:)) ?? .together
+            let s = sessions.continueOutside(o, carry: carry, show: false)
+            if let m = p["message"]?.string, !m.isEmpty { sessions.send(m, in: s) }
+            return ActionResult(carry == .together ? "It's shared with \(o.origin.label) now." : "MindWheel took it over.",
+                                data: ["session": .string(s.id)])
+        }
+        a.register("outside.source") { [unowned self] p in
+            guard let o = p["origin"]?.string.flatMap(OutsideSession.Origin.init(rawValue:)) else { throw ActionError("Which source: terminal, desktop or other?") }
+            let shown = p["shown"]?.bool != false
+            sessions.setOutsideSource(o, shown: shown)
+            return ActionResult(shown ? "Sessions from \(o.label) show." : "Sessions from \(o.label) don't show.")
+        }
+        a.register("outside.ignore") { [unowned self] p in
+            guard let id = p["id"]?.string else { throw ActionError("Which session?") }
+            if p["ignored"]?.bool == false { sessions.showOutsideAgain(id) } else { sessions.ignoreOutside(id) }
+            return ActionResult(p["ignored"]?.bool == false ? "It shows again." : "Ignored.")
         }
         a.register("session.strategy") { [unowned self] p in
             let s = try sessionParam(p)
@@ -704,6 +767,13 @@ extension MindWheelEngine {
                 "openPullRequests": .object(Dictionary(uniqueKeysWithValues: r.openPRs.filter { !$0.value.isEmpty }
                     .map { (String($0.key), JSONValue.array($0.value.map { .number(Double($0)) })) })),
             ])
+        }
+        a.register("factory.item.done") { [unowned self] p in
+            let f = try factories.param(p)
+            let raw = p["work_item"]?.int ?? p["work_item"]?.string.flatMap { Int($0.trimmingCharacters(in: CharacterSet(charactersIn: "# "))) }
+            guard let item = raw else { throw ActionError("Which work item?") }
+            guard let text = factories.markDone(f.id, item: item) else { throw ActionError("#\(item) isn't one of \(f.name)'s tasks.") }
+            return ActionResult(text, data: ["text": .string(text)])
         }
         a.register("factory.stop") { [unowned self] p in
             let f = try factories.param(p)
@@ -867,5 +937,13 @@ extension MindWheelEngine {
             o["previews"] = ["id": .string(p.id), "titles": .array(p.titles.map(JSONValue.string))]
         }
         return .object(o)
+    }
+}
+
+extension MindWheelEngine {
+    func outsideJSON(_ o: OutsideSession, ignored: Bool) -> JSONValue {
+        ["id": .string(o.id), "title": .string(o.title), "origin": .string(o.origin.rawValue), "originTitle": .string(o.origin.label),
+         "scope": .string(o.project), "cwd": .string(o.cwd), "updated": .number(o.lastActive.timeIntervalSince1970),
+         "activeNow": .bool(o.activeNow()), "ignored": .bool(ignored)]
     }
 }

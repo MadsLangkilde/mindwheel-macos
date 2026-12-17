@@ -251,12 +251,20 @@ private struct TargetCard: View {
             if let working = model.testing.working[target.id] {
                 BuildingRow(targetID: target.id, step: working)
             } else {
+                let sources = model.testSources[scope]
+                if let sources {
+                    Label("Builds: \(target.title) from \(BuildFromRow.choiceTitle(sources, picked: model.testBuildFrom[scope]))",
+                          systemImage: "hammer")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 ChipRow(spacing: 8) {
                     Button { Task { await model.deliverTest(scope: scope, targetID: target.id, session: model.testBuildFrom[scope]) } } label: {
                         Label(deliverTitle(method), systemImage: "paperplane")
                     }
-                    .disabled(!ready)
-                    .help(ready ? "Build, test and deliver it now" : "Finish the checklist first")
+                    .disabled(!ready || sources == nil)
+                    .help(sources == nil ? "Wait until MindWheel knows what it can build from" : ready ? "Build, test and deliver it now" : "Finish the checklist first")
                     if target.type == .web || target.type == .backend, model.testing.servers[target.id]?.isRunning == true {
                         Button { model.stopDevServer(target.id) } label: { Label("Stop Server", systemImage: "stop.circle") }
                     }
@@ -657,19 +665,46 @@ private struct FixButtons: View {
     }
 }
 
-/// The builds before each target's last one, which its card shows.
+/// The builds before each target's last one, which its card shows: folded until opened, and removable together.
 private struct RecentDeliveries: View {
     @Environment(AppModel.self) private var model
     let scope: String
+    @State private var open = false
+    @State private var confirmRemove = false
 
     var body: some View {
         let mine = model.testing.deliveries.filter { $0.scope == scope }
         let latest = Set(model.testing.store[scope].targets.compactMap { t in mine.first { $0.target == t.id }?.id })
-        let list = mine.filter { !latest.contains($0.id) }.prefix(8)
-        if !list.isEmpty {
+        let older = mine.filter { !latest.contains($0.id) }
+        let removable = older.filter { $0.state != .building }
+        if !older.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Earlier builds").font(.headline)
-                ForEach(Array(list)) { DeliveryRow(delivery: $0) }
+                HStack(spacing: 8) {
+                    Button { withAnimation(.easeOut(duration: 0.15)) { open.toggle() } } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "chevron.right").font(.caption.weight(.bold))
+                                .rotationEffect(.degrees(open ? 90 : 0))
+                            Text("Older builds · \(older.count)").font(.headline)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    Spacer(minLength: 8)
+                    if !removable.isEmpty {
+                        Button("Delete Older Builds", role: .destructive) { confirmRemove = true }
+                            .buttonStyle(.borderless)
+                            .controlSize(.small)
+                            .help("Remove the \(removable.count) older builds and their files, here and on the phones")
+                    }
+                }
+                if open {
+                    ForEach(older) { DeliveryRow(delivery: $0) }
+                }
+            }
+            .confirmationDialog("Delete \(removable.count) older build\(removable.count == 1 ? "" : "s")?", isPresented: $confirmRemove) {
+                Button("Delete", role: .destructive) { for d in removable { model.engine.tests.remove(d.id) } }
+            } message: {
+                Text("Their files go too. The latest build of each app stays.")
             }
         }
     }
@@ -938,31 +973,39 @@ struct TestHeaderButton: View {
 struct BuildFromRow: View {
     @Environment(AppModel.self) private var model
     let scope: String
-    @State private var sessions: [(id: String, title: String, branch: String?)] = []
-    @State private var own: String?
     @State private var loading = false
 
     var body: some View {
+        let sources = model.testSources[scope]
         AdaptiveCardLayout(spacing: 10, stackedSpacing: 6, minInfoWidth: 200) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Build from").font(.callout.weight(.medium))
-                Text("Build the latest main, or the version a Build session works on in a copy of its own.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if sources == nil {
+                    Text("Looking up the branches and sessions you can build… Building waits until this is known.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("Build the latest main, or the version a Build session works on in a copy of its own.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 6) {
-                if loading { ProgressView().controlSize(.small) }
-                Picker("Build from", selection: Binding(get: { model.testBuildFrom[scope] ?? "" },
-                                                        set: { model.testBuildFrom[scope] = $0.isEmpty ? nil : $0 })) {
-                    Text(Self.short(own ?? Self.ownCopy, 40)).tag("")
-                    ForEach(sessions, id: \.id) { s in
-                        Text("“\(Self.short(SessionTitle.split(s.title).text, 40))”" + (s.branch.map { " (\(Self.short(Self.lastPart($0), 24)))" } ?? ""))
-                            .tag(s.id)
+                if loading { ProgressView().controlSize(.small).help("Checking for newer branches and sessions") }
+                if let sources {
+                    Picker("Build from", selection: Binding(get: { model.testBuildFrom[scope] ?? "" },
+                                                            set: { model.testBuildFrom[scope] = $0.isEmpty ? nil : $0 })) {
+                        Text(Self.short(sources.title, 40)).tag("")
+                        ForEach(sources.sessions, id: \.id) { s in
+                            Text("“\(Self.short(s.title, 40))”" + (s.branch.map { " (\(Self.short(Self.lastPart($0), 24)))" } ?? ""))
+                                .tag(s.id)
+                        }
                     }
+                    .labelsHidden()
+                    .frame(minWidth: 160, maxWidth: 300)
+                    .help(Self.choiceTitle(sources, picked: model.testBuildFrom[scope]))
+                } else {
+                    Text("Loading…").font(.callout).foregroundStyle(.secondary)
                 }
-                .labelsHidden()
-                .frame(minWidth: 160, maxWidth: 300)
-                .help(choiceHelp)
             }
         }
         .padding(12)
@@ -970,15 +1013,13 @@ struct BuildFromRow: View {
         .task(id: "\(scope)/\(model.testing.store[scope].latestMain)") { await load() }
     }
 
-    /// The full title and branch of what's picked, since the menu shortens them.
-    private var choiceHelp: String {
-        guard let id = model.testBuildFrom[scope], let s = sessions.first(where: { $0.id == id }) else {
-            return own ?? Self.ownCopy
+    /// What a build will be made from, in words: "the latest main", or a session and its branch.
+    static func choiceTitle(_ sources: BuildSources, picked: String?) -> String {
+        if let picked, let s = sources.sessions.first(where: { $0.id == picked }) {
+            return "“\(s.title)”" + (s.branch.map { " on \($0)" } ?? "")
         }
-        return "“\(SessionTitle.split(s.title).text)”" + (s.branch.map { ", on \($0)" } ?? "")
+        return sources.title.prefix(1).lowercased() + sources.title.dropFirst()
     }
-
-    static let ownCopy = "The project's own copy"
 
     static func short(_ s: String, _ limit: Int) -> String {
         s.count > limit ? String(s.prefix(limit - 1)).trimmingCharacters(in: .whitespaces) + "…" : s
@@ -990,10 +1031,12 @@ struct BuildFromRow: View {
     }
 
     private func load() async {
+        // What was found before shows at once; a fresh look runs behind it.
+        if let cached = model.engine.tests.sourcesCache[scope] { model.testSources[scope] = cached }
         loading = true
-        own = await model.engine.tests.ownSource(scope).title
-        sessions = await model.engine.tests.sessionsWithCopies(scope).map { ($0.session.id, $0.session.title, $0.branch) }
-        if let picked = model.testBuildFrom[scope], !sessions.contains(where: { $0.id == picked }),
+        let found = await model.engine.tests.buildSources(scope, maxAge: model.testSources[scope] == nil ? 60 : 15)
+        model.testSources[scope] = found
+        if let picked = model.testBuildFrom[scope], !found.sessions.contains(where: { $0.id == picked }),
            model.session(picked) == nil {
             model.testBuildFrom[scope] = nil
         }

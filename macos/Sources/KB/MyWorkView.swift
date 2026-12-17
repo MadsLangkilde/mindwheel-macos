@@ -87,7 +87,7 @@ struct MyWorkView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     if model.buildSelection != AppModel.readyTag { SprintMomentCards() }
                     if let error = model.myWorkError, model.myWork == nil {
-                        Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        MyWorkProblem(error: error)
                     } else if let work = model.myWork {
                         content(current, work)
                     } else {
@@ -730,4 +730,36 @@ struct ImplementSheet: View {
 
 struct StrategySlug: Identifiable {
     let id: String
+}
+
+/// My Work couldn't be fetched and there is nothing to show yet: what went wrong in a line, and Try Again.
+private struct MyWorkProblem: View {
+    @Environment(AppModel.self) private var model
+    let error: String
+
+    var body: some View {
+        let offline = KBCLIError.isConnectionProblem(error)
+        VStack(alignment: .leading, spacing: 8) {
+            Label(offline ? "No connection to the tracker" : "Couldn't fetch your work",
+                  systemImage: offline ? "wifi.exclamationmark" : "exclamationmark.triangle.fill")
+                .font(.headline)
+                .foregroundStyle(.orange)
+            if offline {
+                Text("MindWheel tries again every minute, and shows your work as soon as the connection is back.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(error)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Button("Try Again") { model.refreshMyWork(force: true) }
+                    .disabled(model.myWorkLoading)
+                if model.myWorkLoading { ProgressView().controlSize(.small) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 }

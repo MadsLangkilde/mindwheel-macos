@@ -270,7 +270,7 @@ struct InBuildChip: View {
                     .background(Color.accentColor.opacity(0.12), in: Capsule())
             }
             .buttonStyle(.plain)
-            .help("“\(s.title)” works on this in Build mode: \(s.crewState.label.lowercased())")
+            .help("“\(s.title)” works on this in Build mode: \(s.stateLabel.lowercased())")
         }
     }
 }

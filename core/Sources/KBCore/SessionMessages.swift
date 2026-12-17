@@ -3,7 +3,7 @@ import Foundation
 /// Who sent a message in a session's transcript when it wasn't the user: Claude reads it as a user turn, but the
 /// screens show it apart, on the other side, with the sender's name (docs/remote-api.md, "Who a message is from").
 public struct ChatSender: Equatable, Sendable {
-    public enum Kind: String, Sendable { case session, overview, app, factory, voice, cli, person }
+    public enum Kind: String, Sendable { case session, overview, app, factory, voice, cli, person, outside }
 
     public var name: String
     public var kind: Kind
@@ -24,8 +24,12 @@ public struct ChatSender: Equatable, Sendable {
     /// A message with this `from` label is the user's own: typed, said out loud, or sent by someone they share with.
     public static func isTheUser(_ from: String?) -> Bool {
         guard let from, !from.isEmpty else { return true }
-        return from == voice || from.hasPrefix("person:")
+        return from == voice || from.hasPrefix("person:") || from.hasPrefix("outside:")
     }
+
+    /// The label for what the user wrote where a shared session was started (the terminal, Claude desktop): their
+    /// own words, shown on their side with where they wrote them.
+    public static func outside(_ origin: String) -> String { "outside:" + origin }
 
     /// The label for someone the user shares a factory with, answering one of its sessions.
     public static func person(_ name: String) -> String { "person:" + name }
@@ -42,6 +46,7 @@ public struct ChatSender: Equatable, Sendable {
 
     static func kind(_ label: String) -> Kind {
         if label.hasPrefix("person:") { return .person }
+        if label.hasPrefix("outside:") { return .outside }
         let l = label.lowercased()
         if l == "the overview session" { return .overview }
         if l == app.lowercased() || l == "mindwheel" { return .app }
@@ -55,6 +60,7 @@ public struct ChatSender: Equatable, Sendable {
         switch kind(label) {
         case .voice: return "Voice"
         case .person: return String(label.dropFirst("person:".count))
+        case .outside: return String(label.dropFirst("outside:".count))
         default: return CrewMessage.sender(label)
         }
     }

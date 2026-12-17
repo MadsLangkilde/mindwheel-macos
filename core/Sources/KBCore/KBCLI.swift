@@ -70,8 +70,30 @@ public struct KBCLIError: LocalizedError, Equatable {
     public let stderr: String
 
     public var errorDescription: String? {
-        let msg = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+        let msg = Self.message(stderr)
+        if Self.isConnectionProblem(msg) { return msg }
         return "kb \(arguments.prefix(2).joined(separator: " ")) failed (exit \(status))" + (msg.isEmpty ? "." : ": \(msg)")
+    }
+
+    /// What `kb` said on stderr, with a Python traceback cut to its last line (the error itself).
+    public static func message(_ stderr: String) -> String {
+        let text = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix("kb: no connection: ") { return "No connection: " + text.dropFirst(19) }
+        guard text.contains("Traceback (most recent call last)") else { return text }
+        let last = text.split(separator: "\n").last { line in
+            let l = line.trimmingCharacters(in: .whitespaces)
+            return !l.isEmpty && !line.hasPrefix(" ") && !l.allSatisfy { "~^".contains($0) }
+        }
+        let error = last.map { String($0).trimmingCharacters(in: .whitespaces) } ?? text
+        return isConnectionProblem(error) ? "No connection: " + error : error
+    }
+
+    /// Whether a `kb` error says the network failed, so the same call is worth trying again by itself.
+    public static func isConnectionProblem(_ message: String) -> Bool {
+        let m = message.lowercased()
+        return ["no connection", "could not reach", "connectionreseterror", "connectionrefusederror", "connectionabortederror",
+                "remotedisconnected", "timeouterror", "timed out", "urlerror", "gaierror", "nodename nor servname",
+                "network is unreachable", "incompleteread", "sslerror", "sslzeroreturnerror"].contains { m.contains($0) }
     }
 }
 

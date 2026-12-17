@@ -183,6 +183,29 @@ extension MindWheelEngine {
             .sorted { $0.id.rawValue < $1.id.rawValue }
     }
 
+    /// Adds a suggestion after Claude worked the user's note into it. Throws, with nothing added, when the
+    /// rewrite fails.
+    public func addSuggestion(_ id: EntryID, note: String) async throws {
+        let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !note.isEmpty else {
+            _ = try await cli.approveInbox(id)
+            reload()
+            return
+        }
+        guard let e = index.entries[id], let text = try? String(contentsOf: e.url, encoding: .utf8) else {
+            throw ActionError("That suggestion isn't there any more.")
+        }
+        let prompt = SuggestionRevision.prompt(section: e.proposedSection?.singularTitle.lowercased() ?? "entry", title: e.title,
+                                               summary: e.summary, body: e.body, note: note)
+        guard let reply = await claudeOnce(prompt, system: SuggestionRevision.system, model: model(for: .ask), timeout: 180),
+              let revision = SuggestionRevision.parse(reply) else {
+            throw ActionError("\(Brain.name) couldn't work your note in, so nothing was added. Try again, or add it without the note.")
+        }
+        try KBStore.write(revision.applied(to: text, id: id, url: e.url), to: e.url)
+        _ = try await cli.approveInbox(id)
+        reload()
+    }
+
     public func suggestionOrigins(_ s: WorkSession) -> Set<String> {
         var out: Set<String> = ["session:\(s.id)"]
         if let o = PlanSessions.origin(about: s.about) { out.insert(o) }

@@ -14,6 +14,8 @@ public enum ClaudeEvent: Equatable, Sendable {
     case toolUse(String)
     /// What a tool call does, in a line: the shell command, the file, the skill.
     case toolDetail(name: String, summary: String)
+    /// The absolute paths a tool call works on (`ForeignFolders.paths`).
+    case toolPaths([String])
     /// From the `init` line: the slash commands (skills and commands) this session knows.
     case commands([String])
     /// From a `commands_changed` line: the same commands, described.
@@ -38,6 +40,7 @@ public enum ClaudeStreamLine: Equatable, Sendable {
     case textDelta(String)
     case toolUse(String)
     case toolDetail(name: String, summary: String)
+    case toolPaths([String])
     case commands([String])
     case commandInfos([CommandInfo])
     case denied([String])
@@ -77,8 +80,11 @@ public enum ClaudeStreamLine: Equatable, Sendable {
                     return t.isEmpty ? [] : [.text(synthetic ? CommandOutput.markdown(t) : t)]
                 case "tool_use":
                     let name = block["name"] as? String ?? "tool"
-                    let summary = ToolSummary.line(name: name, input: block["input"] as? [String: Any] ?? [:])
-                    return summary.isEmpty ? [.toolUse(name)] : [.toolUse(name), .toolDetail(name: name, summary: summary)]
+                    let input = block["input"] as? [String: Any] ?? [:]
+                    let summary = ToolSummary.line(name: name, input: input)
+                    let paths = ForeignFolders.paths(tool: name, input: input)
+                    return [.toolUse(name)] + (summary.isEmpty ? [] : [.toolDetail(name: name, summary: summary)])
+                        + (paths.isEmpty ? [] : [.toolPaths(paths)])
                 default:
                     return []
                 }

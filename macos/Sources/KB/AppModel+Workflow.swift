@@ -227,6 +227,30 @@ extension AppModel {
         }
     }
 
+    /// Adds a suggestion, with the user's note worked in by Claude first when there is one.
+    func addSuggestion(_ e: KBEntry, note: String, done: @escaping (Bool) -> Void = { _ in }) {
+        let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !note.isEmpty else {
+            approveInbox([e.id])
+            done(true)
+            return
+        }
+        guard !addingSuggestions.contains(e.id) else { return }
+        addingSuggestions.insert(e.id)
+        notice = "Working your note into “\(e.title)” before adding it…"
+        Task {
+            do {
+                try await engine.addSuggestion(e.id, note: note)
+                notice = "Added “\(e.title)” with your note worked in."
+                done(true)
+            } catch {
+                errorMessage = error.localizedDescription
+                done(false)
+            }
+            addingSuggestions.remove(e.id)
+        }
+    }
+
     func rejectInbox(_ ids: [EntryID]) {
         inboxSelection.subtract(ids)
         runCLI(ids, success: ids.count == 1 ? "Rejected." : "Rejected \(ids.count) entries.") { cli, id in

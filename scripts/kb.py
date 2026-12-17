@@ -13,11 +13,14 @@ import difflib
 import functools
 import hashlib
 import html as html_lib
+import http.client
 import json
 import os
 import re
 import shutil
 import shlex
+import socket
+import ssl
 import subprocess
 import sys
 import time
@@ -2587,7 +2590,16 @@ def cmd_factory(a) -> int:
                     print(f"  ? #{q.get('workItem') or '-'} {q.get('text')}")
         return 0
     if not me:
-        sys.exit("kb: KB_SESSION_ID is not set; only sessions the MindWheel app's factory starts can ask or log")
+        sys.exit("kb: KB_SESSION_ID is not set; only sessions in the MindWheel app can ask, log or queue")
+    if a.action == "queue":
+        titles = [t.strip() for t in a.title if t.strip()]
+        if not titles:
+            sys.exit("kb: give at least one --title")
+        queue_order({"kind": "factory_queue", "from": me, "titles": titles, "factory": (a.factory or "").strip(),
+                     "type": a.type, "start": bool(a.start), "at": iso_now()})
+        print(f"queued: MindWheel creates {len(titles)} task{'s' if len(titles) != 1 else ''} and queues them in the factory; "
+              "you'll get a message saying what was made.")
+        return 0
     if a.action == "ask":
         text = a.question.strip()
         if not text:
@@ -7822,6 +7834,80 @@ def series_key(title: str) -> str:
     return " ".join(s.split())
 
 
+CANCELLED_TITLE = re.compile(r"^\s*(?:cancell?ed|aflyst)\s*:\s*", re.I)
+
+
+def calendar_key(cid: object) -> str:
+    """One calendar event however an importer wrote its id: URL-encoded, quoted, or with an occurrence date or a
+    stray suffix after an Outlook id's base64 padding (`…AABA=`, `…AABA%3D`, `…AABA=X`, `…AABA=#2026-12-16`)."""
+    s = urllib.parse.unquote(str(cid or "").strip().strip('"'))
+    s = s.split("#", 1)[0]
+    return re.sub(r"(=+)[^=]*$", r"\1", s)
+
+
+def meeting_title_key(title: object) -> str:
+    return series_key(CANCELLED_TITLE.sub("", str(title or "")))
+
+
+def meeting_keys(date: str, start: str, title: object, cid: object) -> list[tuple]:
+    """What makes two meeting files the same meeting: the same event on that day, or the same title at the same
+    time that day."""
+    keys: list[tuple] = []
+    if calendar_key(cid):
+        keys.append(("id", calendar_key(cid), date))
+    if meeting_title_key(title) and start:
+        keys.append(("at", meeting_title_key(title), date, start))
+    return keys
+
+
+def meeting_rank(e: Entry) -> tuple:
+    """Which of a meeting's copies to keep: one with work in it, then one prepared or held, then the newest file
+    (between scheduled and cancelled, the latest word from the calendar), then the first one written."""
+    order = {"held": 4, "filed": 4, "prepared": 3}
+    return (meeting_has_content(e), order.get(e.status, 0), e.path.stat().st_mtime if e.path.exists() else 0,
+            -len(e.path.stem))
+
+
+def merge_duplicate_meetings(root: Path, meetings: list[Entry]) -> list[str]:
+    """Deletes the extra copies of a meeting an importer wrote more than once (its id written differently, or a
+    cancellation that came as a new event). Copies with work in them stay."""
+    parent = {e.id: e.id for e in meetings}
+    def find(i: str) -> str:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    first: dict[tuple, str] = {}
+    for e in meetings:
+        if not e.get("calendar_id"):
+            continue
+        for k in meeting_keys(e.date, str(e.get("start") or ""), e.get("calendar_title") or e.title, e.get("calendar_id")):
+            if k in first:
+                parent[find(e.id)] = find(first[k])
+            else:
+                first[k] = e.id
+    groups: dict[str, list[Entry]] = {}
+    for e in meetings:
+        groups.setdefault(find(e.id), []).append(e)
+    log: list[str] = []
+    for copies in groups.values():
+        if len(copies) < 2:
+            continue
+        keep = max(copies, key=meeting_rank)
+        for e in copies:
+            if e is keep or meeting_has_content(e) or e.status not in ("scheduled", "cancelled"):
+                continue
+            delete_entry(root, e)
+            meetings.remove(e)
+            log.append(f"merged {e.id} into {keep.id}")
+        if CANCELLED_TITLE.match(keep.title):
+            keep.set("title", CANCELLED_TITLE.sub("", keep.title))
+            if CANCELLED_TITLE.match(str(keep.get("calendar_title") or "")):
+                keep.set("calendar_title", CANCELLED_TITLE.sub("", str(keep.get("calendar_title"))))
+            keep.save()
+    return log
+
+
 def meeting_has_content(e: Entry) -> bool:
     for heading in ("Materials", "Suggested questions", "Questions", "Raw notes", "Summary"):
         if body_section(e.body, heading).strip():
@@ -7859,9 +7945,10 @@ def normalize_event(ev: dict) -> dict:
     response = ev.get("response") or ev.get("responseStatus") or ""
     if isinstance(response, dict):
         response = response.get("response", "")
+    title = str(ev.get("title") or ev.get("subject") or "").strip()
     return {
         "id": str(ev.get("id") or "").strip(),
-        "title": str(ev.get("title") or ev.get("subject") or "").strip(),
+        "title": CANCELLED_TITLE.sub("", title),
         "start": when(ev.get("start")), "end": when(ev.get("end")),
         "attendees": [x.strip() for x in people if x.strip()],
         "organizer": str(ev.get("organizerName") or ("" if "@" in str(ev.get("organizer") or "") else ev.get("organizer") or "")),
@@ -7871,7 +7958,7 @@ def normalize_event(ev: dict) -> dict:
         "body": text.strip(),
         "series": str(ev.get("series") or ev.get("seriesMasterId") or ""),
         "all_day": bool(ev.get("all_day") or ev.get("isAllDay")),
-        "cancelled": bool(ev.get("cancelled") or ev.get("isCancelled")),
+        "cancelled": bool(ev.get("cancelled") or ev.get("isCancelled") or CANCELLED_TITLE.match(title)),
         "response": str(response).lower(),
     }
 
@@ -7903,10 +7990,16 @@ def cmd_calendar(a) -> int:
     cal = calendar_settings(root)
     ignore = [str(w).lower() for w in cal["ignore"] if str(w).strip()]
     meetings = [e for e in all_entries(root) if e.section == "meetings"]
-    by_cal = {str(e.get("calendar_id")): e for e in meetings if e.get("calendar_id")}
-    counts = {"new": 0, "updated": 0, "cancelled": 0, "pruned": 0, "skipped": 0}
-    log: list[str] = []
-    seen: set[str] = set()
+    counts = {"new": 0, "updated": 0, "cancelled": 0, "pruned": 0, "skipped": 0, "merged": 0}
+    log: list[str] = merge_duplicate_meetings(root, meetings)
+    counts["merged"] = len(log)
+    by_key: dict[tuple, Entry] = {}
+    for e in meetings:
+        if e.get("calendar_id"):
+            for k in meeting_keys(e.date, str(e.get("start") or ""), e.get("calendar_title") or e.title, e.get("calendar_id")):
+                by_key.setdefault(k, e)
+    by_cal = {(calendar_key(e.get("calendar_id")), e.date): e for e in meetings if e.get("calendar_id")}
+    seen: set[tuple] = set()
 
     def same_series(ev: dict, date: str) -> list[Entry]:
         series, key = ev["series"], series_key(ev["title"])
@@ -7922,10 +8015,11 @@ def cmd_calendar(a) -> int:
         if not cid or not title or not date:
             counts["skipped"] += 1
             continue
-        seen.add(cid)
+        keys = meeting_keys(date, clock(str(ev.get("start", ""))), title, cid)
+        existing = next((by_key[k] for k in keys if k in by_key), None)
+        seen.add((calendar_key(existing.get("calendar_id")), existing.date) if existing else (calendar_key(cid), date))
         declined = ev["response"] == "declined"
         cancelled = bool(ev.get("cancelled")) or declined
-        existing = by_cal.get(cid)
         if not existing and (date < today or ev.get("all_day") or cancelled
                              or any(w in title.lower() for w in ignore)):
             counts["skipped"] += 1
@@ -7973,12 +8067,14 @@ def cmd_calendar(a) -> int:
         new = read_entry(root, path)
         if new:
             meetings.append(new)
-            by_cal[cid] = new
+            by_cal[(calendar_key(cid), date)] = new
+            for k in keys:
+                by_key.setdefault(k, new)
         counts["new"] += 1
         log.append(f"new {pid}/meetings/{path.stem}" + (" (project guessed)" if guessed else ""))
 
-    for cid, e in list(by_cal.items()) if events else []:
-        if cid in seen or not (start <= e.date <= end) or e.status != "scheduled":
+    for key, e in list(by_cal.items()) if events else []:
+        if key in seen or not (start <= e.date <= end) or e.status != "scheduled":
             continue
         e.set("status", "cancelled")
         e.save()
@@ -7992,7 +8088,7 @@ def cmd_calendar(a) -> int:
             counts["pruned"] += 1
             log.append(f"pruned {e.id} (past, never prepared or held)")
 
-    print("calendar: " + ", ".join(f"{n} {k}" for k, n in counts.items()))
+    print("calendar: " + ", ".join(f"{n} {k}" for k, n in counts.items() if n or k != "merged"))
     for line in log:
         print(f"  {line}")
     return 0
@@ -8727,6 +8823,12 @@ def main(argv: list[str]) -> int:
     fak.add_argument("--option", action="append", default=[], help="a suggested answer, recommended first; repeat")
     fak.add_argument("--checkpoint", help="the checkpoint that calls for it, e.g. beforePR")
     fas.add_parser("log", help="one line on what happened, for the Factory view").add_argument("text", nargs="+")
+    faq = fas.add_parser("queue", help="from a session about a factory: create the tasks the user listed and queue them "
+                         "there. Only once the user said the list is done and to hand it over")
+    faq.add_argument("--title", action="append", default=[], required=True, help="one task; repeat, in the order to take them")
+    faq.add_argument("--factory", help="the factory's id; defaults to the one the session is about")
+    faq.add_argument("--type", choices=["pbi", "bug"], default="pbi")
+    faq.add_argument("--start", action="store_true", help="start the factory when it isn't taking work (only when the user said so)")
     fas.add_parser("status", help="what the factories are doing")
 
     te = sub.add_parser("test", help="testing in the MindWheel app: suggest a change to a project's test set-up")
@@ -9398,7 +9500,21 @@ def main(argv: list[str]) -> int:
         "strategy": cmd_strategy, "people": cmd_people, "pr": cmd_pr, "discussion": cmd_discussion, "idea": cmd_idea, "note": cmd_note, "research": cmd_research, "docs": cmd_docs,
         "audit": cmd_audit, "policy": cmd_policy,
     }[a.cmd]
-    return audited(a, command)
+    try:
+        return audited(a, command)
+    except urllib.error.HTTPError as exc:
+        sys.exit(f"kb: {urllib.parse.urlsplit(exc.url or '').hostname or 'the server'} said {exc.code} {exc.reason}")
+    except NETWORK_ERRORS as exc:
+        sys.exit(f"kb: no connection: {network_reason(exc)}")
+
+
+NETWORK_ERRORS = (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError, socket.gaierror, ssl.SSLError)
+
+
+def network_reason(exc: BaseException) -> str:
+    """One line saying why a request failed, without the traceback."""
+    reason = getattr(exc, "reason", None) or exc
+    return f"{type(reason).__name__}: {reason}" if str(reason) else type(reason).__name__
 
 
 def audited(a, command) -> int:

@@ -210,6 +210,7 @@ struct SessionView: View {
             Divider()
             if !session.chat.denials.isEmpty, !session.chat.isBusy { denialCard }
             if session.chat.needsAzureSignIn, !session.chat.isBusy { AzureSignInCard(session: session) }
+            if let repo = session.foreignFolder { ForeignFolderCard(session: session, repo: repo) }
             if session.space == .build, session.role != .overseer { completeAsks }
             if session.space == .build, model.asksToArchive(session) { ArchiveAsk(session: session) }
             if session.space == .build, session.researchAskShown { ResearchAsk(session: session) }
@@ -657,7 +658,16 @@ struct SessionView: View {
         } else if let item = group.items.first {
             switch item.role {
             case .user, .voice:
-                if let sender = item.sender {
+                if let place = item.writtenElsewhere, let sender = item.sender {
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Label("From \(place)", systemImage: place == OutsideSession.Origin.terminal.label ? "terminal" : "macwindow")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        UserMessageView(text: sender.body)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .help("You wrote this in \(place), where this session was started")
+                } else if let sender = item.sender {
                     CrewMessageView(sender: sender, spoken: item.spoken)
                 } else {
                     let waiting = session.queued.contains { $0.itemID == item.id }
@@ -794,17 +804,25 @@ struct SessionView: View {
     }
 
     private var denialCard: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "hand.raised.fill").foregroundStyle(.orange)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(Brain.name) wasn't allowed to run:").font(.callout.weight(.medium))
-                ForEach(session.chat.denials, id: \.self) { d in
-                    Text(d).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(2)
+        AdaptiveCardLayout(spacing: 10, stackedSpacing: 8, minInfoWidth: 220) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "hand.raised.fill").foregroundStyle(.orange)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(Brain.name) wasn't allowed to run:").font(.callout.weight(.medium))
+                    ForEach(session.chat.denials, id: \.self) { d in
+                        Text(d).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(2)
+                    }
                 }
             }
-            Spacer()
-            Button("Allow for This Session") { model.allowDenied(in: session) }
-                .help(session.chat.denials.map(AppModel.allowPattern).joined(separator: ", "))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 6) {
+                Button("Dismiss") { model.dismissDenials(in: session) }
+                    .help("It isn't needed; stop asking. Nothing is said to \(Brain.name).")
+                Button("Allow for This Session") { model.allowDenied(in: session) }
+                    .buttonStyle(.borderedProminent)
+                    .help(session.chat.denials.map(AppModel.allowPattern).joined(separator: ", "))
+            }
+            .fixedSize()
         }
         .padding(12)
         .background(Color.orange.opacity(0.08))
@@ -1210,6 +1228,7 @@ struct CrewMessageView: View {
         case .voice: return "waveform"
         case .cli: return "terminal.fill"
         case .person: return "person.fill"
+        case .outside: return "terminal"
         }
     }
 
@@ -1466,7 +1485,11 @@ struct SessionBriefHeader: View {
 
 extension ClaudeChat.Item {
     /// The user's own message, shown on the right; anything someone else sent goes on the left.
-    var isTheUsers: Bool { role == .user && sender == nil }
+    /// Typed by the user: here, or where a shared session was started (`outside`).
+    var isTheUsers: Bool { role == .user && (sender == nil || sender?.kind == .outside) }
+
+    /// Where the user wrote it when it wasn't here: "Terminal", "Claude desktop".
+    var writtenElsewhere: String? { sender?.kind == .outside ? sender?.name : nil }
 }
 
 /// A question the session sent the overview session for the user: answered here, or there; either settles both.

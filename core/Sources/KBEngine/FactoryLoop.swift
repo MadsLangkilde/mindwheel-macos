@@ -539,11 +539,46 @@ public final class FactoryLoop {
                                                                 hasOpenQuestion: run.openQuestions.contains { $0.sessionID == s.id }) {
                 run.tasks[i].finished = Date()
                 run.tasks[i].outcome = merged
+                for q in run.questions.indices where run.questions[q].isOpen && run.questions[q].sessionID == s.id {
+                    run.questions[q].answer = ""
+                    run.questions[q].answered = Date()
+                    run.questions[q].indirect = true
+                    run.questions[q].coveredBy = "its pull request was merged"
+                    run.questions[q].dismissed = true
+                }
                 run.log("#\(t.workItem) finished: \(merged.lowercased()), nothing left on it.", kind: .done, workItem: t.workItem)
                 let note = FactoryDecisions.mergedNote(item: t.workItem, main: landing(t)?.main ?? "main")
                 Task { @MainActor [weak self] in self?.sessions.tell(note, to: s, from: "the factory") }
             }
         }
+    }
+
+    /// The user moves a task to Done by hand (its code is merged, or it needs nothing more): it finishes, its open
+    /// questions close, and its session is told to close the work out.
+    @discardableResult
+    public func markDone(_ id: String, item: Int) -> String? {
+        guard let f = factory(id), let t = f.run?.tasks.first(where: { $0.workItem == item }) else { return nil }
+        let wasActive = t.isActive
+        change(id) { f in
+            guard var run = f.run, let i = run.tasks.firstIndex(where: { $0.workItem == item }) else { return }
+            if run.tasks[i].finished == nil { run.tasks[i].finished = Date() }
+            if run.tasks[i].outcome == nil || wasActive { run.tasks[i].outcome = "Moved to Done by you" }
+            run.tasks[i].doneByUser = true
+            for q in run.questions.indices where run.questions[q].isOpen && run.questions[q].sessionID == t.sessionID {
+                run.questions[q].answer = ""
+                run.questions[q].answered = Date()
+                run.questions[q].indirect = true
+                run.questions[q].coveredBy = "you moved it to Done"
+                run.questions[q].dismissed = true
+            }
+            run.log("#\(item) moved to Done by you.", kind: .done, workItem: item)
+            f.run = run
+        }
+        if wasActive, let s = sessions.session(t.sessionID), !sessions.isArchived(s) {
+            let note = "The user moved #\(item) to Done on the factory's board. Close it out the way this project does (the work item's state, its tasks, the branch), without asking, and reply in one line. If something is really still open, say what in that line, but don't start new work."
+            Task { @MainActor [weak self] in self?.sessions.tell(note, to: s, from: "the factory") }
+        }
+        return "#\(item) “\(t.title)” is in Done." + (wasActive ? " Its session was told to close it out." : "")
     }
 
     private func pickNext(_ id: String) {

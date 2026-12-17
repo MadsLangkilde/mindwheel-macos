@@ -447,6 +447,9 @@ public enum ActionCatalog {
                 factory, ActionParam("work_items", .strings, "The work item numbers", required: true),
                 ActionParam("remove", .boolean, "Take them out of the queue instead"),
             ]),
+            ActionSpec("factory.item.done", "Move a factory's work item to Done by hand, from In review or Needs you: when its code is merged already or nothing more is needed. Its open questions close and its session is told to close the work out.", risk: .write, params: [
+                factory, ActionParam("work_item", .integer, "The work item number", required: true),
+            ]),
             ActionSpec("factory.item.requeue", "Put a factory's work items back in Up next to start again (reset or restart them), from Working, Needs you, In review or Done. Their sessions stop and are archived, their open questions go, the tracker shows them as New, and the next session starts with the note. Branches and pull requests stay; the reply names the open ones.",
                        risk: .destructive, params: [
                            factory,
@@ -486,6 +489,29 @@ public enum ActionCatalog {
             ActionSpec("session.stop", "Stop what a session is doing.", risk: .destructive, params: [session], confirm: "Stop that session?"),
             ActionSpec("session.retry", "Send a session's last message again after it failed.", risk: .write, params: [session]),
             ActionSpec("session.allow", "Allow what a session was refused, for that session.", risk: .write, params: [session]),
+            ActionSpec("session.dismiss_denials", "Leave what a session was refused as it is: it no longer waits on the user.", risk: .write, params: [session]),
+            ActionSpec("session.folder", "Answer a session's offer to add a repository it works in as a project.", risk: .write, params: [
+                session, ActionParam("add", .boolean, "true adds it as a project"),
+                ActionParam("include_in", "A scope id to show it in too"),
+                ActionParam("never", .boolean, "true never offers that folder again"),
+            ]),
+            ActionSpec("outside.list", "The Claude Code sessions started in a terminal, Claude desktop or another app in the projects' folders.", risk: .read, params: []),
+            ActionSpec("outside.get", "What was said in a session started outside MindWheel.", risk: .read, params: [
+                ActionParam("id", "The outside session's id", required: true),
+            ]),
+            ActionSpec("outside.continue", "Carry on a session started outside MindWheel: together (shared) or taking it over (a copy).", risk: .write, params: [
+                ActionParam("id", "The outside session's id", required: true),
+                ActionParam("carry", "together or takeOver"),
+                ActionParam("message", "A first message to send to it"),
+            ]),
+            ActionSpec("outside.source", "Show or hide the sessions started in one place outside MindWheel.", risk: .write, params: [
+                ActionParam("origin", "terminal, desktop or other", required: true),
+                ActionParam("shown", .boolean, "false hides them"),
+            ]),
+            ActionSpec("outside.ignore", "Ignore a session started outside MindWheel, or show it again.", risk: .write, params: [
+                ActionParam("id", "The outside session's id", required: true),
+                ActionParam("ignored", .boolean, "false shows it again"),
+            ]),
             ActionSpec("session.strategy", "Give a session a strategy, or take it away.", risk: .write, params: [
                 session, ActionParam("strategy", "A strategy slug; empty for none", required: true),
             ]),

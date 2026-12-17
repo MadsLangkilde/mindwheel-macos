@@ -587,7 +587,7 @@ extension ChatTranscript {
 extension ClaudeChat.Item {
     var timeEntry: TranscriptTimes.Entry {
         let side: TranscriptTimes.Side = switch role {
-        case .user: sender == nil ? .user : .reply
+        case .user: isTheUsers ? .user : .reply
         case .assistant, .error, .limit, .voice: .reply
         case .status, .tool: .other
         }

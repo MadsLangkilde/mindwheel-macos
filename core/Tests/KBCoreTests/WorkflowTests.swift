@@ -906,7 +906,7 @@ struct MockRunner: CommandRunning {
         #expect(ClaudeStreamLine.parse(#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"kb tracker sprints\n--project x"}}]}}"#)
             == [.toolUse("Bash"), .toolDetail(name: "Bash", summary: "kb tracker sprints --project x\tkb tracker sprints\n--project x")])
         #expect(ClaudeStreamLine.parse(#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"/a/b/SKILL.md"}}]}}"#)
-            == [.toolUse("Read"), .toolDetail(name: "Read", summary: "SKILL.md")])
+            == [.toolUse("Read"), .toolDetail(name: "Read", summary: "SKILL.md"), .toolPaths(["/a/b/SKILL.md"])])
         #expect(ClaudeStreamLine.parse(#"{"type":"result","subtype":"success","result":"x","permission_denials":[{"tool_name":"Bash","tool_input":{"command":"npm test"}}]}"#)
             == [.denied(["Bash(npm test)"]), .result(text: "x", isError: false)])
     }

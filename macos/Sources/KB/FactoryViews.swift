@@ -726,7 +726,12 @@ private struct FactoryQuestionCard: View {
                 .onAppear { load(id, scope: task?.scope ?? item?.scope) }
                 Divider()
             }
-            Text(question.text).font(.body).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            let previews = model.engine.questionPreviews(question)
+            if let previews {
+                ChoicePreviewsCard(titles: previews.titles) { model.openPreviews(.local(id: previews.id)) }
+            }
+            MarkdownDocument(text: question.text, previews: previews.map { p in { model.openPreviews(.local(id: p.id)) } })
+                .textSelection(.enabled)
             if !question.options.isEmpty {
                 ChipRow(spacing: 6) {
                     ForEach(question.options, id: \.self) { o in
@@ -743,10 +748,12 @@ private struct FactoryQuestionCard: View {
                 Button("Send", action: send)
                     .disabled(answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            Button("Let It Decide") { model.skipFactoryQuestion(factory.id, question.id) }
-                .buttonStyle(.borderless)
-                .font(.callout)
-                .help("The session makes the reasonable choice and notes the assumption")
+            Button { model.skipFactoryQuestion(factory.id, question.id) } label: {
+                Label("Dismiss: Let It Decide", systemImage: "xmark")
+            }
+            .buttonStyle(.borderless)
+            .font(.callout)
+            .help("Stop asking you: the session makes the reasonable choice and notes the assumption")
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1142,6 +1149,14 @@ private struct FactoryCardView: View {
             if case .task(let t) = card, model.engine.factories.waits(t, in: factory)?["kind"]?.string == "review" {
                 FactoryReviewAsk(factory: factory, task: t)
             }
+            if case .task(let t) = card, FactoryLane.canFinish(t, lane: lane, busy: model.session(t.sessionID)?.isWorkingNow ?? false) {
+                Button { model.finishFactoryItem(factory.id, t.workItem) } label: {
+                    Label("Move to Done", systemImage: "checkmark.circle").font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help("Its code is merged, or it needs nothing more: finish it here. Its session is told to close the work out.")
+            }
             let asks = factory.run?.openQuestions.filter { $0.workItem == card.id }.count ?? 0
             if asks > 0 {
                 Button { openQuestions(card.id) } label: {
@@ -1282,6 +1297,9 @@ private struct FactoryCardActions: View {
         }
         if case .task(let t) = card {
             Divider()
+            if FactoryLane.canFinish(t, lane: lane, busy: model.session(t.sessionID)?.isWorkingNow ?? false) {
+                Button("Move to Done") { model.finishFactoryItem(factory.id, t.workItem) }
+            }
             Button("Back to Up Next") { model.requeueFactoryItems(factory.id, [t.workItem]) }
                 .help("Stop and archive its session; it starts again from scratch")
         }
@@ -1575,5 +1593,25 @@ struct FactoryListRow: View {
         case .windingDown: return "Finishing up"
         case .stopped: return "Stopped"
         }
+    }
+}
+
+/// The last row under Software Factories in Build's list: starts a new factory.
+struct NewFactoryRow: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Button {
+            model.factoryEditor = FactoryEditRequest(factoryID: nil)
+        } label: {
+            Label("New Software Factory", systemImage: "plus")
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, 3)
+        .selectionDisabled()
+        .help("Set up a new software factory")
     }
 }

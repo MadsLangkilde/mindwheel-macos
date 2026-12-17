@@ -576,6 +576,8 @@ public struct FactoryTask: Codable, Equatable, Sendable, Identifiable {
     public var outcome: String?
     /// The user left its pull request's review to someone else: it no longer asks for theirs.
     public var reviewLeft: Bool?
+    /// The user moved it to Done themselves: it stays there whatever its pull request does.
+    public var doneByUser: Bool?
 
     public var id: Int { workItem }
     public var isActive: Bool { finished == nil }
@@ -634,10 +636,16 @@ public enum FactoryLane: String, CaseIterable, Sendable, Identifiable {
     /// `landing`: where its code is, when known. Work still in an open pull request is in review even when its
     /// session finished; work already in the default branch is done.
     public static func of(_ task: FactoryTask, occupiesSlot: Bool, waitsOnUser: Bool, landing: WorkLanding? = nil) -> FactoryLane {
+        if task.doneByUser == true { return .done }
         if !task.isActive { return landing?.waitsToMerge == true ? (waitsOnUser ? .needsYou : .review) : .done }
         if waitsOnUser { return .needsYou }
         if occupiesSlot { return .working }
         return landing?.inMain == true ? .done : .review
+    }
+
+    /// Whether the user can move a card to Done by hand: it waits in review or on them, and isn't working.
+    public static func canFinish(_ task: FactoryTask, lane: FactoryLane, busy: Bool) -> Bool {
+        task.doneByUser != true && !busy && (lane == .review || lane == .needsYou)
     }
 }
 

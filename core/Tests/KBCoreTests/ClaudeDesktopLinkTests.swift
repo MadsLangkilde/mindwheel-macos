@@ -46,4 +46,15 @@ import Testing
         #expect(ClaudeDesktopLink.handoffArguments(sessionID: "s1", capabilities: unknown) == nil)
         #expect(ClaudeDesktopLink.handoffArguments(sessionID: "s1", capabilities: nil) == nil)
     }
+
+    @Test func theHandoffRunsInATerminal() {
+        let run = ClaudeDesktopLink.inTerminal("/bin/claude", ["--resume", "s1", "--desktop"])
+        #expect(run.executable == "/usr/bin/script")
+        #expect(run.arguments == ["-q", "/dev/null", "/bin/claude", "--resume", "s1", "--desktop"])
+    }
+
+    @Test func handoffOutputLosesTerminalCodes() {
+        let raw = "^D\u{1B}[0m\u{1B}[31m\u{1B}[31mNo session found with ID x.\u{1B}[39m\u{1B}[0m\r\n"
+        #expect(ClaudeDesktopLink.plainOutput(raw) == "No session found with ID x.")
+    }
 }

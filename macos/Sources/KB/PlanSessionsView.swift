@@ -593,6 +593,11 @@ struct PlanPanes: View {
 extension PlanSessions.Groups where Item == PlanItem {
     /// Every row in order, so the list can animate rows coming and going.
     var rows: [String] {
-        sections.flatMap { s in ["#\(s.kind)"] + s.items.map(\.id) } + ["#older"] + older.map(\.id) + ["#archived"] + archived.map(\.id)
+        var out: [String] = sections.flatMap { s -> [String] in ["#\(s.kind)"] + s.items.map(\.id) }
+        out.append("#older")
+        out.append(contentsOf: older.map(\.id))
+        out.append("#archived")
+        out.append(contentsOf: archived.map(\.id))
+        return out
     }
 }

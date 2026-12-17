@@ -77,6 +77,13 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
     public var background: BackgroundRun?
     /// It asked the user to trust folders in Claude Code and waits for the answer.
     public var trustAsk: TrustAsk?
+    /// Started in a terminal or Claude desktop and carried on here: its transcript is the user's, never deleted with it.
+    public var startedIn: OutsideSession.Origin?
+    /// How it was carried on here, and the outside session's id (`OutsideSession.Carry`).
+    public var carry: OutsideSession.Carry?
+    public var outsideID: String?
+    /// How far its shared transcript has been read, so a restart doesn't show it twice.
+    public var transcriptRead: UInt64?
 
     public init(id: String = UUID().uuidString.lowercased(), title: String, project: String?, claudeSessionID: String? = nil,
                 workingDirectory: String, created: Date = Date(), updated: Date = Date(), extraTools: [String] = [],
@@ -122,7 +129,7 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
         case role, parentID, strategy, model, about, strategyOffered, space, archived, researchOffered, brief, folders
         case prOutcome
         case limitStopped, keeping, ask, archivedAt, attached, questionSettledAt, dismissedQuestions, archiveAsk
-        case background, trustAsk
+        case background, trustAsk, startedIn, carry, outsideID, transcriptRead
     }
 
     public init(from decoder: Decoder) throws {
@@ -158,6 +165,10 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
         archiveAsk = try c.decodeIfPresent(Bool.self, forKey: .archiveAsk)
         background = try? c.decodeIfPresent(BackgroundRun.self, forKey: .background)
         trustAsk = try? c.decodeIfPresent(TrustAsk.self, forKey: .trustAsk)
+        startedIn = try? c.decodeIfPresent(OutsideSession.Origin.self, forKey: .startedIn)
+        carry = try? c.decodeIfPresent(OutsideSession.Carry.self, forKey: .carry)
+        outsideID = try c.decodeIfPresent(String.self, forKey: .outsideID)
+        transcriptRead = try c.decodeIfPresent(UInt64.self, forKey: .transcriptRead)
     }
 
     /// A research's session: kept as long as the research is, whatever its age.

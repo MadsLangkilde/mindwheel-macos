@@ -730,6 +730,24 @@ class FollowupBacklogSettingsTest(KbTestCase):
                                  {"comments": [{"parentCommentId": 0, "content": "Looks good", "commentType": 1}],
                                   "status": "active"})])
 
+    def test_a_lost_connection_ends_in_one_line_not_a_traceback(self):
+        import http.client
+
+        for error in (ConnectionResetError(54, "Connection reset by peer"), http.client.RemoteDisconnected("closed")):
+            def fake(*_a, **_k):
+                raise error
+            orig = (kb.ado_request, kb.ado_pat, kb.find_pr)
+            kb.ado_request, kb.ado_pat = fake, (lambda: "pat")
+            kb.find_pr = lambda root, pr_id, pat: ("O", "P", [], "https://api", {"repository": {"id": "r1"}})
+            try:
+                with self.assertRaises(SystemExit) as done:
+                    kb.main(["pr", "comment", "12", "--text", "hi"])
+            finally:
+                kb.ado_request, kb.ado_pat, kb.find_pr = orig
+            self.assertTrue(str(done.exception.code).startswith("kb: no connection: " + type(error).__name__),
+                            done.exception.code)
+            self.assertNotIn("\n", str(done.exception.code))
+
     def test_backlog_assignee_name_is_sent_as_email(self):
         cache = self.tmp / "people-directory.json"
         cache.write_text(json.dumps({"people": [{"name": "Peder Hanley", "email": "phan@example.com"}]}))
@@ -1862,6 +1880,37 @@ class CalendarTest(KbTestCase):
         self.assertIn("Agenda: upload", m.body)
         self.assertNotIn("e2", self.meetings())
 
+    def test_one_event_written_with_different_ids_stays_one_meeting(self):
+        base = "AAkBOQAICN9aPly5AAAuAAAAAB2EAxGqZhHNm8gAqgAvxFoNAMwahD920YRAhPJXzoDPz-4AAWHU2H8AABA="
+        other = "AAkBOQAICN9bB4ciwAAuAAAAAB2EAxGqZhHNm8gAqgAvxFoNAMwahD920YRAhPJXzoDPz-4AAWHU2H8AABA="
+        self.sync([self.ev(base, "Daily gift draw", "11:15", "11:30")])
+        for cid in (base.replace("=", "%3D"), base + "X", base + "-16", f"{base}#{self.today}"):
+            self.sync([self.ev(cid, "Daily gift draw", "11:15", "11:30")])
+        out = self.sync([self.ev(other, "Canceled: Daily gift draw", "11:15", "11:30")])
+        found = [e for e in kb.all_entries(self.root) if e.section == "meetings"]
+        self.assertEqual(len(found), 1, out)
+        self.assertEqual((found[0].title, found[0].status), ("Daily gift draw", "cancelled"))
+
+    def test_a_moved_meeting_moves_instead_of_doubling(self):
+        self.sync([self.ev("AAkBQ=", "Refinement", "10:30", "11:25")])
+        self.sync([self.ev("AAkBQ%3D", "Refinement", "14:30", "15:25")])
+        found = [e for e in kb.all_entries(self.root) if e.section == "meetings"]
+        self.assertEqual([(e.get("start"), e.status) for e in found], [("14:30", "scheduled")])
+
+    def test_copies_already_written_are_merged_keeping_the_one_with_work(self):
+        def write(name, cid, start, status, notes=""):
+            path = kb.entry_path(self.root, "shared", "meetings", name, self.today)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"---\ntitle: Refinement\ndate: {self.today}\nstatus: {status}\nstart: \"{start}\"\n"
+                            f"calendar_id: \"{cid}\"\ncalendar_title: Refinement\n---\n\n## Raw notes\n{notes}\n")
+        write("refinement", "AAkBQ=", "14:30", "filed", "We agreed on the plan.")
+        write("refinement-2", "AAkBQ%3D", "10:30", "cancelled")
+        write("refinement-3", "AAkBQ=X", "14:30", "scheduled")
+        out = self.sync([])
+        found = [e for e in kb.all_entries(self.root) if e.section == "meetings"]
+        self.assertEqual([e.path.stem for e in found], [f"{self.today}-refinement"], out)
+        self.assertIn("2 merged", out)
+
     def test_hints_and_earlier_occurrences_route_the_meeting(self):
         self.cli("settings", "set", "--project", "app-b", "conventions.meeting_hints", '["android"]')
         old = self.cli("new", "meeting", "--project", "app-a", "--title", "Sprint 24 Retrospective",
@@ -2427,6 +2476,17 @@ class CrewTest(KbTestCase):
         self.assertEqual((log["kind"], log["text"]), ("factory_log", "plan ready"))
         self.env.pop("KB_SESSION_ID")
         self.assertNotEqual(self.cli("factory", "log", "x").returncode, 0)
+
+    def test_factory_queue_writes_an_order_with_the_list(self):
+        self.env["KB_SESSION_ID"] = self.LEAD
+        r = self.cli("factory", "queue", "--title", "Dark mode", "--title", " ", "--title", "Login", "--start")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("2 tasks", r.stdout)
+        (o,) = self.orders()
+        self.assertEqual((o["kind"], o["from"], o["titles"], o["factory"], o["type"], o["start"]),
+                         ("factory_queue", self.LEAD, ["Dark mode", "Login"], "", "pbi", True))
+        self.env.pop("KB_SESSION_ID")
+        self.assertNotEqual(self.cli("factory", "queue", "--title", "x").returncode, 0)
 
     def test_test_suggest_queues_a_suggestion_for_the_app(self):
         self.env["KB_SESSION_ID"] = self.LEAD

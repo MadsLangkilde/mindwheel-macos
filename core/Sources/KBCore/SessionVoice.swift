@@ -36,11 +36,14 @@ public enum SessionVoice {
         it again. Leave out code, commands, file names and paths. Small talk, and questions about what \
         was just said, you answer yourself. Hand over only a complete request: a few stray words, a sentence cut off, \
         or something that sounds like your own words coming back isn't one; ask what they meant instead. When the \
-        user says stop or cancel, call stop_session. Speak the language the user speaks.
+        user says stop or cancel, call stop_session. Never say what the session did, is doing or will do beyond what its \
+        [Progress] and [Answer] say: don't announce that something was started, handed on, queued or done before it \
+        tells you so. Don't talk while the user is still speaking or pausing to think mid-sentence; wait until they \
+        have clearly finished. Speak the language the user speaks.
         """
     }
 
-    public static let sentResult = "Sent to the session; it's working on it. Say you're on it in a few words; you'll get its progress and answer."
+    public static let sentResult = "Passed on to the session. Say in a few words that you passed it on, without saying what it will do; you'll get its progress and answer."
     public static func queuedResult(workingOn request: String?) -> String {
         let what = request.map { " with “\($0)”" } ?? ""
         return "The session is still busy\(what), so this waits and goes when that's done; nothing runs twice. Tell the user in a few words that it's next. You'll get the progress and answers of both."
@@ -134,5 +137,14 @@ public struct SessionVoiceFollower: Equatable, Sendable {
             reset()
         }
         return notes
+    }
+}
+
+/// The voice language the user set (`da-DK`, `en-US`…): the voice model hears and speaks it instead of guessing.
+public enum VoiceLanguageNote {
+    public static func text(_ language: String) -> String {
+        guard language != "auto", !language.isEmpty else { return "" }
+        let name = Locale(identifier: "en").localizedString(forIdentifier: language) ?? language
+        return " The user speaks \(name) (\(language)): understand what they say as \(name), and answer in \(name) unless they switch language themselves."
     }
 }

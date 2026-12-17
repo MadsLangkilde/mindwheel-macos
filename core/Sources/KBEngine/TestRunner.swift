@@ -49,6 +49,9 @@ public final class TestRunner {
     /// Scopes whose folders `discover` is looking at now.
     var discovering: Set<String> = []
     private var snapshots: [String: Task<TestSources.Checkout?, Never>] = [:]
+    /// What each scope can build from, as last looked up, and the look-ups under way.
+    public private(set) var sourcesCache: [String: BuildSources] = [:]
+    private var sourcesLooking: [String: Task<BuildSources, Never>] = [:]
     /// Kinds only a Mac can build.
     public static let appleKinds: Set<DeliveryKind> = [.iosDevice, .iosLink, .testflight]
 
@@ -650,20 +653,54 @@ public final class TestRunner {
         return (false, branch, "This Mac's version" + (branch.map { " (\($0))" } ?? ""))
     }
 
-    /// The sessions with their own copy of one of the scope's repositories, for "Build from" under Test.
+    /// The sessions with their own copy of one of the scope's repositories, for "Build from" under Test. Each
+    /// repository's worktrees are listed once.
     public func sessionsWithCopies(_ scope: String) async -> [(session: WorkSession, branch: String?)] {
-        let repos = Set(center.store[scope].targets.map(\.repo))
+        let repos = Array(Set(center.store[scope].targets.map(\.repo)))
+        let env = environment
+        let lists = await withTaskGroup(of: (String, [TestSources.Checkout]?).self) { group in
+            for repo in repos {
+                group.addTask {
+                    let r = await TestShell.run("git -C \(ProjectDetector.shellQuote(repo)) worktree list --porcelain", environment: env, timeout: 20)
+                    return (repo, r.code == 0 ? TestSources.checkouts(porcelain: r.output) : nil)
+                }
+            }
+            var out: [String: [TestSources.Checkout]] = [:]
+            for await (repo, list) in group { if let list { out[repo] = list } }
+            return out
+        }
         var out: [(WorkSession, String?)] = []
         for s in engine.sessions.buildSessions where s.role != .overseer && !engine.sessions.isArchived(s) {
+            let texts = s.chat.items.filter { $0.role == .tool || $0.role == .assistant }.suffix(400).map(\.text)
             for repo in repos {
-                if let c = await sessionCopy(s.id, repo: repo) {
-                    out.append((s, c.branch))
-                    break
-                }
+                guard let list = lists[repo], let c = TestSources.sessionCopy(list, reported: s.folders, texts: texts) else { continue }
+                out.append((s, c.branch))
+                break
             }
         }
         return out
     }
+
+    /// What a scope can build from: the latest main (or this computer's copy) and the sessions with copies of their
+    /// own. A look-up younger than `maxAge` is reused; callers at the same time share one look-up.
+    public func buildSources(_ scope: String, maxAge: TimeInterval = 60) async -> BuildSources {
+        if let c = sourcesCache[scope], Date().timeIntervalSince(c.at) < maxAge { return c }
+        if let running = sourcesLooking[scope] { return await running.value }
+        let task = Task { @MainActor [unowned self] () -> BuildSources in
+            async let own = ownSource(scope)
+            async let copies = sessionsWithCopies(scope)
+            let o = await own
+            let list = await copies.map { BuildSources.Session(id: $0.session.id, title: SessionTitle.split($0.session.title).text, branch: $0.branch) }
+            return BuildSources(latest: o.latest, branch: o.branch, title: o.title, sessions: list, at: Date())
+        }
+        sourcesLooking[scope] = task
+        let found = await task.value
+        sourcesLooking[scope] = nil
+        sourcesCache[scope] = found
+        return found
+    }
+
+    public func isLookingForSources(_ scope: String) -> Bool { sourcesLooking[scope] != nil }
 
     /// Builds, tests and delivers one target as its method says.
     @discardableResult
@@ -1343,13 +1380,12 @@ public final class TestRunner {
         case "test.sources":
             guard let scope = p["scope"]?.string ?? engine.scope else { throw RemoteError.badParams("scope") }
             detectIfNeeded(scope)
-            let own = await ownSource(scope)
-            let sessions = await sessionsWithCopies(scope)
-            return ["local": ["branch": own.branch.map(JSONValue.string) ?? .null, "latest": .bool(own.latest), "title": .string(own.title)],
-                    "sessions": .array(sessions.map { s in
-                        ["id": .string(s.session.id), "title": .string(SessionTitle.split(s.session.title).text),
-                         "branch": s.branch.map(JSONValue.string) ?? .null]
-                    })]
+            let found = await buildSources(scope, maxAge: p["refresh"]?.bool == true ? 0 : 30)
+            return ["local": ["branch": found.branch.map(JSONValue.string) ?? .null, "latest": .bool(found.latest), "title": .string(found.title)],
+                    "sessions": .array(found.sessions.map { s in
+                        ["id": .string(s.id), "title": .string(s.title), "branch": s.branch.map(JSONValue.string) ?? .null]
+                    }),
+                    "checked": .number(found.at.timeIntervalSince1970)]
 
         case "preview.get":
             guard let id = p["delivery"]?.string, id.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }),
@@ -1403,4 +1439,20 @@ public final class TestRunner {
         let text = call.error.map { "Failed: \($0)" } ?? "\(call.status ?? 0) · \(call.millis ?? 0) ms\n\n\(call.response)"
         return ["mime": "text/plain", "base64": .string(Data(text.utf8).base64EncodedString())]
     }
+}
+
+/// What a scope's builds can be made from, for Test's "Build from".
+public struct BuildSources: Equatable, Sendable {
+    public struct Session: Equatable, Sendable {
+        public var id: String
+        public var title: String
+        public var branch: String?
+    }
+
+    /// A build without a session fetches and builds the latest main (`branch`); otherwise this computer's copy.
+    public var latest: Bool
+    public var branch: String?
+    public var title: String
+    public var sessions: [Session]
+    public var at: Date
 }

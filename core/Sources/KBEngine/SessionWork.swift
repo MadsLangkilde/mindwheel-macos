@@ -137,8 +137,9 @@ extension SessionHub {
         let gone = known && pr == nil && item == nil && !reviewing && !s.chat.isBusy && !s.crewState.needsUser && !s.limitStopped
             && (!about.hasPrefix("wi:") || quiet)
         var badges = SessionBadges.of(s.crewState, linked: linked, known: known, pr: pr, item: item,
-                                      workDone: isWorkDone(s) || gone)
-        if reviewing, badges.work == nil { badges.work = .inReview }
+                                      workDone: isWorkDone(s) || gone, archiveOnly: s.waitsOnlyToArchive)
+        // Someone else's pull request the user reviews: not to be mistaken for their own in review.
+        if reviewing, badges.work == nil || badges.work == .inReview { badges.work = .reviewing }
         return badges
     }
 
@@ -151,7 +152,7 @@ extension SessionHub {
 
     public func status(_ s: WorkSession) -> SessionStatus {
         let pr = s.role == .member ? nil : linkedPR(s).map(Self.prState)
-        return SessionStatus.of(s.crewState, pr: pr, workDone: isWorkDone(s))
+        return SessionStatus.of(s.crewState, pr: pr, workDone: isWorkDone(s), archiveOnly: s.waitsOnlyToArchive)
     }
 
     /// Archived by the user, or done by itself unless the user kept it. A session that needs the user never hides.

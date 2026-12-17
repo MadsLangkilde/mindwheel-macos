@@ -22,7 +22,7 @@ public enum FactoryDecisions {
     }
 
     /// Work stages after which a task no longer takes a place: its pull request is open and moving.
-    public static let releasesSlot: Set<SessionStatus> = [.inReview, .approved, .readyToComplete, .completing, .building,
+    public static let releasesSlot: Set<SessionStatus> = [.inReview, .reviewing, .approved, .readyToComplete, .completing, .building,
                                                           .buildQueued, .comments, .draft, .inPR]
 
     /// Whether the task still takes one of the factory's places: it does until its pull request is open and the
@@ -49,8 +49,17 @@ public enum FactoryDecisions {
     /// Why an active task is finished by where its code is: merged into the default branch with nothing of it left
     /// on this computer, while its session has nothing to do or answer.
     public static func merged(session: SessionView, landing: WorkLanding?, hasOpenQuestion: Bool) -> String? {
-        guard session.exists, !session.busy, !hasOpenQuestion, let l = landing, l.inMain, l.unpushed == 0, !l.uncommitted else { return nil }
+        guard session.exists, !session.busy, let l = landing else { return nil }
+        // Its pull request merged into the default branch: done, whatever is left in its copy or asked meanwhile.
+        if prMergedIntoMain(l) { return "Merged into \(l.main)" }
+        guard !hasOpenQuestion, l.inMain, l.unpushed == 0, !l.uncommitted else { return nil }
         return "Merged into \(l.main)"
+    }
+
+    /// The task's pull request is merged into the default branch.
+    public static func prMergedIntoMain(_ l: WorkLanding) -> Bool {
+        guard let pr = l.pr, pr.state == .merged else { return false }
+        return pr.base.isEmpty || pr.base == l.main || l.inMain
     }
 
     /// What the session hears when the factory finished its task because the work is merged.

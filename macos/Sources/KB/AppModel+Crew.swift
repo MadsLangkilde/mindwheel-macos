@@ -29,7 +29,7 @@ extension AppModel {
     var overseerNeedsUser: Bool { overseer?.crewState.needsUser ?? false }
     /// Everything in Build that waits on the user, the overview session included.
     var waitingTally: WaitingTally {
-        WaitingTally(buildSessions: buildSessionsNeedingUser.count, overseer: overseerNeedsUser,
+        WaitingTally(buildSessions: buildSessionsNeedingUser.filter { !$0.waitsOnlyToArchive }.count, overseer: overseerNeedsUser,
                      factoryQuestions: factoryQuestionCount, planSessions: planSessionsNeedingUser.count)
     }
     var leads: [WorkSession] { engine.sessions.leads }

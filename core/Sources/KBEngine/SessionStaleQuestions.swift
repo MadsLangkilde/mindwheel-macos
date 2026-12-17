@@ -20,44 +20,47 @@ extension SessionHub {
     }
 
     func settleStaleQuestions() {
-        guard backgroundChecks, Date().timeIntervalSince(staleTicked) > 20 else { return }
+        guard backgroundChecks, Date().timeIntervalSince(staleTicked) > 8 else { return }
         staleTicked = Date()
         for s in list {
             guard let q = waitingQuestion(s), let why = workOver(s) else { continue }
             settleOnItsOwn(s, q, because: why)
         }
-        guard !staleChecking, engine.claudeExecutable != nil else { return }
-        for s in list {
+        guard engine.claudeExecutable != nil else { return }
+        for s in list where staleChecks < Self.staleChecksAtOnce {
             guard let q = waitingQuestion(s), let at = q.at else { continue }
             // What Claude itself said since counts too: it may have gone on by itself and settled it.
-            if check(s, question: q.text, asked: at, ownLater: true, settle: { [weak self] why in
+            check(s, question: q.text, asked: at, ownLater: true, settle: { [weak self] why in
                 guard let self, self.waitingQuestion(s)?.id == q.id else { return }
                 self.settleOnItsOwn(s, q, because: why)
-            }) { return }
+            })
         }
         for f in engine.factories.list {
-            for q in f.run?.openQuestions ?? [] {
+            for q in f.run?.openQuestions ?? [] where staleChecks < Self.staleChecksAtOnce {
                 guard let s = session(q.sessionID) else { continue }
-                if check(s, question: q.text, asked: q.asked, ownLater: true, settle: { [weak self] why in
+                check(s, question: q.text, asked: q.asked, ownLater: true, settle: { [weak self] why in
                     self?.engine.factories.closeQuestion(f.id, q.id, because: why, tellSession: true)
-                }) { return }
+                })
             }
         }
     }
 
+    static let staleChecksAtOnce = 3
+
     /// Asks Claude about a question once for each new thing said in its crew since; true when it asked.
+    @discardableResult
     private func check(_ s: WorkSession, question: String, asked: Date, ownLater: Bool = false,
                        settle: @escaping @MainActor (String) -> Void) -> Bool {
         let later = laterInCrew(s, after: asked, own: ownLater)
         guard let last = later.last else { return false }
         let key = "\(s.id)|\(asked.timeIntervalSince1970)|\(last.at.timeIntervalSince1970)"
         guard staleChecked.insert(key).inserted else { return false }
-        staleChecking = true
+        staleChecks += 1
         let prompt = StaleQuestion.prompt(session: s.title, question: question, later: later.map(\.said))
         Task { @MainActor [weak self] in
             let reply = await self?.engine.claudeOnce(prompt, system: StaleQuestion.system)
             guard let self else { return }
-            self.staleChecking = false
+            self.staleChecks -= 1
             guard let reply, let v = StaleQuestion.parse(reply), !v.stillOpen else { return }
             settle(v.because)
         }
@@ -70,6 +73,11 @@ extension SessionHub {
         var crew = members(of: s)
         if s.role == .member, let lead = s.parentID.flatMap(session) { crew += [lead] + members(of: lead).filter { $0 !== s } }
         if own { crew.append(s) }
+        // Sessions on the same work, and the ones the user talks to about its factory, can move it on too.
+        let factoryAbout = engine.factories.task(forSession: s.id).map { FactoryLoop.about($0.factory.id) }
+        for other in list where other !== s && !crew.contains(where: { $0 === other }) && other.role != .overseer {
+            if let a = s.about, !a.isEmpty, other.about == a { crew.append(other) } else if let fa = factoryAbout, other.about == fa { crew.append(other) }
+        }
         var out: [(Date, StaleQuestion.Later)] = []
         for c in crew {
             for item in c.chat.items {

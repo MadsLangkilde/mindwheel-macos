@@ -121,6 +121,8 @@ public enum CrewOrder: Equatable, Sendable {
     case factoryAsk(from: String, text: String, options: [String], checkpoint: String?)
     /// A factory session's progress line.
     case factoryLog(from: String, text: String)
+    /// A session about a factory queues the tasks the user listed with it, once the user said to.
+    case factoryQueue(from: String, factory: String?, titles: [String], kind: String, start: Bool)
     /// A session's command started Claude Code background sessions (`claude --bg`), named so when it named them.
     case background(from: String, names: [String], resumes: [String])
     /// A session asks the user to trust folders in Claude Code.
@@ -215,6 +217,11 @@ public enum CrewOrder: Equatable, Sendable {
         case "factory_log":
             guard let text = str("text") else { return nil }
             return .factoryLog(from: from, text: text)
+        case "factory_queue":
+            let titles = (obj["titles"] as? [String] ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            guard from != "cli", !titles.isEmpty else { return nil }
+            return .factoryQueue(from: from, factory: str("factory"), titles: titles, kind: str("type") == "bug" ? "bug" : "pbi",
+                                 start: (obj["start"] as? Bool) ?? false)
         case "background":
             guard from != "cli" else { return nil }
             let names = (obj["names"] as? [String] ?? []).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }

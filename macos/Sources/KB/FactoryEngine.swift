@@ -125,6 +125,17 @@ extension AppModel {
         }
     }
 
+    /// Moves a card to Done by hand, when its code is merged already or it needs nothing more.
+    func finishFactoryItem(_ id: String, _ item: Int) {
+        Task {
+            switch await engine.actions.run("factory.item.done", ["factory": .string(id), "work_item": .number(Double(item))], channel: .ui) {
+            case .done(let r): engine.report(r.speech)
+            case .failed(let why): engine.report(why, error: true)
+            case .confirm: break
+            }
+        }
+    }
+
     func queueFactoryItems(_ id: String, _ items: [Int], remove: Bool = false) {
         guard let name = engine.factories.factory(id)?.name else { return }
         let list = ActionText.list(items.map { "#\($0)" })

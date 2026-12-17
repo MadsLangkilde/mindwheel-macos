@@ -94,12 +94,14 @@ struct StatusPill: View {
     static func color(_ s: SessionStatus) -> Color {
         switch s {
         case .needsInput, .needsPermission: return .orange
+        case .canArchive: return .teal
         case .running: return .green
         case .readyToComplete, .completing: return .green
         case .building, .buildQueued: return .mint
         case .comments: return .purple
         case .approved: return .mint
         case .inReview, .draft, .inPR: return .blue
+        case .reviewing: return .cyan
         case .inProgress: return .indigo
         case .resolved: return .green
         case .idle: return .teal
@@ -156,7 +158,7 @@ struct SessionBadgePills: View {
             StatusPill(status: .needsInput, compact: compact).help("Asks you: \(ask.question)")
         }
         if !session.isWorkingNow, !badges.needsUser, model.asksToArchive(session) {
-            StatusPill(status: .needsInput, compact: compact, label: "Needs you")
+            StatusPill(status: .canArchive, compact: compact)
                 .help("Its work is done: open it to archive it or keep it")
         }
         if let work = badges.work {

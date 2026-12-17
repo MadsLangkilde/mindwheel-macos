@@ -20,8 +20,10 @@ public enum SessionTitle {
 
 /// Where a Build session stands, from its process and the work it is about. Ordered by how much it needs the user.
 public enum SessionStatus: String, Sendable, CaseIterable {
-    case needsInput, needsPermission, running, completing, readyToComplete, comments, building, buildQueued, approved, inReview, draft
+    case needsInput, needsPermission, running, completing, readyToComplete, comments, building, buildQueued, approved, inReview, reviewing, draft
     case inPR, inProgress, notStarted, resolved, checking, idle, notRunning, done
+    /// Its work is done and all it waits for is the user's yes to archive it: not something that needs them now.
+    case canArchive
 
     public var label: String {
         switch self {
@@ -34,7 +36,8 @@ public enum SessionStatus: String, Sendable, CaseIterable {
         case .buildQueued: return "Build queued"
         case .comments: return "Comments to answer"
         case .approved: return "Approved"
-        case .inReview: return "In review"
+        case .inReview: return "Your PR in review"
+        case .reviewing: return "You're reviewing"
         case .draft: return "Draft PR"
         case .inPR: return "In PR"
         case .inProgress: return "In progress"
@@ -44,6 +47,7 @@ public enum SessionStatus: String, Sendable, CaseIterable {
         case .idle: return "Idle"
         case .notRunning: return "Not running"
         case .done: return "Done"
+        case .canArchive: return "Can be archived"
         }
     }
 
@@ -74,10 +78,11 @@ public enum SessionStatus: String, Sendable, CaseIterable {
         }
     }
 
-    /// A question or a refused tool wins over everything; then a running turn; then the work's own stage.
-    public static func of(_ crew: CrewSessionState, pr: PRState?, workDone: Bool) -> SessionStatus {
+    /// A question or a refused tool wins over everything; then a running turn; then the work's own stage. A
+    /// question that only asks whether to archive it (`archiveOnly`) says it can be archived.
+    public static func of(_ crew: CrewSessionState, pr: PRState?, workDone: Bool, archiveOnly: Bool = false) -> SessionStatus {
         switch crew {
-        case .waiting: return .needsInput
+        case .waiting: return archiveOnly ? .canArchive : .needsInput
         case .blocked: return .needsPermission
         case .working: return .running
         default: break
@@ -122,7 +127,7 @@ public struct SessionBadges: Equatable, Sendable {
     ///   - linked: the session is about a work item, a PR of the user's or a review.
     ///   - known: the tracker data that says where that work stands has loaded.
     public static func of(_ crew: CrewSessionState, linked: Bool, known: Bool, pr: SessionStatus.PRState?,
-                          item: MyWork.Stage?, workDone: Bool) -> SessionBadges {
+                          item: MyWork.Stage?, workDone: Bool, archiveOnly: Bool = false) -> SessionBadges {
         var work: SessionStatus?
         if linked {
             if workDone { work = .done }
@@ -132,7 +137,7 @@ public struct SessionBadges: Equatable, Sendable {
         }
         let activity: SessionStatus?
         switch crew {
-        case .waiting: activity = .needsInput
+        case .waiting: activity = archiveOnly ? .canArchive : .needsInput
         case .blocked: activity = .needsPermission
         case .working: activity = .running
         case .idle: activity = work == nil ? .idle : nil
@@ -281,5 +286,12 @@ public struct CompletedPRs: Codable, Equatable, Sendable {
 
     public static func decode(_ json: String) throws -> CompletedPRs {
         try JSONDecoder().decode(CompletedPRs.self, from: Data(json.utf8))
+    }
+}
+
+/// A question that only offers to archive the session (the finished check's `Archive this session`, `Keep it open`).
+public enum ArchiveOffer {
+    public static func isOffer(_ options: [String]) -> Bool {
+        options.contains { $0.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("archive") }
     }
 }

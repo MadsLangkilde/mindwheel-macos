@@ -248,6 +248,7 @@ public struct KBIndex: Sendable {
                 }
             }
         }
+        for id in MeetingCopies.extras(in: Array(entries.values)) { entries[id] = nil }
         var index = KBIndex(root: root, projects: projects, entries: entries, groups: groups(of: projects, titles: groupTitles))
         index.overviewSpansAll = layout.isSplit
         return index

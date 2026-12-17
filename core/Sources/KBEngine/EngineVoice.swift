@@ -225,6 +225,7 @@ extension MindWheelEngine {
         realtimeRelays[c.id] = relay
         let title = index.projects.first { $0.id == c.scope }?.title
         let instructions = RealtimeTools.instructions + (title.map { " The current project is \($0)." } ?? "")
+            + VoiceLanguageNote.text(prefs.language)
         relay.connect(model: prefs.model(for: provider), key: key, voice: prefs.apiVoice(for: provider), instructions: instructions)
     }
 
@@ -271,7 +272,7 @@ extension MindWheelEngine {
             self.recordSpoken(role: role, text: text, in: c)
         }
         relay.connect(model: prefs.model(for: provider), key: key, voice: prefs.apiVoice(for: provider),
-                      instructions: SessionVoice.instructions(session: s?.title, project: project))
+                      instructions: SessionVoice.instructions(session: s?.title, project: project) + VoiceLanguageNote.text(prefs.language))
         return c
     }
 

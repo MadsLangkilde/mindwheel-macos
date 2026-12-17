@@ -229,8 +229,12 @@ private struct WaitingSessionCard: View {
                 ForEach(waiting.chat.denials, id: \.self) { d in
                     Text(d).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(2)
                 }
-                Button("Allow for That Session") { model.allowDenied(in: waiting) }
-                    .help(waiting.chat.denials.map(AppModel.allowPattern).joined(separator: ", "))
+                ChipRow {
+                    Button("Allow for That Session") { model.allowDenied(in: waiting) }
+                        .help(waiting.chat.denials.map(AppModel.allowPattern).joined(separator: ", "))
+                    Button("Dismiss") { model.dismissDenials(in: waiting) }
+                        .help("It isn't needed; stop asking. Nothing is said to \(Brain.name).")
+                }
             }
         } else if let last = shownReply, !open {
             collapsed(last)
@@ -306,7 +310,7 @@ private struct WaitingSessionCard: View {
         if waiting.role == .member, from.role != .lead, let lead = model.session(waiting.parentID) {
             parts.append("under “\(SessionTitle.split(lead.title).text)”")
         }
-        parts.append(waiting.crewState.label)
+        parts.append(waiting.stateLabel)
         return parts.joined(separator: " · ")
     }
 

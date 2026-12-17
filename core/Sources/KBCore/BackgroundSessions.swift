@@ -154,7 +154,9 @@ public enum ClaudeTranscript {
         public var at: Date?
     }
 
-    public static func entries(_ lines: [String]) -> [Entry] {
+    /// `skipping`: lines written by that app (`entrypoint`), such as MindWheel's own (`sdk-cli`) in a session it
+    /// shares with Claude desktop.
+    public static func entries(_ lines: [String], skipping: String? = nil) -> [Entry] {
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         var out: [Entry] = []
@@ -162,6 +164,7 @@ public enum ClaudeTranscript {
             guard let data = line.data(using: .utf8),
                   let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   (o["isSidechain"] as? Bool) != true, (o["isMeta"] as? Bool) != true,
+                  skipping == nil || o["entrypoint"] as? String != skipping,
                   let message = o["message"] as? [String: Any] else { continue }
             let at = (o["timestamp"] as? String).flatMap { iso.date(from: $0) }
             switch o["type"] as? String {

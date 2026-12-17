@@ -68,6 +68,8 @@ final class AppModel {
 
     var document: EntryDocument?
     var isEditing = false
+    /// Suggestions being added with a note, while Claude works the note in.
+    var addingSuggestions: Set<EntryID> = []
     var diskConflict: DiskConflict?
     var showUnsavedPrompt = false
     var newEntryRequest: NewEntryRequest?
@@ -331,6 +333,8 @@ final class AppModel {
     var prBusy: Set<Int> = []
     /// Under Test, per scope: the session whose version is built and delivered; none for this Mac's own version.
     var testBuildFrom: [String: String] = [:]
+    /// Under Test, per scope: what it can build from, once looked up (cached by the engine for a minute).
+    var testSources: [String: BuildSources] = [:]
     /// Pull requests completed (or set to complete by themselves) here, so their Complete asks go away at once,
     /// before the pull request list catches up.
     var prsCompletedHere: Set<Int> = []

@@ -86,6 +86,16 @@ public final class WorkSession: Identifiable {
     public var background: BackgroundRun?
     /// It asked the user to trust folders in Claude Code (`kb crew trust`) and waits for the answer.
     public var trustAsk: TrustAsk?
+    public var startedIn: OutsideSession.Origin?
+    public var carry: OutsideSession.Carry?
+    public var outsideID: String?
+    /// Shared with where it was started, which said something since MindWheel's Claude last read it: the next
+    /// message starts Claude again so it reads it.
+    @ObservationIgnored var sharedStale = false
+    /// A repository it works in that isn't a project in MindWheel, offered to be added (`ForeignFolders`).
+    public var foreignFolder: String?
+    /// Repositories already looked at for that offer.
+    @ObservationIgnored var foldersSeen: Set<String> = []
     /// Its state in `claude agents`, while it is a background session.
     public var backgroundState: CrewSessionState = .stopped
     /// What it waits for in Claude Code while blocked, read from `claude logs` or its transcripts.
@@ -157,6 +167,10 @@ public final class WorkSession: Identifiable {
         ask = record.ask ?? false
         background = record.background
         trustAsk = record.trustAsk
+        startedIn = record.startedIn
+        carry = record.carry
+        outsideID = record.outsideID
+        transcriptRead = record.transcriptRead ?? 0
         chat.showsTools = true
         chat.items = record.messages.map {
             ClaudeChat.Item(role: ClaudeChat.Role(rawValue: $0.role) ?? .status, text: $0.text, attachments: $0.attachments ?? [], at: $0.at,
@@ -172,6 +186,10 @@ public final class WorkSession: Identifiable {
         var r = baseRecord
         r.prOutcome = prOutcome
         r.trustAsk = trustAsk
+        r.startedIn = startedIn
+        r.carry = carry
+        r.outsideID = outsideID
+        r.transcriptRead = carry == .together ? transcriptRead : nil
         return r
     }
 
@@ -228,6 +246,17 @@ public final class WorkSession: Identifiable {
         guard let q = openQuestion, let c = MarkdownBlocks.trailingChoices(q.text) else { return nil }
         return (q.id, c.multi, c.options)
     }
+
+    /// All it waits on the user for is whether to archive it: it asked to be archived, or its question only offers
+    /// that. It shows as "Can be archived", not as needing the user.
+    public var waitsOnlyToArchive: Bool {
+        guard crewState == .waiting, overviewAsk == nil, trustAsk == nil else { return false }
+        if archiveAsk { return true }
+        return waitingChoices.map { ArchiveOffer.isOffer($0.options) } ?? false
+    }
+
+    /// The state in words: "Can be archived" rather than "Needs you" when that is all it waits for.
+    public var stateLabel: String { waitsOnlyToArchive ? SessionStatus.canArchive.label : crewState.label }
 
     /// What the overview shows: working, waiting on the user, refused a tool, idle or not running.
     public var crewState: CrewSessionState {

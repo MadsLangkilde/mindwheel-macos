@@ -126,7 +126,7 @@ struct BuildView: View {
                 model.engine.sessions.loadIfNeeded()
                 model.buildLayout.prune { item in
                     item == AppModel.testTag || item == AppModel.readyTag || item.hasPrefix(AppModel.factoryTag)
-                        || item.hasPrefix("pr:") || model.session(item) != nil
+                        || item.hasPrefix("pr:") || item.hasPrefix(AppModel.outsideTag) || model.session(item) != nil
                 }
                 let pick = model.buildLayout.appeared(selection: model.buildSelection) { model.openSessionWindow($0) }
                 if pick != model.buildSelection { model.buildSelection = pick }
@@ -164,6 +164,8 @@ struct BuildPaneContent: View {
         } else if let item, item.hasPrefix(AppModel.factoryTag) {
             let id = String(item.dropFirst(AppModel.factoryTag.count))
             FactoryView(factoryID: id.isEmpty ? nil : id).id(item)
+        } else if let raw = item, raw.hasPrefix(AppModel.outsideTag) {
+            OutsideSessionView(id: String(raw.dropFirst(AppModel.outsideTag.count))).id(raw)
         } else if let raw = item, raw.hasPrefix("pr:"), let id = Int(raw.dropFirst(3)) {
             PullRequestDetailView(id: id, inBuild: true).id(id)
         } else if let s = model.session(item), s.role != .overseer {
@@ -232,6 +234,7 @@ private struct PanelDivider: View {
 struct BuildSidebar: View {
     @Environment(AppModel.self) private var model
     @State private var showArchived = false
+    @State private var showIgnored = false
     @State private var showQuestions = true
     @AppStorage("buildCollapsedLeads") private var collapsedRaw = ""
     private static let overviewTag = "overview"
@@ -331,7 +334,8 @@ struct BuildSidebar: View {
         let all = model.topLevelBuildSessions
         let top = all.filter { inScope($0.project) && !(FactoryLoop.factoryID(about: $0.about).map(listedFactories.contains) ?? false) }
         let archived = model.archivedBuildSessions.filter { inScope($0.project) }
-        let rows = rowIDs(factories: factories, top: top, archived: archived)
+        let outside = model.outsideSessions.filter { inScope($0.project) }
+        let rows = rowIDs(factories: factories, top: top, archived: archived) + outside.map { AppModel.outsideTag + $0.id }
         return VStack(spacing: 0) {
             ListSearchField(key: .buildSessions, prompt: "Search sessions")
             ScrollViewReader { proxy in
@@ -355,15 +359,9 @@ struct BuildSidebar: View {
                                 CrewSessionRow(session: s, showScope: false).padding(.leading, 18).runningRow(model.isWorking(s), id: s.id).tag(s.id).crewContextMenu(s)
                             }
                         }
+                        NewFactoryRow()
                     } header: {
-                        HStack {
-                            Text("Software Factories")
-                            Spacer()
-                            HeaderButton(systemImage: "plus", help: "New software factory") {
-                                model.factoryEditor = FactoryEditRequest(factoryID: nil)
-                            }
-                        }
-                        .sessionHeaderSpacing()
+                        Text("Software Factories").sessionHeaderSpacing()
                     }
                 }
                 if !query.isEmpty {
@@ -387,7 +385,7 @@ struct BuildSidebar: View {
                         }
                     }
                 } else {
-                    if top.isEmpty {
+                    if top.isEmpty, outside.isEmpty {
                         Section("Sessions") {
                             if all.isEmpty {
                                 Text("No sessions yet").foregroundStyle(.secondary).font(.callout)
@@ -398,11 +396,14 @@ struct BuildSidebar: View {
                             }
                         }
                     }
-                    ForEach(ScopeSections.split(top, order: model.index.projects.map(\.id)) { $0.project }, id: \.scope) { section in
+                    ForEach(scopeSections(top, outside), id: \.scope) { section in
                         FoldableSection(isExpanded: scopeExpanded(section.scope), headerSpacing: true) {
                             ForEach(section.items) { s in sessionRows(s) }
+                            ForEach(section.outside) { o in
+                                OutsideSessionRow(session: o).padding(.leading, 16).runningRow(false, id: AppModel.outsideTag + o.id).tag(AppModel.outsideTag + o.id)
+                            }
                         } header: {
-                            ScopeSectionHeader(scope: section.scope, sessions: section.items)
+                            ScopeSectionHeader(scope: section.scope, sessions: section.items, outside: section.outside.count)
                         }
                     }
                     let questions = model.questionBuildSessions.filter { inScope($0.project) }
@@ -416,6 +417,7 @@ struct BuildSidebar: View {
                                 .help("Sessions started with Ask MindWheel or a question, apart from the work")
                         }
                     }
+                    ignoredSection(inScope)
                     if !archived.isEmpty {
                         FoldableSection(isExpanded: $showArchived, headerSpacing: true) {
                             ForEach(archived) { s in
@@ -454,6 +456,7 @@ struct BuildSidebar: View {
                 }
                 .help("Tasks straight into the tracker, one per line, without a session; queue them in a factory if you like")
                 Spacer()
+                OutsideSourcesFilter()
                 Menu {
                     Button("Strategies…") { model.strategiesSheet = StrategiesSheetRequest() }
                     Toggle("Show My Work on the Right", isOn: Binding(
@@ -469,6 +472,37 @@ struct BuildSidebar: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
         }
+    }
+
+    /// Sessions started outside MindWheel that the user chose to ignore, to bring back from here.
+    @ViewBuilder
+    private func ignoredSection(_ inScope: @escaping (String?) -> Bool) -> some View {
+        let ignored = model.engine.sessions.outsideHidden.filter { inScope($0.project) }
+        if !ignored.isEmpty {
+            FoldableSection(isExpanded: $showIgnored, headerSpacing: true) {
+                ForEach(ignored) { o in
+                    OutsideSessionRow(session: o).runningRow(false, id: AppModel.outsideTag + o.id).tag(AppModel.outsideTag + o.id)
+                }
+            } header: {
+                Text("Ignored · \(ignored.count)")
+                    .help("Sessions started in a terminal, Claude desktop or another app that you chose to ignore")
+            }
+        }
+    }
+
+    /// The scopes' sections: MindWheel's sessions, then the ones started in a terminal or Claude desktop there.
+    private func scopeSections(_ top: [WorkSession], _ outside: [OutsideSession])
+        -> [(scope: String?, items: [WorkSession], outside: [OutsideSession])] {
+        let order = model.index.projects.map(\.id)
+        var out = ScopeSections.split(top, order: order) { $0.project }.map { (scope: $0.scope, items: $0.items, outside: [OutsideSession]()) }
+        for section in ScopeSections.split(outside, order: order, scope: { $0.project }) {
+            if let i = out.firstIndex(where: { $0.scope == section.scope }) {
+                out[i].outside = section.items
+            } else {
+                out.append((scope: section.scope, items: [], outside: section.items))
+            }
+        }
+        return out
     }
 
     /// Every row in order, so the list can animate rows coming and going.
@@ -516,10 +550,13 @@ struct ScopeSectionHeader: View {
     let scope: String?
     let sessions: [WorkSession]
     var found = false
+    /// Sessions started in a terminal or Claude desktop in it.
+    var outside = 0
 
     var body: some View {
         let needs = sessions.reduce(0) { n, s in
-            n + (s.crewState.needsUser ? 1 : 0) + (s.role == .lead ? model.members(of: s).filter(\.crewState.needsUser).count : 0)
+            n + (s.crewState.needsUser && !s.waitsOnlyToArchive ? 1 : 0)
+                + (s.role == .lead ? model.members(of: s).filter { $0.crewState.needsUser && !$0.waitsOnlyToArchive }.count : 0)
         }
         HStack(spacing: 6) {
             Image(systemName: scope == nil ? "questionmark.folder" : "folder")
@@ -527,7 +564,8 @@ struct ScopeSectionHeader: View {
                 if let project { Text(title) + Text("  \(project)").foregroundStyle(.tertiary) }
                 Text(title)
             }
-            Text(found ? "\(sessions.count) found" : "\(sessions.count)").foregroundStyle(.tertiary).monospacedDigit()
+            Text(found ? "\(sessions.count) found" : "\(sessions.count)" + (outside > 0 ? " + \(outside) outside" : ""))
+                .foregroundStyle(.tertiary).monospacedDigit()
             Spacer(minLength: 0)
             if needs > 0 {
                 Text("\(needs)").font(.caption2.weight(.bold)).foregroundStyle(.white)

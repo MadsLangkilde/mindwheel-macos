@@ -134,9 +134,10 @@ extension SessionHub {
         engine.report("“\(lead.title)” started “\(title)” in Claude Code; it shows under it.")
     }
 
-    /// Reads what was added to its transcript since the last read; true when there was something.
+    /// Reads what was added to its transcript since the last read; true when there was something. `skipping`: lines
+    /// that app wrote (MindWheel's own in a shared session); `from`: who the user lines came from.
     @discardableResult
-    func readTranscript(_ s: WorkSession) -> Bool {
+    func readTranscript(_ s: WorkSession, skipping: String? = nil, from: String? = nil) -> Bool {
         guard let file = transcriptFile(s), let h = try? FileHandle(forReadingFrom: file) else { return false }
         defer { try? h.close() }
         let size = (try? h.seekToEnd()) ?? 0
@@ -147,7 +148,7 @@ extension SessionHub {
         let whole = data[data.startIndex...lastNewline]
         s.transcriptRead += UInt64(whole.count)
         let lines = String(decoding: whole, as: UTF8.self).split(separator: "\n").map(String.init)
-        let entries = ClaudeTranscript.entries(lines)
+        let entries = ClaudeTranscript.entries(lines, skipping: skipping)
         guard !entries.isEmpty else { return false }
         for e in entries {
             if e.role == .user, let i = s.backgroundEcho.firstIndex(where: { Self.sameMessage($0, e.text) }) {
@@ -155,7 +156,7 @@ extension SessionHub {
                 continue
             }
             let role: ClaudeChat.Role = e.role == .user ? .user : e.role == .assistant ? .assistant : .tool
-            s.chat.items.append(.init(role: role, text: e.text, at: e.at))
+            s.chat.items.append(.init(role: role, text: e.text, at: e.at, from: role == .user ? from : nil))
         }
         s.updated = entries.last?.at ?? Date()
         return true

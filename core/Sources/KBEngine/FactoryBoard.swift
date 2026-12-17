@@ -36,8 +36,12 @@ extension FactoryLoop {
     /// session ended with.
     public func waits(_ t: FactoryTask, in f: Factory) -> JSONValue? {
         if t.isActive, let q = f.run?.openQuestions.first(where: { $0.sessionID == t.sessionID }) {
-            return ["kind": "question", "question": .string(q.id.uuidString), "text": .string(q.text),
-                    "options": .array(q.options.map(JSONValue.string))]
+            var o: [String: JSONValue] = ["kind": "question", "question": .string(q.id.uuidString), "text": .string(q.text),
+                                          "options": .array(q.options.map(JSONValue.string))]
+            if let p = engine.questionPreviews(q) {
+                o["previews"] = ["id": .string(p.id), "titles": .array(p.titles.map(JSONValue.string))]
+            }
+            return .object(o)
         }
         let s = sessions.session(t.sessionID)
         func review() -> JSONValue? {
@@ -128,6 +132,7 @@ extension FactoryLoop {
             if !t.strategy.isEmpty { o["strategy"] = .string(t.strategy) }
             if let w = waits(t, in: f) { o["waits"] = w }
             if let l = landing(t) { o["landing"] = Self.landingJSON(l) }
+            if FactoryLane.canFinish(t, lane: lane, busy: s?.isWorkingNow ?? false) { o["canFinish"] = true }
             return .object(o)
         }
         func next(_ i: TrackerBacklog.Item) -> JSONValue {
@@ -358,6 +363,25 @@ extension FactoryLoop {
         // Nothing is kept of one left before anything is written in it.
         if message == nil, s.keeping == nil { s.keeping = .undecided }
         return s
+    }
+
+    /// How a session about a factory works: it talks about the factory's work and gathers tasks with the user; the
+    /// factory does the work, never this session.
+    nonisolated static func sessionRules(_ f: Factory) -> String {
+        """
+        How this session works:
+        - You don't do the factory's work. Never start on a task here: no code changes, branches, worktrees, pull \
+        requests or sessions for it, even when a task looks small, unless the user says in so many words to do it in \
+        this session instead of the factory.
+        - When the user wants to make a list of tasks for the factory, gather them: each time, add what they said, show \
+        the whole list numbered, and say "Nothing is queued yet." Ask only what you need to make a task clear. Keep \
+        going until the user says the list is done and to hand it over (e.g. "that's it, start it", "queue them").
+        - Only then queue them, once: `kb factory queue --title "…" --title "…"` (in the order to take them; add \
+        `--start` only if the user asked to start the factory too). You get a message with what was made; tell the user \
+        in a sentence. Never say the factory got or started something before that message came.
+        - Say plainly what you did and didn't do. When unsure whether the user means "add to the list" or "hand it \
+        over", it's "add to the list": ask before queueing.
+        """
     }
 
     /// What a session about the factory is told about it, in front of the first message.

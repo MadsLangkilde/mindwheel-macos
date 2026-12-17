@@ -22,14 +22,33 @@ extension MindWheelEngine {
         return (id, list.map(\.title))
     }
 
+    /// A factory question's things to look at: the images and pages its text links to or names, in the asking
+    /// session's folders.
+    public func questionPreviews(_ q: FactoryQuestion) -> (id: String, titles: [String])? {
+        guard let s = sessions.session(q.sessionID) else { return nil }
+        let list = q.text.contains("```preview") ? ChoicePreview.all(in: q.text) : linkedPreviews(s, q.text, asked: true)
+        guard !list.isEmpty else { return nil }
+        let id = ChoicePreview.folderID(session: s.id, item: q.id.uuidString)
+        let folder = previewFolder(id)
+        if !FileManager.default.fileExists(atPath: folder.appendingPathComponent("index.html").path) {
+            writePreviews(list, into: folder, base: s.workingDirectory)
+        }
+        return (id, list.map(\.title))
+    }
+
     /// The images and pages a question links to that exist, when it has no ```previews block: shown the same way.
-    public func linkedPreviews(_ s: WorkSession, _ text: String) -> [ChoicePreview] {
+    public func linkedPreviews(_ s: WorkSession, _ text: String, asked: Bool = false) -> [ChoicePreview] {
         let lower = text.lowercased()
         guard ChoicePreview.imageTypes.union(ChoicePreview.pageTypes).contains(where: { lower.contains("." + $0) }),
-              OpenQuestion.waitsOnUser(text) || OpenQuestion.of(text) != nil else { return [] }
-        return ChoicePreview.linked(in: text).filter { p in
-            let url = resolve(p.path, base: s.workingDirectory)
-            return Self.fileSize(url).map { $0 > 0 } ?? false
+              asked || OpenQuestion.waitsOnUser(text) || OpenQuestion.of(text) != nil else { return [] }
+        // A relative path may be in the session's own copy of the code (a worktree) rather than where it started.
+        let bases = [s.workingDirectory] + s.folders.map { URL(fileURLWithPath: $0) }
+        return ChoicePreview.linked(in: text).compactMap { p in
+            for base in bases {
+                let url = resolve(p.path, base: base)
+                if Self.fileSize(url).map({ $0 > 0 }) ?? false { return ChoicePreview(title: p.title, path: url.path) }
+            }
+            return nil
         }
     }
 
@@ -92,9 +111,20 @@ extension MindWheelEngine {
         return url.standardizedFileURL.resolvingSymlinksInPath()
     }
 
+    /// In a hidden folder (`.git`, `.ssh`…). Worktrees under `.claude/worktrees` or `.worktrees` are the sessions' own
+    /// copies of the code, not hidden.
+    nonisolated static func hidden(_ components: [String]) -> Bool {
+        for (i, c) in components.enumerated() where c.hasPrefix(".") && c.count > 1 {
+            if c == ".worktrees" { continue }
+            if c == ".claude", i + 1 < components.count, components[i + 1] == "worktrees" { continue }
+            return true
+        }
+        return false
+    }
+
     /// The size of a regular file outside hidden folders, else nil.
     static func fileSize(_ url: URL) -> Int? {
-        guard !url.pathComponents.contains(where: { $0.hasPrefix(".") && $0.count > 1 }),
+        guard !hidden(url.pathComponents),
               let a = try? FileManager.default.attributesOfItem(atPath: url.path),
               a[.type] as? FileAttributeType == .typeRegular else { return nil }
         return a[.size] as? Int

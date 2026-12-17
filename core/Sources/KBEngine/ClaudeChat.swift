@@ -54,13 +54,16 @@ public final class ClaudeChat {
     public private(set) var commands: [String] = []
     /// The commands described, from Claude Code's `commands_changed` line.
     public private(set) var commandInfos: [CommandInfo] = []
-    /// Tool calls refused in the last turn, as `Tool(detail)`.
+    /// Tool calls refused and not dealt with yet, as `Tool(detail)` (`PendingDenials`): they stay through the
+    /// user's replies until allowed, dismissed, or the same kind of call runs.
     public private(set) var denials: [String] = []
     /// What this conversation's turns have used, across restarts of its process (Claude Code's estimate, in US dollars).
     public var spentUSD: Double { spentBefore + (session?.costUSD ?? 0) }
     /// What earlier processes of this conversation used.
     @ObservationIgnored public var spentBefore: Double = 0
-    private var deniedThisTurn = false
+    /// What this turn refused, and the calls it made (`Bash(<command>)` or the tool's name).
+    private var refusedThisTurn: [String] = []
+    private var ranThisTurn: [String] = []
     /// Session windows show each tool call as a `.tool` item; other chats only show the activity.
     @ObservationIgnored public var showsTools = false
 
@@ -150,7 +153,6 @@ public final class ClaudeChat {
             retry.clear()
             if let tag { pendingTags.insert(tag) }
         }
-        denials = []
         if hideReply ?? !show, let tag { hiddenTags.insert(tag) }
         pending += 1
         session.send(text, tag: tag, images: images)
@@ -205,7 +207,7 @@ public final class ClaudeChat {
         return (shown.text, shown.display, shown.attachments)
     }
 
-    /// The refusals were dealt with (allowed): nothing waits on the user for them any more.
+    /// The refusals were dealt with (allowed or dismissed): nothing waits on the user for them any more.
     public func clearDenials() { denials = [] }
 
     func noteDenied(_ list: [String]) { denials = list }
@@ -233,6 +235,7 @@ public final class ClaudeChat {
         stop()
         items = []
         sessionID = nil
+        denials = []
         lastError = nil
         lastShown = nil
         retry.clear()
@@ -253,6 +256,8 @@ public final class ClaudeChat {
             activity = nil
         case .usage(let u):
             Self.onUsage?(u)
+        case .toolPaths:
+            break
         case .limited(let l):
             turnLimit = l
             Self.onLimit?(self, l)
@@ -271,8 +276,10 @@ public final class ClaudeChat {
         case .toolUse(let name):
             noteOutput()
             activity = name
+            if name != "Bash" { ranThisTurn.append(name) }
         case .toolDetail(let name, let summary):
             noteOutput()
+            if name == "Bash" { ranThisTurn.append("Bash(\(summary.components(separatedBy: "\t").last ?? ""))") }
             activity = "\(name): \(summary)"
             if showsTools && !isHiddenTurn { items.append(Item(role: .tool, text: "\(name)\t\(summary)")) }
         case .commands(let list):
@@ -281,12 +288,11 @@ public final class ClaudeChat {
             commandInfos = list
             Self.onCommandInfos?(list)
         case .denied(let list):
-            denials = list
-            deniedThisTurn = true
+            refusedThisTurn += list
         case .turnResult(let text, let isError, let tag):
-            // A turn that ended without a refusal means Claude went on without that tool: nothing waits on the user.
-            if !deniedThisTurn { denials = [] }
-            deniedThisTurn = false
+            denials = PendingDenials.after(pending: denials, refused: refusedThisTurn, ran: ranThisTurn)
+            refusedThisTurn = []
+            ranThisTurn = []
             pending = max(0, pending - 1)
             selfStarted = false
             activity = nil

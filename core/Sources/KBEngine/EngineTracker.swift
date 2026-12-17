@@ -29,7 +29,7 @@ extension MindWheelEngine {
             sessions.loadIfNeeded()
             let running = factories.list.filter(\.isRunning)
             let questions = factories.allOpenQuestions().count
-            let waiting = sessions.list.filter { !sessions.sessionArchived($0) && $0.crewState.needsUser }
+            let waiting = sessions.list.filter { !sessions.sessionArchived($0) && $0.crewState.needsUser && !$0.waitsOnlyToArchive }
             var parts: [String] = []
             if proposed > 0 { parts.append(ActionText.count(proposed, "proposed fact")) }
             if mine > 0 { parts.append(ActionText.count(mine, "follow-up") + " on you") }

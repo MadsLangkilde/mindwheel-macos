@@ -253,24 +253,32 @@ struct NewNoteSheet: View {
 
 // MARK: Suggestions
 
-/// What sessions and notes suggest for the knowledge base, each added or dismissed with one click.
+/// What sessions and notes suggest for the knowledge base, each added or dismissed with one click. A note on one
+/// is worked into it by Claude before it is added.
 struct SuggestionCards: View {
     @Environment(AppModel.self) private var model
     let origins: Set<String>
     var title = "Suggested for your knowledge base"
     /// Space around the cards when they show, for places that have none of their own.
     var inset: CGFloat = 0
+    @State private var notes: [EntryID: String] = [:]
 
     var body: some View {
         let items = model.engine.suggestions(from: origins)
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                HStack {
+                AdaptiveCardLayout(spacing: 10, stackedSpacing: 6, minInfoWidth: 180) {
                     Label(title, systemImage: "lightbulb").font(.callout.weight(.semibold))
-                    Spacer()
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     if items.count > 1 {
-                        Button("Add All") { model.approveInbox(items.map(\.id)) }
-                            .controlSize(.small)
+                        HStack(spacing: 6) {
+                            Button("Dismiss All") { model.rejectInbox(items.map(\.id)) }
+                            Button("Add All") { model.approveInbox(items.map(\.id)) }
+                        }
+                        .controlSize(.small)
+                        .fixedSize()
+                        .disabled(!model.addingSuggestions.isEmpty)
                     }
                 }
                 ForEach(items) { e in card(e) }
@@ -284,27 +292,48 @@ struct SuggestionCards: View {
     }
 
     private func card(_ e: KBEntry) -> some View {
-        AdaptiveCardLayout(spacing: 10, stackedSpacing: 6, minInfoWidth: 200) {
-            VStack(alignment: .leading, spacing: 3) {
+        let note = notes[e.id, default: ""]
+        let adding = model.addingSuggestions.contains(e.id)
+        let hasNote = !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return VStack(alignment: .leading, spacing: 6) {
+            AdaptiveCardLayout(spacing: 10, stackedSpacing: 6, minInfoWidth: 200) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        if let s = e.proposedSection { SectionChip(section: s) }
+                        Text(e.title).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if !e.summary.isEmpty {
+                        Text(e.summary).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let r = e.reason, !r.isEmpty {
+                        Text(r).font(.caption).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture { model.selectEntry(e.id) }
                 HStack(spacing: 6) {
-                    if let s = e.proposedSection { SectionChip(section: s) }
-                    Text(e.title).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
+                    if adding { ProgressView().controlSize(.small) }
+                    Button(hasNote ? "Add with Note" : "Add") { add(e) }
+                        .buttonStyle(.borderedProminent).controlSize(.small)
+                        .help(hasNote ? "\(Brain.name) works your note into it, then it is added" : "Add it as it is")
+                    Button("Dismiss") { model.rejectInbox([e.id]) }.controlSize(.small)
                 }
-                if !e.summary.isEmpty {
-                    Text(e.summary).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                if let r = e.reason, !r.isEmpty {
-                    Text(r).font(.caption).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
-                }
+                .fixedSize()
+                .disabled(adding)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .onTapGesture { model.selectEntry(e.id) }
-            HStack(spacing: 6) {
-                Button("Add") { model.approveInbox([e.id]) }.buttonStyle(.borderedProminent).controlSize(.small)
-                Button("Dismiss") { model.rejectInbox([e.id]) }.controlSize(.small)
-            }
-            .fixedSize()
+            TextField("Note to work in when adding (optional)", text: Binding(
+                get: { notes[e.id, default: ""] }, set: { notes[e.id] = $0 }), axis: .vertical)
+                .textFieldStyle(.roundedBorder)
+                .font(.callout)
+                .lineLimit(1...6)
+                .disabled(adding)
+                .onSubmit { if hasNote { add(e) } }
         }
+    }
+
+    private func add(_ e: KBEntry) {
+        let note = notes[e.id, default: ""]
+        model.addSuggestion(e, note: note) { added in if added { notes[e.id] = nil } }
     }
 }
