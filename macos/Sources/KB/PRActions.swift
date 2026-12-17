@@ -121,6 +121,9 @@ extension AppModel {
     /// The pull request a review session is about (`pr:<id>`).
     func reviewedPR(_ s: WorkSession) -> Int? { Self.number(s.about ?? "", "pr:") }
 
+    /// The session's pull request on the web: its own, or the one it reviews.
+    func pullRequestWebURL(_ s: WorkSession) -> URL? { engine.sessions.pullRequestWebURL(s).flatMap(URL.init(string:)) }
+
     func castVote(_ vote: ReviewVote, on prID: Int, from session: WorkSession?) {
         let cli = cli
         Task {

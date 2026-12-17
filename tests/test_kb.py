@@ -700,6 +700,33 @@ class FollowupBacklogSettingsTest(KbTestCase):
             kb.ado_request, kb.ado_pat = orig
         self.assertEqual([(p["id"], p["status"]) for p in states], [(1, "completed"), (2, "abandoned"), (3, "unknown")])
 
+    def test_pr_state_reports_others_activity_on_an_active_pr(self):
+        self.cli("settings", "set", "tracker", json.dumps({"kind": "azure-devops", "organization": "O", "project": "P"}))
+
+        def fake(method, url, pat, body=None, content_type="application/json"):
+            if "connectionData" in url:
+                return {"authenticatedUser": {"providerDisplayName": "Me Reviewer",
+                                              "properties": {"Account": {"$value": "me@example.com"}}}}
+            if url.endswith("/threads?api-version=7.1"):
+                return {"value": [
+                    {"id": 7, "status": "fixed", "comments": [
+                        {"author": {"uniqueName": "me@example.com", "displayName": "Me Reviewer"}, "publishedDate": "2026-01-02T10:00:00Z"},
+                        {"author": {"uniqueName": "dev@example.com", "displayName": "Dev"}, "publishedDate": "2026-01-02T11:00:00Z"}]},
+                    {"id": 8, "status": "active", "comments": [
+                        {"author": {"uniqueName": "me@example.com"}, "publishedDate": "2026-01-03T09:00:00Z"}]},
+                    {"id": 9, "comments": [{"commentType": "system", "content": "pushed"}]}]}
+            return {"pullRequestId": 5, "status": "active", "title": "PR 5",
+                    "repository": {"id": "r1", "name": "app", "project": {"name": "P"}},
+                    "lastMergeSourceCommit": {"commitId": "abc"}}
+        orig = (kb.ado_request, kb.ado_pat)
+        kb.ado_request, kb.ado_pat = fake, (lambda: "pat")
+        try:
+            [state] = kb.pr_states(self.root, [5])
+        finally:
+            kb.ado_request, kb.ado_pat = orig
+        self.assertEqual(state["url"], "https://dev.azure.com/O/P/_git/app/pullrequest/5")
+        self.assertEqual((state["head"], state["replied"], state["threads"]), ("abc", "2026-01-02T11:00:00Z", "7:fixed,8:active"))
+
     def test_pr_list_without_azure_devops_is_empty_and_needs_no_pat(self):
         orig = kb.ado_pat
         kb.ado_pat = lambda: self.fail("no PAT is needed without an Azure DevOps tracker")

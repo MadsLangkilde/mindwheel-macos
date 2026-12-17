@@ -4139,6 +4139,7 @@ def pr_states(root: Path, ids) -> list:
     pat = ado_pat()
     trackers = list(ado_trackers(root).keys())
     out = []
+    me: dict = {}
     for pr_id in ids:
         found = None
         for org, proj in trackers:
@@ -4152,9 +4153,54 @@ def pr_states(root: Path, ids) -> list:
         if not found:
             out.append({"id": pr_id, "status": "unknown", "title": ""})
             continue
-        out.append({"id": pr_id, "status": found.get("status", "unknown"), "title": found.get("title", ""),
-                    "closed": found.get("closedDate", "")})
+        entry = {"id": pr_id, "status": found.get("status", "unknown"), "title": found.get("title", ""),
+                 "closed": found.get("closedDate", ""), "url": pr_web_url(org, proj, found),
+                 "head": ((found.get("lastMergeSourceCommit") or {}).get("commitId") or "")}
+        if entry["status"] == "active":
+            if org not in me:
+                me[org] = ado_me_names(org, pat)
+            entry.update(pr_others_activity(api, pat, found, me[org]))
+        out.append(entry)
     return out
+
+
+def pr_web_url(org: str, proj: str, pr: dict) -> str:
+    repo = (pr.get("repository") or {}).get("name", "")
+    project = ((pr.get("repository") or {}).get("project") or {}).get("name") or proj
+    return (f"https://dev.azure.com/{org}/{urllib.parse.quote(project)}/_git/{urllib.parse.quote(repo)}"
+            f"/pullrequest/{pr.get('pullRequestId', '')}") if repo else ""
+
+
+def ado_me_names(org: str, pat: str) -> set:
+    """The names Azure DevOps shows for the PAT's owner: its email and display name, lower-cased."""
+    try:
+        user = ado_request("GET", f"https://dev.azure.com/{org}/_apis/connectionData", pat).get("authenticatedUser") or {}
+    except urllib.error.HTTPError:
+        return set()
+    account = ((user.get("properties") or {}).get("Account") or {}).get("$value") or ""
+    return {n.lower() for n in (account, user.get("providerDisplayName", "")) if n}
+
+
+def pr_others_activity(api: str, pat: str, pr: dict, me: set) -> dict:
+    """What others did on the comment threads: their latest comment, and each thread's status, so a review session
+    notices when the author answered or fixed what it raised."""
+    base = f"{api}/git/repositories/{pr['repository']['id']}/pullRequests/{pr['pullRequestId']}"
+    try:
+        raw = ado_request("GET", f"{base}/threads?api-version=7.1", pat).get("value", [])
+    except urllib.error.HTTPError:
+        return {}
+    replied, statuses = "", []
+    for t in raw:
+        comments = [c for c in t.get("comments") or [] if not c.get("isDeleted")]
+        if t.get("isDeleted") or not comments or comments[0].get("commentType") == "system":
+            continue
+        statuses.append(f"{t['id']}:{t.get('status') or 'unknown'}")
+        for c in comments:
+            a = c.get("author") or {}
+            if {(a.get("uniqueName") or "").lower(), (a.get("displayName") or "").lower()} & me:
+                continue
+            replied = max(replied, c.get("publishedDate") or "")
+    return {"replied": replied, "threads": ",".join(sorted(statuses))}
 
 
 def cmd_pr(a) -> int:

@@ -19,6 +19,14 @@ extension SessionHub {
 
     public func linkedPR(_ s: WorkSession) -> PullRequest? { linkedPRs(s).first }
 
+    /// The session's pull request on the web: its own, or the one it reviews.
+    public func pullRequestWebURL(_ s: WorkSession) -> String? {
+        if let own = linkedPR(s)?.url, !own.isEmpty { return own }
+        guard let id = Self.number(s.about ?? "", "pr:") else { return nil }
+        let url = myWork?.reviews.first { $0.id == id }?.url ?? engine.tracker.reviewInfo[id]?.url ?? ""
+        return url.isEmpty ? nil : url
+    }
+
     /// The pull requests that can be completed now: the session's own and, for a lead, those of the sessions under
     /// it, each with the session that made it.
     public func readyPRs(_ s: WorkSession) -> [(pr: PullRequest, session: WorkSession)] {

@@ -86,7 +86,7 @@ struct StatusPill: View {
                 .padding(.horizontal, 6)
                 .padding(.vertical, 1)
                 .foregroundStyle(Self.foreground(status))
-                .background(Self.color(status).opacity(status.needsUser ? (pulse ? 0.95 : 0.55) : 0.16), in: Capsule())
+                .pillBackground(Self.color(status), opacity: status.needsUser ? (pulse ? 0.95 : 0.55) : 0.16)
                 .scaleEffect(pulse ? 1.06 : 1)
         }
     }
@@ -130,7 +130,7 @@ struct ProblemPill: View {
                 .padding(.horizontal, 6)
                 .padding(.vertical, 1)
                 .foregroundStyle(problem.needsFixing ? .white : color)
-                .background(color.opacity(problem.needsFixing ? (pulse ? 0.95 : 0.55) : 0.16), in: Capsule())
+                .pillBackground(color, opacity: problem.needsFixing ? (pulse ? 0.95 : 0.55) : 0.16)
         }
     }
 }
@@ -368,6 +368,18 @@ struct RunningShimmer: View {
 }
 
 extension View {
+    /// A pill's tinted capsule on a solid base with a fine edge, so it reads on a working row's green glow and on a
+    /// selected row alike.
+    func pillBackground(_ color: Color, opacity: Double) -> some View {
+        background {
+            ZStack {
+                Capsule().fill(Color(nsColor: .controlBackgroundColor))
+                Capsule().fill(color.opacity(opacity))
+                Capsule().strokeBorder(color.opacity(0.35), lineWidth: 0.5)
+            }
+        }
+    }
+
     /// `id` is the row's session, so it shows when it is selected.
     func runningRow(_ active: Bool, id: String? = nil) -> some View { modifier(SessionListRow(active: active, id: id)) }
 

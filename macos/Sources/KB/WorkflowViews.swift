@@ -19,7 +19,7 @@ struct Chip: View {
         .foregroundStyle(color)
         .padding(.horizontal, 6)
         .padding(.vertical, 2)
-        .background(color.opacity(0.14), in: Capsule())
+        .pillBackground(color, opacity: 0.14)
     }
 }
 

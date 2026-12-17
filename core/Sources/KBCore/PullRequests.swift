@@ -269,6 +269,58 @@ public enum ReviewedPR {
         return Dictionary(f.prs.map { ($0.id, Status(rawValue: $0.status) ?? .unknown) }, uniquingKeysWith: { _, b in b })
     }
 
+    /// What a review session follows on the pull request beyond its status: where it is on the web, its latest
+    /// commit, others' latest comment and each thread's status.
+    public struct Info: Equatable, Sendable {
+        public var url: String
+        public var head: String
+        public var replied: String
+        public var threads: String
+
+        public init(url: String = "", head: String = "", replied: String = "", threads: String = "") {
+            self.url = url
+            self.head = head
+            self.replied = replied
+            self.threads = threads
+        }
+
+        /// What the author did since `before`, in words, or nil when nothing the reviewer should look at changed.
+        public func changes(since before: Info) -> String? {
+            var bits: [String] = []
+            if !head.isEmpty, !before.head.isEmpty, head != before.head { bits.append("new commits were pushed") }
+            if replied > before.replied { bits.append("someone else commented") }
+            let was = Self.statuses(before.threads), now = Self.statuses(threads)
+            let settled = now.filter { id, st in was[id].map { $0 != st && !["active", "pending"].contains(st) } ?? false }
+            if !settled.isEmpty { bits.append(settled.count == 1 ? "a comment thread was resolved" : "\(settled.count) comment threads were resolved") }
+            return bits.isEmpty ? nil : bits.joined(separator: ", ")
+        }
+
+        static func statuses(_ s: String) -> [String: String] {
+            Dictionary(s.split(separator: ",").compactMap { pair -> (String, String)? in
+                let p = pair.split(separator: ":", maxSplits: 1)
+                return p.count == 2 ? (String(p[0]), String(p[1])) : nil
+            }, uniquingKeysWith: { _, b in b })
+        }
+    }
+
+    public static func decodeInfo(_ json: String) throws -> [Int: Info] {
+        struct File: Decodable {
+            struct PR: Decodable { var id: Int; var url: String?; var head: String?; var replied: String?; var threads: String? }
+            var prs: [PR]
+        }
+        let f = try JSONDecoder().decode(File.self, from: Data(json.utf8))
+        return Dictionary(f.prs.map { ($0.id, Info(url: $0.url ?? "", head: $0.head ?? "", replied: $0.replied ?? "",
+                                                   threads: $0.threads ?? "")) }, uniquingKeysWith: { _, b in b })
+    }
+
+    /// The message that asks a review session to look again once the author has moved the pull request on.
+    public static func lookAgain(_ id: Int, changes: String) -> String {
+        "!\(id) changed since you last looked: \(changes). Look at what changed since your review: which of your "
+            + "comments were fixed, answered or are still open, and whether the new code raises anything. Then tell "
+            + "the user in a few lines and ask what to do next as a choices question (for example approve, approve "
+            + "with suggestions, comment again, or wait for the author). Don't vote or post anything before they say so."
+    }
+
     /// Whether to look again: a review session that hasn't been looked up yet, or the interval has passed.
     public static func due(ids: Set<Int>, known: Set<Int>, fetched: Date?, now: Date = Date()) -> Bool {
         guard !ids.isEmpty else { return false }

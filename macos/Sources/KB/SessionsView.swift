@@ -376,6 +376,10 @@ struct SessionView: View {
                 .help("Stop \(Brain.name). Your next message continues the same conversation.")
         }
         Menu {
+            if let url = model.pullRequestWebURL(session) {
+                Button("Open Pull Request in Browser") { NSWorkspace.shared.open(url) }
+                Divider()
+            }
             Button("Continue in Terminal") { model.openSessionInTerminal(session) }
             if model.canOpenInClaudeDesktop { Button("Open in Claude Desktop") { model.openSessionInClaudeDesktop(session) } }
             Button("Reconnect Tools") { model.reconnectSession(session) }

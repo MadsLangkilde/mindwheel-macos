@@ -188,6 +188,7 @@ extension MindWheelEngine {
             if let p = choicePreviews(s, q) { question["previews"] = ["id": .string(p.id), "titles": .array(p.titles.map(JSONValue.string))] }
             o["question"] = .object(question)
         }
+        if let url = sessions.pullRequestWebURL(s) { o["prURL"] = .string(url) }
         if s.space == .build, let l = sessions.landing(s) { o["landing"] = LandingTracker.json(l) }
         if s.space == .build, let p = s.prOutcome { o["prOutcome"] = Self.prOutcomeJSON(p, asks: sessions.prOffer(s) != nil) }
         if s.limitStopped {

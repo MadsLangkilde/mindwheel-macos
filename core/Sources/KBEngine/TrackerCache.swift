@@ -151,15 +151,33 @@ public final class TrackerCache {
             let result = await Self.run(cli, ["pr", "state"] + ids.sorted().map(String.init) + ["--json"])
             guard let self else { return }
             reviewStatesLoading = false
+            let lastLook = reviewStatesFetched
             reviewStatesFetched = Date()
-            guard let states = try? ReviewedPR.decode(try result.get()) else { return }
+            guard let json = try? result.get(), let states = try? ReviewedPR.decode(json) else { return }
             let before = reviewStates
             reviewStates.merge(states) { _, new in new }
+            followReviews(states, (try? ReviewedPR.decodeInfo(json)) ?? [:], lastLook: lastLook)
             for id in ReviewedPR.newlyClosed(before: before, after: states) {
                 guard let s = engine.sessions.sessions(forKey: "pr:\(id)").first, s.archived == nil else { continue }
                 engine.report("\(ReviewedPR.reason(id, states[id])) Its review session asks whether to archive it.")
             }
             engine.sessions.noteDoneSessions()
+        }
+    }
+
+    /// Where each reviewed pull request is on the web, and what the review session last saw of it.
+    public private(set) var reviewInfo: [Int: ReviewedPR.Info] = [:]
+
+    /// The author moved a reviewed pull request on (pushed, answered or resolved comments) while its review session
+    /// sat quiet: the session looks at what changed and asks the user what to do next. A session that worked since
+    /// the last look has seen it already, its own comments included.
+    func followReviews(_ states: [Int: ReviewedPR.Status], _ infos: [Int: ReviewedPR.Info], lastLook: Date?) {
+        for (id, now) in infos {
+            defer { reviewInfo[id] = now }
+            guard let was = reviewInfo[id], let lastLook, states[id] == .active, let what = now.changes(since: was),
+                  let s = engine.sessions.sessions(forKey: "pr:\(id)").first, s.archived == nil,
+                  !s.chat.isBusy, !s.crewState.needsUser, s.updated <= lastLook else { continue }
+            engine.sessions.tell(ReviewedPR.lookAgain(id, changes: what), to: s, from: ChatSender.app)
         }
     }
 

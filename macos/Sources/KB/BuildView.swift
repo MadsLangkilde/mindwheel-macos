@@ -710,6 +710,9 @@ struct CrewContextMenu: ViewModifier {
                 Menu("Vote on !\(String(id))") {
                     ReviewVoteItems(prID: id) { model.castVote($0, on: id, from: session) }
                 }
+                if let url = model.pullRequestWebURL(session) {
+                    Button("Open Pull Request in Browser") { NSWorkspace.shared.open(url) }
+                }
             }
             ForEach(model.readyPRs(session).filter { $0.session.id != session.id }, id: \.pr.id) { item in
                 Button("Complete !\(item.pr.id)…") { model.completePRRequest = CompletePRRequest(id: item.pr.id) }

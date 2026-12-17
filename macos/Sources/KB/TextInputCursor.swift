@@ -12,17 +12,20 @@ enum TextInputCursor {
 
     static func install() {
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseUp, .keyDown, .scrollWheel]) { event in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseUp, .keyDown, .scrollWheel, .cursorUpdate, .mouseEntered]) { event in
             let kind = event.type
             let window = event.window ?? NSApp.window(withWindowNumber: event.windowNumber)
             let location = event.locationInWindow
             // After the event is handled, so nothing it triggers sets another cursor over ours.
             DispatchQueue.main.async {
                 switch kind {
-                case .mouseMoved: updateCursor(window: window, at: location)
+                case .mouseMoved, .leftMouseUp: updateCursor(window: window, at: location)
+                // The selectable text's own cursor area sets the I-beam again when the mouse enters it.
+                case .cursorUpdate, .mouseEntered: if onLink { NSCursor.pointingHand.set() }
                 case .scrollWheel: updateCursor(window: window, at: location, links: false)
-                default: updateCaret(window: window ?? NSApp.keyWindow)
+                default: break
                 }
+                if kind == .leftMouseUp || kind == .keyDown { updateCaret(window: window ?? NSApp.keyWindow) }
             }
             return event
         }
@@ -65,7 +68,9 @@ enum TextInputCursor {
         guard let frame = window.contentView?.superview, let view = frame.hitTest(location) else { return false }
         var field: NSTextField?
         var v: NSView? = view
-        for _ in 0..<3 {
+        for _ in 0..<4 {
+            // Selected text is shown by a field editor inside the field, which has the laid-out text itself.
+            if let tv = v as? NSTextView, !tv.isEditable, let link = linkInTextView(tv, at: location) { return link }
             if let f = v as? NSTextField { field = f; break }
             v = v?.superview
         }
@@ -87,6 +92,18 @@ enum TextInputCursor {
         guard box.insetBy(dx: -1, dy: -1).contains(at) else { return false }
         let index = layout.manager.characterIndexForGlyph(at: glyph)
         return index < text.length && text.attribute(.link, at: index, effectiveRange: nil) != nil
+    }
+
+    private static func linkInTextView(_ tv: NSTextView, at location: NSPoint) -> Bool? {
+        guard let manager = tv.layoutManager, let container = tv.textContainer, let storage = tv.textStorage,
+              storage.length > 0 else { return nil }
+        let p = tv.convert(location, from: nil)
+        let at = NSPoint(x: p.x - tv.textContainerOrigin.x, y: p.y - tv.textContainerOrigin.y)
+        let glyph = manager.glyphIndex(for: at, in: container)
+        let box = manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container)
+        guard box.insetBy(dx: -1, dy: -1).contains(at) else { return false }
+        let index = manager.characterIndexForGlyph(at: glyph)
+        return index < storage.length && storage.attribute(.link, at: index, effectiveRange: nil) != nil
     }
 
     private static var cachedLayout: (field: ObjectIdentifier, text: NSAttributedString, width: CGFloat,
