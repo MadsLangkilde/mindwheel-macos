@@ -289,6 +289,19 @@ import Testing
         #expect(SessionHub.allowedLabel(["Bash(git:*)", "WebFetch"]) == "git commands and WebFetch")
     }
 
+    @Test func alwaysAllowingARefusalAllowsItInEverySession() throws {
+        let engine = try makeEngine()
+        let hub = engine.sessions
+        let s = hub.newSession(title: "Refine", show: false, space: .plan)
+        s.chat.items.append(.init(role: .assistant, text: "**Go on?**\n\n```choices\nYes\nNo\n```"))
+        s.chat.noteDenied(["Bash(cd /tmp && ls)"])
+        hub.alwaysAllowDenied(in: s)
+        #expect(hub.alwaysAllowed == ["Bash(cd:*)"])
+        #expect(s.extraTools.contains("Bash(cd:*)") && s.chat.denials.isEmpty)
+        hub.setAlwaysAllowed([])
+        #expect(hub.alwaysAllowed.isEmpty)
+    }
+
     @Test func aQuestionStaysAnswerableWhenClaudeGoesOnByItself() throws {
         let engine = try makeEngine()
         let s = engine.sessions.newSession(title: "Twins", show: false, space: .build)

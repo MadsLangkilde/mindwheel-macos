@@ -11,12 +11,10 @@ import Testing
         #expect(TrackerStart.route(kind: "linear") == .claude("Linear"))
     }
 
-    @Test func onlyConnectorTrackersAddANoteToTheSession() {
-        #expect(TrackerStart.sessionNote(kind: "azure-devops", ref: "#5") == nil)
-        #expect(TrackerStart.sessionNote(kind: "local", ref: "#5") == nil)
-        let note = TrackerStart.sessionNote(kind: "jira", ref: "work item #5")
-        #expect(note?.contains("work item #5") == true)
-        #expect(note?.contains("Jira connector") == true)
+    @Test func aConnectorTrackersSessionIsToldWhereTheItemGoes() {
+        let note = TrackerStart.connectorNote(ref: "work item #5", state: "In Progress", tracker: "Jira")
+        #expect(note.contains("work item #5") && note.contains("“In Progress”"))
+        #expect(note.contains("Jira connector") && note.contains("unless it is already there or further along"))
     }
 
     @Test func startingMovesOnlyUnstartedItems() {

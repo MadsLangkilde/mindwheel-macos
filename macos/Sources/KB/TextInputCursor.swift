@@ -36,11 +36,24 @@ enum TextInputCursor {
             }
         }
         NSApp.windows.forEach { $0.acceptsMouseMovedEvents = true }
+        // A menu opened from over selectable text kept the I-beam: menus set no cursor of their own.
+        NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                onLink = false
+                overText = false
+                NSCursor.arrow.set()
+            }
+        }
     }
 
     /// `links`: also look for a link under the mouse. Not while scrolling: the text views are left alone then.
     private static func updateCursor(window: NSWindow?, at location: NSPoint, links: Bool = true) {
-        guard let window, window.isKeyWindow || window.isMainWindow, NSEvent.pressedMouseButtons == 0 else { return }
+        guard let window, NSEvent.pressedMouseButtons == 0 else { return }
+        if window.level.rawValue >= NSWindow.Level.popUpMenu.rawValue || String(describing: type(of: window)).contains("Menu") {
+            NSCursor.arrow.set()
+            return
+        }
+        guard window.isKeyWindow || window.isMainWindow else { return }
         let inside = textInput(under: location, in: window)
         if inside {
             NSCursor.iBeam.set()

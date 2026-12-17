@@ -86,6 +86,8 @@ public final class WorkSession: Identifiable {
     public var background: BackgroundRun?
     /// It asked the user to trust folders in Claude Code (`kb crew trust`) and waits for the answer.
     public var trustAsk: TrustAsk?
+    /// It asks whether to move its work item on the board (`TrackerFlow`): a card, not a message.
+    public var trackerAsk: TrackerAsk?
     public var startedIn: OutsideSession.Origin?
     public var carry: OutsideSession.Carry?
     public var outsideID: String?
@@ -167,6 +169,7 @@ public final class WorkSession: Identifiable {
         ask = record.ask ?? false
         background = record.background
         trustAsk = record.trustAsk
+        trackerAsk = record.trackerAsk
         startedIn = record.startedIn
         carry = record.carry
         outsideID = record.outsideID
@@ -186,6 +189,7 @@ public final class WorkSession: Identifiable {
         var r = baseRecord
         r.prOutcome = prOutcome
         r.trustAsk = trustAsk
+        r.trackerAsk = trackerAsk
         r.startedIn = startedIn
         r.carry = carry
         r.outsideID = outsideID
@@ -250,7 +254,7 @@ public final class WorkSession: Identifiable {
     /// All it waits on the user for is whether to archive it: it asked to be archived, or its question only offers
     /// that. It shows as "Can be archived", not as needing the user.
     public var waitsOnlyToArchive: Bool {
-        guard crewState == .waiting, overviewAsk == nil, trustAsk == nil else { return false }
+        guard crewState == .waiting, overviewAsk == nil, trustAsk == nil, trackerAsk == nil else { return false }
         if archiveAsk { return true }
         return waitingChoices.map { ArchiveOffer.isOffer($0.options) } ?? false
     }
@@ -263,7 +267,7 @@ public final class WorkSession: Identifiable {
         if background != nil { return backgroundState }
         if chat.isBusy { return .working }
         if !chat.denials.isEmpty { return .blocked }
-        if overviewAsk != nil || archiveAsk || trustAsk != nil { return .waiting }
+        if overviewAsk != nil || archiveAsk || trustAsk != nil || trackerAsk != nil { return .waiting }
         if openQuestion != nil { return .waiting }
         return chat.isRunning ? .idle : .stopped
     }

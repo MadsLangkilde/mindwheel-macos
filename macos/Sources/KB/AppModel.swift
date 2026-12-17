@@ -446,6 +446,7 @@ final class AppModel {
         engine.onRestart = { [weak self] force in self?.restartForPhone(force: force) }
         loadAskHistory()
         engine.platform.presenter = self
+        MacNotifier.shared.presenter = self
         engine.platform.actionEndpoint = actionServer
         engine.myNames = { [weak self] in self?.myNames ?? [] }
         engine.onTrackerChanged = { [weak self] in self?.refreshTracker(force: true) }

@@ -78,3 +78,99 @@ public enum PRCommentsMode: String, CaseIterable, Sendable, Identifiable {
         return intro + "\n\n" + body
     }
 }
+
+/// New comments on one of the user's pull requests since MindWheel last looked: more open threads, or newer comments
+/// by others. The first look only sets the baseline.
+public enum PRCommentWatch {
+    public struct Baseline: Equatable, Sendable {
+        public var openThreads: Int
+        /// Others' newest comment (ISO 8601, so it sorts as text).
+        public var latest: String
+
+        public init(openThreads: Int, latest: String) {
+            self.openThreads = openThreads
+            self.latest = latest
+        }
+    }
+
+    public struct News: Equatable, Sendable {
+        public var newThreads: Int
+        public var newComments: Int
+        /// Who wrote the new comments, in order of first appearance.
+        public var authors: [String]
+
+        public init(newThreads: Int, newComments: Int, authors: [String]) {
+            self.newThreads = newThreads
+            self.newComments = newComments
+            self.authors = authors
+        }
+    }
+
+    public static func baseline(_ pr: PullRequest) -> Baseline {
+        Baseline(openThreads: pr.openThreads, latest: (pr.othersComments ?? []).map(\.date).max() ?? "")
+    }
+
+    public static func news(_ pr: PullRequest, since was: Baseline) -> News? {
+        let fresh = (pr.othersComments ?? []).filter { $0.date > was.latest }.sorted { $0.date < $1.date }
+        let threads = max(0, pr.openThreads - was.openThreads)
+        // Where `kb` says who commented, a thread the author opened themselves isn't news.
+        guard pr.othersComments == nil ? threads > 0 : !fresh.isEmpty else { return nil }
+        var authors: [String] = []
+        for c in fresh where !c.author.isEmpty && !authors.contains(c.author) { authors.append(c.author) }
+        return News(newThreads: threads, newComments: fresh.count, authors: authors)
+    }
+
+    /// "2 new comments from Dana on !4211", for a notification.
+    public static func sentence(_ news: News, pr: Int) -> String {
+        let count = max(news.newComments, news.newThreads)
+        let what = news.newComments > 0 ? "new comment" : "new comment thread"
+        var s = "\(count) \(what)\(count == 1 ? "" : "s")"
+        if !news.authors.isEmpty { s += " from " + names(news.authors) }
+        return s + " on !\(pr)"
+    }
+
+    static func names(_ list: [String]) -> String {
+        let first = list.map { $0.split(separator: " ").first.map(String.init) ?? $0 }
+        switch first.count {
+        case 0: return ""
+        case 1: return first[0]
+        case 2: return "\(first[0]) and \(first[1])"
+        default: return "\(first[0]), \(first[1]) and \(first.count - 2) more"
+        }
+    }
+
+    public static let showFirst = "Show me the comments first"
+    public static let later = "Later"
+
+    /// The options the session asks with, in order.
+    public static var options: [String] { PRCommentsMode.allCases.map(\.title) + [showFirst, later] }
+
+    /// The handling mode an answer names, when it is one of the mode titles.
+    public static func mode(answer: String) -> PRCommentsMode? {
+        let a = ChoiceAnswer.label(answer.trimmingCharacters(in: .whitespacesAndNewlines)).trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        return PRCommentsMode.allCases.first { $0.title.caseInsensitiveCompare(a) == .orderedSame }
+    }
+
+    /// The answer asks to see the comments before choosing; the session asks again after.
+    public static func showsFirst(_ answer: String) -> Bool {
+        ChoiceAnswer.label(answer.trimmingCharacters(in: .whitespacesAndNewlines)).caseInsensitiveCompare(showFirst) == .orderedSame
+    }
+
+    /// What the session is told: read the new comments, sum each up in a line, and ask how to answer.
+    public static func prompt(_ pr: PullRequest, news: News) -> String {
+        let meaning = PRCommentsMode.allCases.map { "- \($0.title): \($0.help)" }.joined(separator: "\n")
+        return """
+        \(sentence(news, pr: pr.id)) (“\(pr.title)”), and \(pr.openThreads) open thread\(pr.openThreads == 1 ? "" : "s") in all.
+        Read them with `kb pr show \(pr.id)`. Then tell me, one line per open thread, who asks what (newest first), \
+        and ask me how to answer as a choices question with exactly these options:
+        \(options.map { "- " + $0 }.joined(separator: "\n"))
+        What they mean:
+        \(meaning)
+        - \(showFirst): show each open thread in full (file, line, every comment), then ask again with the same options.
+        - \(later): leave them; I'll come back to them.
+        If I pick one of the first three, MindWheel sends you its full instructions next. If I answer in my own words, \
+        do what I say, following the option it matches.
+        Change nothing, commit nothing, and reply to or resolve nothing before I choose.
+        """
+    }
+}

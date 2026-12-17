@@ -1404,6 +1404,51 @@ class WorkTrackerTest(KbTestCase):
         local = [g for g in kb.sprint_trackers(self.root) if g["kind"] == "local"]
         self.assertEqual([(g["key"], g["scopes"]) for g in local], [("local:shared", ["shared", "app-a"])])
 
+    def test_tracker_states_gives_the_items_type_state_tags_and_its_types_states(self):
+        self.cli("settings", "set", "tracker", json.dumps({"kind": "azure-devops", "organization": "O", "project": "P"}))
+        urls = []
+
+        def fake(method, url, pat, body=None, content_type=None):
+            urls.append(url)
+            if "/workitemtypes/User%20Story/states" in url:
+                return {"value": [{"name": "Closed", "category": "Completed"}, {"name": "Active", "category": "InProgress"},
+                                  {"name": "New", "category": "Proposed"}, {"name": "Resolved", "category": "Resolved"}]}
+            if "/workitemtypes?" in url:
+                return {"value": [{"name": "Bug", "states": [{"name": "Done", "category": "Completed"}, {"name": "New", "category": "Proposed"}]},
+                                  {"name": "Test Case", "states": []}, {"name": "Old", "isDisabled": True}]}
+            if "/workitems/42?" in url:
+                self.assertIn("System.Tags", url)
+                return {"fields": {"System.State": "New", "System.WorkItemType": "User Story", "System.Title": "Apple Pay",
+                                   "System.Tags": "web; checkout"}}
+            raise AssertionError(url)
+        orig = (kb.ado_request, kb.ado_pat)
+        kb.ado_request, kb.ado_pat = fake, (lambda: "pat")
+        try:
+            one = kb.tracker_states(self.root, "app-a", 42)
+            every = kb.tracker_states(self.root, "app-a")
+        finally:
+            kb.ado_request, kb.ado_pat = orig
+        self.assertEqual((one["type"], one["state"], one["title"], one["tags"]), ("User Story", "New", "Apple Pay", ["web", "checkout"]))
+        self.assertEqual([(x["name"], x["category"]) for x in one["states"]],
+                         [("New", "Proposed"), ("Active", "InProgress"), ("Resolved", "Resolved"), ("Closed", "Completed")])
+        self.assertEqual([t["name"] for t in every["types"]], ["Bug"])
+        self.assertEqual([x["name"] for x in every["types"][0]["states"]], ["New", "Done"])
+
+    def test_tracker_states_json_for_the_local_tracker_and_refusal_for_jira(self):
+        self.cli("settings", "set", "tracker", json.dumps({"kind": "local"}))
+        self.cli("work", "add", "bug", "Crash", "--tags", "hotfix")
+        r = self.cli("tracker", "states", "1", "--project", "app-a", "--json")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout)
+        self.assertEqual((out["type"], out["state"], out["tags"]), ("Bug", "New", ["hotfix"]))
+        self.assertEqual([x["name"] for x in out["states"]], ["New", "Approved", "Committed", "Done", "Removed"])
+        every = json.loads(self.cli("tracker", "states", "--project", "app-a", "--json").stdout)
+        self.assertEqual([t["name"] for t in every["types"]], ["Product Backlog Item", "Bug", "Task"])
+        self.cli("settings", "set", "tracker", json.dumps({"kind": "jira"}))
+        r = self.cli("tracker", "states", "1", "--project", "app-a", "--json")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("connector", r.stderr)
+
     def test_backlog_create_without_any_tracker_says_to_choose_one(self):
         bid = self.cli("new", "backlog", "--type", "pbi", "--title", "T").stdout.split()[0]
         r = self.cli("backlog", "create", bid, "--yes")
@@ -2694,6 +2739,16 @@ class PullRequestTest(unittest.TestCase):
         self.assertEqual([t["id"] for t in got], [2, 5])
         self.assertEqual((got[0]["file"], got[0]["line"], got[0]["comments"][0]["author"]), ("/a/B.kt", 12, "Ana"))
         self.assertEqual(len(got[1]["comments"]), 1)
+
+    def test_others_comments_leave_out_the_author_newest_first(self):
+        threads = [
+            {"id": 2, "comments": [{"author": "Me Author", "date": "2026-12-01T10:00:00Z"},
+                                   {"author": "Dana", "date": "2026-12-02T09:00:00Z"}]},
+            {"id": 5, "comments": [{"author": "Bo", "date": "2026-12-03T08:00:00Z"}, {"author": "Bo", "date": ""}]},
+        ]
+        got = kb.pr_others_comments(threads, "me author")
+        self.assertEqual(got, [{"author": "Bo", "date": "2026-12-03T08:00:00Z", "thread": 5},
+                               {"author": "Dana", "date": "2026-12-02T09:00:00Z", "thread": 2}])
 
     def evaluation(self, kind, status, blocking=True, **settings):
         return {"status": status, "configuration": {"isBlocking": blocking, "type": {"displayName": kind}, "settings": settings}}

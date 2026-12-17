@@ -151,6 +151,8 @@ public struct PullRequest: Codable, Equatable, Sendable, Identifiable {
     public var blockers: [String]
     public var strategies: [String]
     public var keepBranch: Bool
+    /// Comments by others than the author, newest first (`kb pr list`); nil from older `kb` versions.
+    public var othersComments: [CommentMark]?
     /// Only from `kb pr show`.
     public var description: String?
     public var threads: [Thread]?
@@ -160,12 +162,27 @@ public struct PullRequest: Codable, Equatable, Sendable, Identifiable {
         case description, threads
         case repoID = "repo_id", mergeStatus = "merge_status", autoComplete = "auto_complete", workItems = "work_items"
         case openThreads = "open_threads", threadsTotal = "threads_total", keepBranch = "keep_branch"
+        case othersComments = "others_comments"
+    }
+
+    /// Who commented and when, without the text.
+    public struct CommentMark: Codable, Equatable, Sendable, Hashable {
+        public var author: String
+        public var date: String
+        public var thread: Int?
+
+        public init(author: String, date: String, thread: Int? = nil) {
+            self.author = author
+            self.date = date
+            self.thread = thread
+        }
     }
 
     public init(id: Int, title: String, repo: String = "repo", scope: String = "", url: String = "", draft: Bool = false,
                 source: String = "feature/x", target: String = "main", reviewers: [Reviewer] = [], workItems: [Int] = [],
                 openThreads: Int = 0, policies: [Policy] = [], blockers: [String] = [], strategies: [String] = ["squash"],
-                keepBranch: Bool = false, threads: [Thread]? = nil) {
+                keepBranch: Bool = false, threads: [Thread]? = nil, othersComments: [CommentMark]? = nil) {
+        self.othersComments = othersComments
         self.id = id
         self.title = title
         self.repo = repo

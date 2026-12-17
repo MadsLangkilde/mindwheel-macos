@@ -3803,6 +3803,14 @@ def pr_threads(raw: list[dict]) -> list[dict]:
     return out
 
 
+def pr_others_comments(threads: list[dict], author: str, limit: int = 30) -> list[dict]:
+    """Who else commented and when, newest first, so the app can tell when the author's PR got new comments."""
+    me = author.strip().lower()
+    out = [{"author": c["author"], "date": c["date"], "thread": t["id"]}
+           for t in threads for c in t["comments"] if c.get("date") and c["author"].strip().lower() != me]
+    return sorted(out, key=lambda c: c["date"], reverse=True)[:limit]
+
+
 def pr_allowed_strategies(evaluations: list[dict]) -> list[str]:
     for e in evaluations:
         settings = (e.get("configuration") or {}).get("settings") or {}
@@ -3931,6 +3939,7 @@ def pr_summary(org: str, proj: str, owners, api: str, pat: str, pr: dict, with_t
         "policies": policies, "blockers": pr_blockers(pr, policies, open_threads),
         "strategies": pr_allowed_strategies(evaluations),
         "keep_branch": source.startswith(KEEP_BRANCH_PREFIXES),
+        "others_comments": pr_others_comments(threads, (pr.get("createdBy") or {}).get("displayName", "")),
     }
     if with_threads:
         out["description"] = pr.get("description", "")
@@ -4518,6 +4527,53 @@ def resolve_work_item(root: Path, sid: str, iid: int) -> str:
     return f"#{iid} is now {target}"
 
 
+LOCAL_TYPE_NAMES = {"feature": "Feature", "pbi": "Product Backlog Item", "bug": "Bug", "task": "Task"}
+LOCAL_TASK_STATES = [{"name": "To Do", "category": "Proposed"}, {"name": "In Progress", "category": "InProgress"},
+                     {"name": "Done", "category": "Completed"}, {"name": "Removed", "category": "Removed"}]
+# Azure DevOps types that aren't work on a board: left out of the list a rules editor picks from.
+ADO_TOOL_TYPES = {"Test Case", "Test Plan", "Test Suite", "Shared Steps", "Shared Parameter", "Code Review Request",
+                  "Code Review Response", "Feedback Request", "Feedback Response"}
+
+
+def tracker_states(root: Path, sid: str, iid: int | None = None) -> dict:
+    """A work item's type, title, state and tags, and its type's states in workflow order with their categories
+    (Proposed, InProgress, Resolved, Completed, Removed). Without an id, every type's states, for a rules editor."""
+    tracker = scope_tracker(root, sid)
+    kind = tracker.get("kind") or "none"
+    if kind == "local":
+        def local_states(k):
+            return LOCAL_TASK_STATES if k == "task" else SCRUM_STATES
+        if iid is None:
+            return {"kind": kind, "types": [{"name": LOCAL_TYPE_NAMES[k], "states": local_states(k)} for k in ("pbi", "bug", "task")]}
+        item = find_work_item(load_work(root, sid), iid)
+        return {"kind": kind, "id": item["id"], "title": item["title"], "type": LOCAL_TYPE_NAMES.get(item["type"], item["type"]),
+                "state": item["state"], "tags": item.get("tags") or [], "states": local_states(item["type"])}
+    if kind != "azure-devops":
+        raise WorkError(f"{sid} tracks work in {kind}; its states come from Claude's connector for it")
+    if missing := ado_tracker_missing(tracker):
+        raise WorkError(f"{sid}'s azure-devops tracker has no {' or '.join(missing)}")
+    api = f"https://dev.azure.com/{tracker['organization']}/{urllib.parse.quote(tracker['project'])}/_apis"
+    pat = ado_pat()
+
+    def listed(states):
+        return workflow_order([{"name": x["name"], "category": x.get("category", "")} for x in states])
+
+    def states_of(name):
+        return listed(ado_request("GET", f"{api}/wit/workitemtypes/{urllib.parse.quote(name)}/states?api-version=7.1", pat).get("value", []))
+    if iid is None:
+        types = []
+        for t in ado_request("GET", f"{api}/wit/workitemtypes?api-version=7.1", pat).get("value", []):
+            if t.get("isDisabled") or t.get("name") in ADO_TOOL_TYPES:
+                continue
+            types.append({"name": t["name"], "states": listed(t["states"]) if t.get("states") else states_of(t["name"])})
+        return {"kind": kind, "types": types}
+    f = ado_request("GET", f"{api}/wit/workitems/{iid}?fields=System.State,System.WorkItemType,System.Tags,System.Title"
+                           "&api-version=7.1", pat)["fields"]
+    return {"kind": kind, "id": iid, "title": f.get("System.Title", ""), "type": f["System.WorkItemType"], "state": f["System.State"],
+            "tags": [t.strip() for t in (f.get("System.Tags") or "").split(";") if t.strip()],
+            "states": states_of(f["System.WorkItemType"])}
+
+
 def discussion_section_append(body: str, heading: str, line: str) -> str:
     """Adds `line` at the end of the `## heading` section, creating the section before Outcome when missing."""
     lines = body.rstrip("\n").split("\n") if body.strip() else []
@@ -5013,6 +5069,20 @@ def cmd_tracker(a) -> int:
             print(resolve_work_item(root, sid, int(a.id.lstrip("#"))))
         except (WorkError, ValueError) as e:
             sys.exit(f"kb: {e}")
+        return 0
+    if a.action == "states":
+        sid = a.project or current_project_id(root)
+        try:
+            out = tracker_states(root, sid, int(a.id.lstrip("#")) if a.id else None)
+        except (WorkError, ValueError) as e:
+            sys.exit(f"kb: {e}")
+        except urllib.error.HTTPError as e:
+            sys.exit(f"kb: Azure DevOps said {e.code}: {ado_error_detail(e, 300)}")
+        if a.json:
+            print(json.dumps(out, indent=2, ensure_ascii=False))
+            return 0
+        for t in out.get("types") or [{"name": f"#{out['id']} {out['type']} ({out['state']})", "states": out["states"]}]:
+            print(t["name"] + "\t" + ", ".join(f"{x['name']} ({x['category']})" for x in t["states"]))
         return 0
     if a.action == "start":
         sid = a.project or current_project_id(root)
@@ -9018,6 +9088,11 @@ def main(argv: list[str]) -> int:
     trtg = trs.add_parser("tag", help="add the item's aligned KB tags (item-tags.json) to its tracker tags; only after the user confirmed")
     trtg.add_argument("id")
     trtg.add_argument("--yes", action="store_true")
+    trss = trs.add_parser("states", help="a work item's type, state and tags, and its type's states with their categories; "
+                                         "without an id, every work item type's states")
+    trss.add_argument("id", nargs="?")
+    trss.add_argument("--project", "--scope", dest="project", help="the scope whose tracker holds it")
+    trss.add_argument("--json", action="store_true")
     trsa = trs.add_parser("start", help="move a PBI or bug nobody has started to the tracker's in-progress state")
     trsa.add_argument("id")
     trsa.add_argument("--project", "--scope", dest="project")

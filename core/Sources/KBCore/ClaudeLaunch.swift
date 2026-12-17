@@ -23,7 +23,14 @@ public struct ClaudeLaunch: Equatable, Sendable {
     public var workingDirectory: URL
     public var allowedTools: [String]
     public var environment: [String: String]
+    /// Claude Code settings for this run only, on top of the user's (`--settings`): MindWheel's own checks keep
+    /// Claude's push notifications and Remote Control out of it, so a one-word "OK" never reaches the user's devices.
+    public var settings: [String: Bool] = [:]
     public var disallowedTools: [String] = []
+    /// What MindWheel's own one-off checks and its sessions turn off: Claude announces their replies itself otherwise.
+    public static let quiet: [String: Bool] = ["agentPushNotifEnabled": false, "remoteControlAtStartup": false]
+    /// Sessions keep Remote Control as the user set it; only Claude's push notifications are MindWheel's to send.
+    public static let quietSession: [String: Bool] = ["agentPushNotifEnabled": false]
     /// With `resume`: continue in a copy of the conversation, leaving the original untouched.
     public var fork = false
     /// Off: the conversation is never saved, so it can't be resumed or listed later.
@@ -76,6 +83,10 @@ public struct ClaudeLaunch: Equatable, Sendable {
         if partialMessages && has("--include-partial-messages") { args.append("--include-partial-messages") }
         if let permissionMode, has("--permission-mode") { args += ["--permission-mode", permissionMode] }
         if let name, !name.isEmpty, has("--name") { args += ["-n", name] }
+        if !settings.isEmpty, has("--settings") {
+            let pairs = settings.keys.sorted().map { "\"\($0)\":\(settings[$0]! ? "true" : "false")" }
+            args += ["--settings", "{" + pairs.joined(separator: ",") + "}"]
+        }
         return args
     }
 

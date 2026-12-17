@@ -162,7 +162,7 @@ struct SessionBadgePills: View {
                 .help("Its work is done: open it to archive it or keep it")
         }
         if let work = badges.work {
-            StatusPill(status: work, compact: compact)
+            StatusPill(status: work, compact: compact, label: boardLabel(work))
                 .help(workHelp(work))
         }
         if showsLanding, session.space == .build, !isSpike, let l = model.engine.sessions.landing(session) {
@@ -178,7 +178,18 @@ struct SessionBadgePills: View {
         return model.myWork?.items.first { $0.sessionKey == about }?.start == .investigate
     }
 
+    /// A work item's stage is where it stands on the tracker's board, not what the session does: "Board: New"
+    /// beside a working session says just that.
+    private func boardLabel(_ work: SessionStatus) -> String? {
+        guard [.notStarted, .inProgress, .resolved].contains(work), let about = session.about,
+              let item = model.myWork?.items.first(where: { $0.sessionKey == about }), !item.state.isEmpty else { return nil }
+        return "Board: \(item.state)"
+    }
+
     private func workHelp(_ work: SessionStatus) -> String {
+        if let label = boardLabel(work), let id = AppModel.number(session.about ?? "", "wi:") {
+            return "#\(id) is \(label.dropFirst(7)) on the board. The session's own state is the row's glow and corner word."
+        }
         if let pr = model.linkedPR(session) { return "!\(pr.id): \(work.label)" }
         if let id = AppModel.number(session.about ?? "", "wi:") { return "#\(id): \(work.label)" }
         return work.label

@@ -38,6 +38,8 @@ extension SessionHub {
             s.chat.items.append(.init(role: .status, text: o.text, at: o.at))
             remoteChanged(s)
             noted.append((s, o))
+            if o.kind == .merged { engine.trackerFlow.noteMerged(s, pr: o.number) }
+            if mine { engine.notify(.prMerged, title: s.title, body: o.text, action: "session:\(s.id)", session: s.id) }
         }
         guard !noted.isEmpty else { return }
         save()

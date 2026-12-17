@@ -201,6 +201,7 @@ extension AppModel {
     func retryLast(in s: WorkSession) { engine.sessions.retryLast(in: s) }
 
     func allowDenied(in s: WorkSession) { engine.sessions.allowDenied(in: s) }
+    func alwaysAllowDenied(in s: WorkSession) { engine.sessions.alwaysAllowDenied(in: s) }
     func dismissDenials(in s: WorkSession) { engine.sessions.dismissDenials(in: s) }
 
     static func allowPattern(_ denial: String) -> String { SessionHub.allowPattern(denial) }

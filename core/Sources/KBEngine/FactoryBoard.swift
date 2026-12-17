@@ -57,6 +57,8 @@ extension FactoryLoop {
             let tools = s.chat.denials.prefix(3).joined(separator: ", ")
             return ["kind": "blocked", "text": .string("It was refused something it needs (\(tools)). Open the session to allow it, or tell it what to do instead."),
                     "options": []]
+        case .waiting where s.openQuestion == nil && s.trackerAsk != nil:
+            return ["kind": "session", "text": .string(s.trackerAsk!.question), "options": []]
         case .waiting:
             let item = s.chat.items.last { $0.role == .assistant }
             let options = MarkdownBlocks.trailingChoices(item?.text ?? "")?.options ?? []

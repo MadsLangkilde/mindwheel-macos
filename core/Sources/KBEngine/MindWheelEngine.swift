@@ -108,6 +108,13 @@ public final class MindWheelEngine {
     public var calendarSource: CalendarSource? {
         didSet { calendarSource?.save(defaults: platform.defaults) }
     }
+    /// When MindWheel's own notifications are shown (Settings → Notifications, `notifications.rules`), saved in the
+    /// platform's preferences.
+    public var notificationRules: NotificationRules {
+        didSet { notificationRules.save(defaults: platform.defaults) }
+    }
+    /// The last notification shown for each session, for the per-session limit.
+    @ObservationIgnored var notificationsSent: [String: NotificationRules.Sent] = [:]
     /// Spoken conversations by id, and the realtime relays of those on an API engine.
     public var voiceConversations: [String: VoiceConversation] = [:]
     @ObservationIgnored public var realtimeRelays: [String: RealtimeRelay] = [:]
@@ -190,6 +197,8 @@ public final class MindWheelEngine {
     @ObservationIgnored public private(set) lazy var sessions = SessionHub(engine: self)
     /// The trackers' work items, the user's work and pull requests.
     @ObservationIgnored public private(set) lazy var tracker = TrackerCache(engine: self)
+    /// Moving work items on their boards as work starts, gets a pull request and is merged: the user's rules and asks.
+    @ObservationIgnored public private(set) lazy var trackerFlow = TrackerFlow(engine: self, storeURL: dataFile("tracker-rules.json"))
     /// The software factories.
     @ObservationIgnored public private(set) lazy var factories = FactoryLoop(engine: self)
     /// Other people's MindWheels: who may join, and what they may do with the factories.
@@ -231,6 +240,7 @@ public final class MindWheelEngine {
         self.platform = platform
         self.aiSetup = AISetup.migrated(defaults: platform.defaults)
         self.calendarSource = CalendarSource.load(defaults: platform.defaults)
+        self.notificationRules = NotificationRules.load(defaults: platform.defaults)
         self.actions = ActionLayer()
         self.remote = RemoteServer(transport: platform.transport, folder: remoteFolder, defaults: platform.defaults)
         actions.unavailable = { [name = platform.name] action in "\(action) isn't available on \(name) yet." }

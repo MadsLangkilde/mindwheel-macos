@@ -21,7 +21,7 @@ public enum ActionChannel: String, Codable, Sendable {
 }
 
 public struct ActionParam: Equatable, Sendable {
-    public enum Kind: String, Sendable { case string, integer, number, boolean, strings }
+    public enum Kind: String, Sendable { case string, integer, number, boolean, strings, object }
 
     public var name: String
     public var kind: Kind
@@ -49,6 +49,7 @@ public struct ActionParam: Equatable, Sendable {
         case .number: s["type"] = "number"
         case .boolean: s["type"] = "boolean"
         case .strings: s["type"] = "array"; s["items"] = ["type": "string"]
+        case .object: s["type"] = "object"
         }
         if !choices.isEmpty { s["enum"] = .array(choices.map(JSONValue.string)) }
         return .object(s)
@@ -63,6 +64,10 @@ public struct ActionParam: Equatable, Sendable {
         case (.boolean, .bool): return true
         case (.strings, .array(let a)): return a.allSatisfy { $0.string != nil }
         case (.strings, .string): return true
+        case (.object, .object): return true
+        case (.object, .string(let s)):
+            if case .object? = try? JSONDecoder().decode(JSONValue.self, from: Data(s.utf8)) { return true }
+            return false
         default: return false
         }
     }

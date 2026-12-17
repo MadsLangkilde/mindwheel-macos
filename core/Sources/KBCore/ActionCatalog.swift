@@ -308,17 +308,22 @@ public enum ActionCatalog {
                 ActionParam("ids", .strings, "The task numbers", required: true),
                 ActionParam("state", "New state", required: true, choices: ["New", "In Progress", "Done"]),
             ], confirm: "Set {ids} to {state} in the tracker?"),
-            ActionSpec("workitem.implement", "Start implementing a work item in a Build session (moves it to in progress).", risk: .external, params: [
+            ActionSpec("workitem.implement", "Start implementing a work item in a Build session (it moves on the board as the user's rules say, else its session asks).", risk: .external, params: [
                 ActionParam("id", .integer, "The work item number", required: true),
                 ActionParam("mode", "ask looks at the project and asks how to start first, guided asks along the way, fast doesn't; left out, the project decides", choices: ["ask", "guided", "fast"]),
                 ActionParam("strategy", "A strategy slug"), scope,
-            ], confirm: "Start work item {id} and move it to in progress?"),
+            ], confirm: "Start work item {id}?"),
             ActionSpec("workitem.session", "Open a Build session for a work item without a first message: the one already on it, else a new one.", risk: .write, params: [
                 ActionParam("id", .integer, "The work item number", required: true), scope,
             ]),
             ActionSpec("workitem.tags.align", "Write a work item's aligned MindWheel tags to the tracker.", risk: .external,
                        params: [ActionParam("id", .integer, "The work item number", required: true), scope],
                        confirm: "Write the tags of {id} to the tracker?"),
+            ActionSpec("tracker.rules", "The user's rules for moving work items on the board as work starts, gets a pull request and is merged; with set, adds or changes one, with remove, deletes one.", risk: .write, params: [
+                ActionParam("set", .object, "A rule: {id? (to change one), event: start|pr|merged, scope?, type?, tag?, action: set|ask|leave, state? (with set)}"),
+                ActionParam("remove", "The id of a rule to delete"),
+                ActionParam("scope", "Also fetch this project's work item types and states"),
+            ]),
             ActionSpec("backlog.proposed", "Backlog items proposed in the knowledge base, not yet in the tracker.", params: [scope]),
             ActionSpec("backlog.propose", "Propose a PBI or bug in the knowledge base (not yet in the tracker).", risk: .write, params: [
                 ActionParam("title", "The title", required: true), ActionParam("details", "What it is about"),
@@ -489,11 +494,20 @@ public enum ActionCatalog {
             ActionSpec("session.stop", "Stop what a session is doing.", risk: .destructive, params: [session], confirm: "Stop that session?"),
             ActionSpec("session.retry", "Send a session's last message again after it failed.", risk: .write, params: [session]),
             ActionSpec("session.allow", "Allow what a session was refused, for that session.", risk: .write, params: [session]),
+            ActionSpec("session.allow_always", "Allow what a session was refused, in that session and in every session from now on.", risk: .write, params: [session]),
+            ActionSpec("tools.always_allowed", "The tools every session may use without asking (\"Always Allow\"); with set, replaces the list.", risk: .write, params: [
+                ActionParam("set", .strings, "the new list, such as Bash(git:*)")]),
             ActionSpec("session.dismiss_denials", "Leave what a session was refused as it is: it no longer waits on the user.", risk: .write, params: [session]),
             ActionSpec("session.folder", "Answer a session's offer to add a repository it works in as a project.", risk: .write, params: [
                 session, ActionParam("add", .boolean, "true adds it as a project"),
                 ActionParam("include_in", "A scope id to show it in too"),
                 ActionParam("never", .boolean, "true never offers that folder again"),
+            ]),
+            ActionSpec("session.tracker", "Answer a session's question about moving its work item on the board.", risk: .write, params: [
+                session, ActionParam("state", "The state to move it to"),
+                ActionParam("leave", .boolean, "true leaves it where it is"),
+                ActionParam("remember", "once, or always to save a rule for its type in its project", choices: ["once", "always"]),
+                ActionParam("tag", "With always: the rule is only for items with this tag"),
             ]),
             ActionSpec("outside.list", "The Claude Code sessions started in a terminal, Claude desktop or another app in the projects' folders.", risk: .read, params: []),
             ActionSpec("outside.get", "What was said in a session started outside MindWheel.", risk: .read, params: [
@@ -579,6 +593,10 @@ public enum ActionCatalog {
                 ActionParam("open_in", "Which mode the app opens in; empty for where it was left", choices: ["", "plan", "build"]),
                 ActionParam("morning", .boolean, "Run the morning routine by itself"),
                 ActionParam("calendar_minutes", .integer, "How often to sync the calendar: 15, 30, 60, or 0 for only at launch"),
+            ]),
+            ActionSpec("notifications.rules", "When MindWheel shows notifications: kinds on or off, only while it isn't in front, at most one per session every N minutes, quiet hours and muted projects; with set, changes them; with test, sends a sample.", risk: .write, params: [
+                ActionParam("set", .object, "Fields to change: {kinds?: {<kind>: true|false}, onlyInBackground?, perSessionMinutes? (0: no limit), quietHours?, quietFrom? (\"22:00\"), quietTo?, mutedScopes? (scope ids)}"),
+                ActionParam("test", .boolean, "Send a test notification"),
             ]),
             ActionSpec("app.mode", "Switch the Mac app to Plan or Build.", risk: .write,
                        params: [ActionParam("mode", "plan or build", required: true, choices: ["plan", "build"])]),

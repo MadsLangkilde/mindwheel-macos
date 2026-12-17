@@ -219,6 +219,7 @@ struct SessionView: View {
             if let ask = session.overviewAsk { OverviewAskCard(session: session, ask: ask) }
             if session.archiveAsk { ArchiveAskCard(session: session) }
             if let ask = session.trustAsk { TrustAskCard(session: session, ask: ask) }
+            if let ask = session.trackerAsk { TrackerAskCard(session: session, ask: ask) }
             if session.role != .overseer {
                 // Cut to a height without a scroll, the cards below the first few could not be reached.
                 FittingScroll(maxHeight: 260, minHeight: 60) {
@@ -350,7 +351,7 @@ struct SessionView: View {
                 StatusPill(status: activity)
             }
         }
-        if session.space == .build, session.role != .member, let pr = model.linkedPR(session), pr.openThreads > 0, !pr.draft {
+        if session.space == .build, session.role != .member, let pr = model.linkedPR(session), pr.openThreads > 0 {
             CommentsButton(pr: pr, session: session)
         }
         if session.space == .build, session.role != .overseer, let pr = model.linkedPR(session) {
@@ -822,6 +823,8 @@ struct SessionView: View {
             HStack(spacing: 6) {
                 Button("Dismiss") { model.dismissDenials(in: session) }
                     .help("It isn't needed; stop asking. Nothing is said to \(Brain.name).")
+                Button("Always Allow") { model.alwaysAllowDenied(in: session) }
+                    .help("Allow \(session.chat.denials.map(AppModel.allowPattern).joined(separator: ", ")) in every session from now on. Settings → Sessions lists what is always allowed.")
                 Button("Allow for This Session") { model.allowDenied(in: session) }
                     .buttonStyle(.borderedProminent)
                     .help(session.chat.denials.map(AppModel.allowPattern).joined(separator: ", "))

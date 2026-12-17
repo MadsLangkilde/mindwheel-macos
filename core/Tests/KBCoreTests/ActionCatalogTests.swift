@@ -50,7 +50,7 @@ struct ActionCatalogTests {
     }
 
     @Test func schemasAreObjectsWithKnownTypesAndRequiredParameters() {
-        let types: Set<String> = ["string", "integer", "number", "boolean", "array"]
+        let types: Set<String> = ["string", "integer", "number", "boolean", "array", "object"]
         for s in ActionCatalog.all {
             let schema = s.inputSchema
             #expect(schema["type"] == "object")

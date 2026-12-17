@@ -592,6 +592,7 @@ struct CommentsButton: View {
     let pr: PullRequest
     let session: WorkSession
 
+    /// A click opens the comments; the arrow hands them to Claude.
     var body: some View {
         Menu {
             Button("Show Comments…") { model.prCommentsRequest = PRCommentsRequest(id: pr.id, session: session.id) }
@@ -601,11 +602,13 @@ struct CommentsButton: View {
                     .help(m.help)
             }
         } label: {
-            Label("\(pr.openThreads) Comment\(pr.openThreads == 1 ? "" : "s")", systemImage: "text.bubble")
+            Label("Comments (\(pr.openThreads))", systemImage: "text.bubble")
+        } primaryAction: {
+            model.prCommentsRequest = PRCommentsRequest(id: pr.id, session: session.id)
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
-        .help("\(pr.openThreads) open comment\(pr.openThreads == 1 ? "" : "s") on !\(pr.id): read and answer them, or hand them to \(Brain.name)")
+        .help("\(pr.openThreads) open comment thread\(pr.openThreads == 1 ? "" : "s") on !\(pr.id): click to read and answer them, or use the arrow to hand them to \(Brain.name)")
     }
 }
 

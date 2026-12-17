@@ -84,7 +84,7 @@ public final class UsageCenter {
         save()
         changed()
         if isNew {
-            engine.platform.notifier?.notify(title: "\(Brain.name)'s limit is reached", body: l.text(brain: Brain.name), action: nil)
+            engine.notify(.limit, title: "\(Brain.name)'s limit is reached", body: l.text(brain: Brain.name), action: nil)
         }
     }
 

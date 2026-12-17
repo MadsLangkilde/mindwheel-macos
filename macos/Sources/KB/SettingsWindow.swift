@@ -43,6 +43,8 @@ struct AppSettingsView: View {
         case .meetings: MeetingSettingsView()
         case .sources: GlobalSourcesView()
         case .connections: ConnectionsSettingsView()
+        case .workItemStates: TrackerRulesSettingsView()
+        case .notifications: NotificationSettingsView()
         case .extensions: ExtensionsSettingsView()
         case .voice: VoiceSettingsView()
         case .remote: RemoteSettingsView()
@@ -54,7 +56,7 @@ struct AppSettingsView: View {
 }
 
 enum SettingsPane: String, CaseIterable, Identifiable, Hashable {
-    case general, appearance, knowledgeBase, ai, meetings, sources, connections, extensions, voice, remote, network, shortcuts, about
+    case general, appearance, knowledgeBase, ai, meetings, sources, connections, workItemStates, notifications, extensions, voice, remote, network, shortcuts, about
 
     var id: String { rawValue }
 
@@ -67,6 +69,8 @@ enum SettingsPane: String, CaseIterable, Identifiable, Hashable {
         case .meetings: "Meetings"
         case .sources: "Sources"
         case .connections: "Connections"
+        case .workItemStates: "Work Item States"
+        case .notifications: "Notifications"
         case .extensions: "Skills & Plugins"
         case .voice: "Voice"
         case .remote: "Remote"
@@ -85,6 +89,8 @@ enum SettingsPane: String, CaseIterable, Identifiable, Hashable {
         case .meetings: "person.2.wave.2"
         case .sources: "point.3.connected.trianglepath.dotted"
         case .connections: "link"
+        case .workItemStates: "rectangle.3.group"
+        case .notifications: "bell.badge"
         case .extensions: "puzzlepiece.extension"
         case .voice: "waveform"
         case .remote: "iphone.radiowaves.left.and.right"
@@ -171,6 +177,7 @@ struct GeneralSettingsView: View {
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Section("Sessions Started Outside MindWheel") { OutsideSourcesSettings() }
+            Section("Always Allowed") { AlwaysAllowedSettings() }
             Section("In the Background") { BackgroundSettings() }
             Section {
                 MirrorSettings()
@@ -403,6 +410,34 @@ struct AboutSettingsView: View {
                 .help("Show in Finder")
             }
         }
+    }
+}
+
+/// What every session may run without asking, added with "Always Allow" on a refusal; removable here.
+struct AlwaysAllowedSettings: View {
+    @Environment(AppModel.self) private var model
+    @State private var list: [String] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if list.isEmpty {
+                Text("Nothing yet. When \(Brain.name) is refused a command, “Always Allow” lets every session run it from then on.")
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(list, id: \.self) { p in
+                HStack {
+                    Text(SessionHub.allowedLabel([p])).fixedSize(horizontal: false, vertical: true)
+                    Text(p).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    Button("Remove") {
+                        list.removeAll { $0 == p }
+                        model.engine.sessions.setAlwaysAllowed(list)
+                    }
+                }
+            }
+            Text("A team's policy still decides: what it denies stays denied.").font(.caption).foregroundStyle(.secondary)
+        }
+        .onAppear { list = model.engine.sessions.alwaysAllowed }
     }
 }
 

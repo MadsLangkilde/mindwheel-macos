@@ -119,7 +119,8 @@ for addresses again and restarts phone access when it was waiting.
 **Toast actions.** `action` is `<screen>` or `<screen>:<id>`, with the screens of `app.show` (remote-api.md,
 Navigation): `session:<session id>`, `factory:<factory id>`, `meeting:<entry id>`, `review`, `facts`. The id is
 everything after the first colon. On a click the shell shows that screen (as for `desktop.show`) and sends
-`platform.notify.clicked`.
+`platform.notify.clicked`. `prs` opens the pull requests. The engine sends `platform.notify` only when the user's
+notification rules allow it (remote-api.md, Notifications; `notifications.rules` for the shell's settings screen).
 
 ### Voice on the desktop
 

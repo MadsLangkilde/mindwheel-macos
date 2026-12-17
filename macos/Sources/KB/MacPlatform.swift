@@ -12,6 +12,7 @@ enum MacPlatform {
         var p = EnginePlatform(name: "macOS", machineWord: "Mac", secrets: MacSecrets.shared, transport: MacCompanionTransport(),
                                pluginRoot: { AppModel.currentPluginLocation.path })
         p.dialer = MacDialer()
+        p.notifier = MacNotifier.shared
         p.tools = SystemTools(bundledPython: BundledPython.find(resources: Bundle.main.resourceURL))
         return p
     }

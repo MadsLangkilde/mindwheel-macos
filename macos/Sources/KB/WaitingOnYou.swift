@@ -200,7 +200,7 @@ private struct WaitingSessionCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 8) {
                     Button("Open Session") { model.openSession(waiting) }
-                    if waiting.chat.denials.isEmpty { DismissQuestionButton { model.dismissQuestion(waiting) } }
+                    if waiting.chat.denials.isEmpty, !asksOnlyAboutTheBoard { DismissQuestionButton { model.dismissQuestion(waiting) } }
                 }
                 .fixedSize()
             }
@@ -232,10 +232,14 @@ private struct WaitingSessionCard: View {
                 ChipRow {
                     Button("Allow for That Session") { model.allowDenied(in: waiting) }
                         .help(waiting.chat.denials.map(AppModel.allowPattern).joined(separator: ", "))
+                    Button("Always Allow") { model.alwaysAllowDenied(in: waiting) }
+                        .help("Allow it in every session from now on")
                     Button("Dismiss") { model.dismissDenials(in: waiting) }
                         .help("It isn't needed; stop asking. Nothing is said to \(Brain.name).")
                 }
             }
+        } else if let ask = waiting.trackerAsk, waiting.openQuestion == nil {
+            TrackerAskCard(session: waiting, ask: ask, compact: true)
         } else if let last = shownReply, !open {
             collapsed(last)
         } else if let last = shownReply {
@@ -255,6 +259,9 @@ private struct WaitingSessionCard: View {
         }
     }
 
+    /// All it waits for is the answer on moving its work item: its card has the buttons, nothing is written back.
+    private var asksOnlyAboutTheBoard: Bool { waiting.trackerAsk != nil && waiting.openQuestion == nil && waiting.chat.denials.isEmpty }
+
     /// The question it waits on, which Claude may have written more after; otherwise its last reply.
     private var shownReply: ClaudeChat.Item? {
         waiting.openQuestion ?? waiting.chat.items.last { $0.role == .assistant }
@@ -265,7 +272,7 @@ private struct WaitingSessionCard: View {
 
     @ViewBuilder private var replyRow: some View {
         // A prompt waiting in Claude Code is answered with its buttons; text can't go in before that.
-        if waiting.backgroundPrompt == nil || waiting.background == nil {
+        if waiting.backgroundPrompt == nil || waiting.background == nil, !asksOnlyAboutTheBoard {
             HStack(alignment: .bottom, spacing: 8) {
                 TextField("Answer \(SessionTitle.split(waiting.title).text)…", text: $reply, axis: .vertical)
                     .textFieldStyle(.roundedBorder)

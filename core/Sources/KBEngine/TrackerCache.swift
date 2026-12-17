@@ -53,6 +53,7 @@ public final class TrackerCache {
             do {
                 let out = try await cli.run(["tracker", "backlog", "--json"])
                 backlog = try TrackerBacklog.decode(out)
+                engine.trackerFlow.settleAsks()
                 backlogError = nil
                 backlogFetched = Date()
                 backlogHave = max(backlogHave, generation)
@@ -83,7 +84,9 @@ public final class TrackerCache {
             let result = await Self.run(cli, ["tracker", "mine", "--json"])
             guard let self else { return }
             do {
+                let before = myWork
                 myWork = try MyWork.decode(try result.get())
+                if let after = myWork { engine.trackerFlow.myWorkChanged(before: before, after: after) }
                 myWorkError = nil
                 myWorkFetched = Date()
                 engine.sessions.groupSessionsByWork()
@@ -116,8 +119,13 @@ public final class TrackerCache {
             guard let self else { return }
             do {
                 let before = Set(pullRequests?.prs.map(\.id) ?? [])
+                let first = pullRequests == nil
+                let old = pullRequests?.prs
                 pullRequests = try PullRequestList.decode(try result.get())
                 onPullRequests?(before)
+                if let old { noteFailedBuilds(old: old, new: pullRequests?.prs ?? []) }
+                followComments(pullRequests?.prs ?? [])
+                engine.trackerFlow.pullRequestsChanged(before: first ? nil : before, after: pullRequests?.prs ?? [])
                 pullRequestsError = nil
                 pullRequestsFetched = Date()
                 engine.sessions.groupSessionsByWork()
@@ -178,6 +186,51 @@ public final class TrackerCache {
                   let s = engine.sessions.sessions(forKey: "pr:\(id)").first, s.archived == nil,
                   !s.chat.isBusy, !s.crewState.needsUser, s.updated <= lastLook else { continue }
             engine.sessions.tell(ReviewedPR.lookAgain(id, changes: what), to: s, from: ChatSender.app)
+            engine.notify(.reviewReady, title: s.title, body: "!\(id) moved on since your review: \(what).", action: "session:\(s.id)", session: s.id)
+        }
+    }
+
+    /// Others' comments on each of the user's pull requests as last seen (`followComments`).
+    @ObservationIgnored var commentBaselines: [Int: PRCommentWatch.Baseline] = [:]
+
+    /// A pull request of the user's got new comments: its quiet session reads them, sums them up and asks how to
+    /// answer. The first look only remembers what is there. While its session works or asks something, the news waits
+    /// for a later look; without a session, the user is only told.
+    func followComments(_ prs: [PullRequest]) {
+        for pr in prs {
+            let now = PRCommentWatch.baseline(pr)
+            guard let was = commentBaselines[pr.id] else {
+                commentBaselines[pr.id] = now
+                continue
+            }
+            guard let news = PRCommentWatch.news(pr, since: was) else {
+                commentBaselines[pr.id] = now
+                continue
+            }
+            let hub = engine.sessions
+            let linked = (hub.sessions(forKey: pr.sessionKey) + hub.sessionsLinked(to: pr)).first { !hub.isArchived($0) && $0.role != .member }
+                ?? hub.sessionsLinked(to: pr).first { !hub.isArchived($0) }
+            let sentence = PRCommentWatch.sentence(news, pr: pr.id) + "."
+            if let s = linked {
+                guard !s.chat.isBusy, !s.crewState.needsUser, !s.held, !s.limitStopped else { continue }
+                commentBaselines[pr.id] = now
+                hub.askAboutComments(pr, news: news, in: s)
+                engine.notify(.prComments, title: s.title, body: sentence + " It asks how to answer.", action: "session:\(s.id)", session: s.id)
+            } else {
+                commentBaselines[pr.id] = now
+                engine.notify(.prComments, title: pr.title, body: sentence, action: "prs", scope: pr.scope.isEmpty ? nil : pr.scope)
+            }
+        }
+    }
+
+    /// The build of one of the user's pull requests failed since the last look.
+    func noteFailedBuilds(old: [PullRequest], new: [PullRequest]) {
+        let was = Dictionary(old.map { ($0.id, $0.blockers.contains(PRBlocker.buildFailed)) }, uniquingKeysWith: { a, _ in a })
+        for pr in new where pr.blockers.contains(PRBlocker.buildFailed) && was[pr.id] == false {
+            let hub = engine.sessions
+            let s = (hub.sessions(forKey: pr.sessionKey) + hub.sessionsLinked(to: pr)).first { !hub.isArchived($0) }
+            engine.notify(.buildFailed, title: s?.title ?? pr.title, body: "The build of !\(pr.id) failed.",
+                          action: s.map { "session:\($0.id)" } ?? "prs", session: s?.id, scope: pr.scope.isEmpty ? nil : pr.scope)
         }
     }
 
@@ -239,30 +292,12 @@ public final class TrackerCache {
         }
     }
 
-    /// Moves the item to its tracker's in-progress state as work starts, so the board shows it. Returns the
-    /// instruction for the session when only Claude can reach the tracker (Jira, GitHub and the like).
+    /// Work starts on an item: the user's rules for it say where it goes on the board, else its session asks
+    /// (`TrackerFlow`). Returns what the session's first message starts with when only Claude reaches the tracker.
     @discardableResult
-    public func markWorkStarted(_ id: Int, scope: String, ref: String) -> String? {
-        let kind = kind(scope)
-        switch TrackerStart.route(kind: kind) {
-        case .local:
-            editLocal(scope) { $0.start(id) }
-            return nil
-        case .cli:
-            let cli = engine.cli
-            Task {
-                do {
-                    _ = try await cli.run(["tracker", "start", String(id), "--scope", scope])
-                    refreshMyWork(force: true)
-                    refreshBacklog(force: true)
-                } catch {
-                    engine.report("Could not move #\(id) to in progress: \(error.localizedDescription)")
-                }
-            }
-            return nil
-        case .claude, .none:
-            return TrackerStart.sessionNote(kind: kind, ref: ref)
-        }
+    public func markWorkStarted(_ id: Int, scope: String, ref: String, title: String = "", type: String = "", state: String = "",
+                                tags: [String] = []) -> String? {
+        engine.trackerFlow.started(.init(id: id, title: title, type: type, state: state, tags: tags, scope: scope), ref: ref)
     }
 
     /// Moves a work item back to not started, for a restart. Returns the tracker's name when only Claude reaches it,

@@ -314,7 +314,8 @@ extension SessionHub {
             message += "\n\n" + ImplementWay.strategyNote(strategy, skill: hasSkill && start == .implement ? skill : nil,
                                                           fast: fast && start == .implement)
         }
-        if let note = engine.tracker.markWorkStarted(item.id, scope: item.project, ref: ref) { message = note + "\n\n" + message }
+        if let note = engine.tracker.markWorkStarted(item.id, scope: item.project, ref: ref, title: item.title, type: item.type,
+                                                       state: item.state, tags: item.tags ?? []) { message = note + "\n\n" + message }
         let s = newSession(title: "#\(item.id) \(item.title)", project: item.project, message: message,
                            display: "\(start == .investigate ? "Start" : pace == .ask ? "Start" : fast ? "Implement Fast" : "Implement") #\(item.id): \(item.title)",
                            model: strategy.flatMap { $0.leadModel.isEmpty ? nil : $0.leadModel },

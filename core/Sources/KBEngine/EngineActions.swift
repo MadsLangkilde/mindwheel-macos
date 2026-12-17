@@ -290,6 +290,7 @@ extension MindWheelEngine {
     /// transcription languages, the calendar timer).
     func registerSettingsActions() {
         let a = actions
+        registerNotificationActions()
         a.register("settings.ai") { [unowned self] p in
             let task = p["task"]?.string ?? ""
             let modelName = (p["model"]?.string ?? "").trimmingCharacters(in: .whitespaces)

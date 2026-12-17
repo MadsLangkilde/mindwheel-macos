@@ -1,8 +1,8 @@
 import Foundation
 
-/// Moving a work item to in progress when work on it starts, whichever tracker the scope uses: Azure DevOps through
-/// `kb tracker start`, MindWheel's own tracker in place, and anything reached through Claude (Jira, GitHub, Linear) by
-/// asking the session to do it with the connector for it.
+/// How MindWheel reaches a scope's tracker to move its work items (`TrackerFlow`): Azure DevOps through `kb`,
+/// MindWheel's own tracker in place, and anything reached through Claude (Jira, GitHub, Linear) by asking the session
+/// to do it with the connector for it.
 public enum TrackerStart {
     public enum Route: Equatable, Sendable {
         case cli
@@ -23,10 +23,10 @@ public enum TrackerStart {
         }
     }
 
-    /// The first thing a session does when its tracker is only reachable through Claude.
-    public static func sessionNote(kind: String, ref: String) -> String? {
-        guard case .claude(let name) = route(kind: kind) else { return nil }
-        return "First, if \(ref) isn't started in \(name) yet, move it to its in-progress status (In Progress, Active or the like) with your \(name) connector, and say so in one line. If no \(name) connector is available, tell me instead of looking for another way."
+    /// What the session is told when only Claude reaches the tracker and the item should move to `state`: `first`
+    /// in front of its first message as work starts.
+    public static func connectorNote(ref: String, state: String, tracker: String, first: Bool = true) -> String {
+        (first ? "First, move " : "Move ") + "\(ref) to its “\(state)” status in \(tracker) with your \(tracker) connector, unless it is already there or further along, and say so in one line. If no \(tracker) connector is available, tell me instead of looking for another way."
     }
 }
 

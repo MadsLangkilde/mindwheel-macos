@@ -110,6 +110,8 @@ public final class SessionHub {
     @ObservationIgnored var lastMCPConfig: String?
     /// Sessions the platform's notifier was told about while they wait on the user.
     @ObservationIgnored var waitingNotified: Set<String> = []
+    /// Sessions asked how to answer new comments on a pull request, by session id: the pull request's number.
+    @ObservationIgnored var commentAsks: [String: Int] = [:]
     @ObservationIgnored var landingsChecked: Date?
     @ObservationIgnored var landingsRunning = false
     @ObservationIgnored var archiveCleaned = Date.distantPast
@@ -231,7 +233,20 @@ public final class SessionHub {
     /// waits: everything sent meanwhile goes to Claude together when the turn ends, so nothing runs in parallel.
     public func send(_ text: String, in s: WorkSession, display: String? = nil, attachments files: [Attachment] = [],
                      listed: Bool = false, spoken: Bool = false, from: String? = nil) {
+        if ChatSender.isTheUser(from), !text.hasPrefix("[From "), let prID = commentAsks[s.id] {
+            if !PRCommentWatch.showsFirst(text) { commentAsks[s.id] = nil }
+            if let pr = pullRequests?.pr(prID), let mode = PRCommentWatch.mode(answer: text) {
+                return send(mode.prompt(pr), in: s, display: display ?? text, attachments: files, listed: listed, spoken: spoken, from: from, shown: false)
+            }
+        }
         send(text, in: s, display: display, attachments: files, listed: listed, spoken: spoken, from: from, shown: false)
+    }
+
+    /// Tells a quiet session its pull request got new comments: it sums them up and asks how to answer. An answer
+    /// that names a way of handling them gets that way's full instructions (`handlePRComments`).
+    public func askAboutComments(_ pr: PullRequest, news: PRCommentWatch.News, in s: WorkSession) {
+        tell(PRCommentWatch.prompt(pr, news: news), to: s, from: ChatSender.app)
+        commentAsks[s.id] = pr.id
     }
 
     private func send(_ text: String, in s: WorkSession, display: String?, attachments files: [Attachment], listed: Bool,
@@ -375,6 +390,7 @@ public final class SessionHub {
                 + (s.isAssistant ? "\n" + ClaudeModes.assistant : "")
                 + (FactoryLoop.factoryID(about: s.about).flatMap(engine.factories.factory).map { "\n" + FactoryLoop.sessionRules($0) } ?? "")
         let tools = (s.role == .overseer ? Self.sessionTools : Self.buildTools) + s.extraTools
+            + alwaysAllowed.filter { !s.extraTools.contains($0) }
             + (s.isAssistant ? MCPActions.allowedTools : [])
         let model = s.model.flatMap { $0.isEmpty ? nil : $0 } ?? engine.model(for: .work)
         guard var launch = engine.launch(prompt: prompt, sessionID: sid, resume: resume, model: model, cwd: s.workingDirectory,
@@ -383,6 +399,7 @@ public final class SessionHub {
             return false
         }
         launch.disallowedTools = ["AskUserQuestion"]
+        launch.settings = ClaudeLaunch.quietSession
         launch.permissionMode = SessionAutonomy.permissionMode(defaults)
         launch.name = Self.agentName(s)
         // Taken over from a terminal or Claude desktop: the first start makes MindWheel's own copy of it.
@@ -441,6 +458,11 @@ public final class SessionHub {
                 } else if !isError, !s.chat.isBusy {
                     if !self.askForPreviews(in: s, turnTag: tag) { self.askForOptions(in: s, turnTag: tag) }
                     if let afterTurn = self.afterTurn { afterTurn(s) } else { self.engine.tests.afterTurn(s) }
+                    if tag.map({ UUID(uuidString: $0) != nil }) ?? true, !s.chat.isBusy, !s.crewState.needsUser, s.role != .overseer,
+                       s.space == .build {
+                        self.engine.notify(.sessionDone, title: s.title, body: self.notificationBody(s, .sessionDone),
+                                           action: "session:\(s.id)", session: s.id)
+                    }
                 }
             case .turnStarted:
                 s.stateSince = Date()
@@ -492,12 +514,32 @@ public final class SessionHub {
         }
         if !remote.desktops.isEmpty { engine.needsYouChanged() }
         let state = s.crewState
-        if state.needsUser, !waitingNotified.contains(s.id) {
+        if state.needsUser, !s.waitsOnlyToArchive, !waitingNotified.contains(s.id) {
             waitingNotified.insert(s.id)
-            engine.platform.notifier?.notify(title: s.title, body: state == .blocked ? "It needs your permission to go on." : "It's waiting for your answer.",
-                                             action: "session:\(s.id)")
+            let kind: NotificationKind = state == .blocked ? .permission
+                : s.openQuestion == nil && s.trackerAsk != nil ? .workItemAsk : .needsYou
+            engine.notify(kind, title: s.title, body: notificationBody(s, kind), action: "session:\(s.id)", session: s.id)
         } else if !state.needsUser {
             waitingNotified.remove(s.id)
+        }
+    }
+
+    /// What a session's notification says, in one sentence.
+    func notificationBody(_ s: WorkSession, _ kind: NotificationKind) -> String {
+        switch kind {
+        case .workItemAsk:
+            guard let t = s.trackerAsk else { return "Asks whether to move its work item on the board." }
+            return t.suggested.map { "Asks whether to move #\(t.workItem) to \($0) on the board." } ?? "Asks whether to move #\(t.workItem) on the board."
+        case .permission:
+            let tools = s.chat.denials.prefix(2).joined(separator: ", ")
+            return "Needs your OK to go on" + (tools.isEmpty ? "." : ": \(tools).")
+        case .sessionDone:
+            let line = s.lastReply
+            return line.isEmpty ? "Finished its work." : "Finished: \(line)"
+        default:
+            if let q = s.overviewAsk?.question ?? s.trustAsk.map({ _ in "May it work in this folder?" }) { return "Asks: \(q)" }
+            let q = s.openQuestion.map(s.replyLine) ?? ""
+            return q.isEmpty ? "Waits for your answer." : "Asks: \(q)"
         }
     }
 
@@ -581,6 +623,25 @@ public final class SessionHub {
         }
         send("\(tell) Run again what was refused, then carry on where you were.", in: s,
              display: "Allowed \(label): carry on", from: ChatSender.app)
+    }
+
+    /// Tools the user allowed for every session ("Always Allow"): given to each session as it starts, on top of its
+    /// own. A team's policy still decides: what it denies stays denied.
+    public static let alwaysAllowedKey = "alwaysAllowedTools"
+    public var alwaysAllowed: [String] { defaults.stringArray(forKey: Self.alwaysAllowedKey) ?? [] }
+
+    /// Allows what Claude was refused, in this session now and in every session from here on.
+    public func alwaysAllowDenied(in s: WorkSession) {
+        let patterns = s.chat.denials.map(Self.allowPattern)
+        guard !patterns.isEmpty else { return }
+        defaults.set(Array(Set(alwaysAllowed + patterns)).sorted(), forKey: Self.alwaysAllowedKey)
+        for other in list where other !== s && other.chat.isRunning { other.toolsChanged = true }
+        allowDenied(in: s)
+    }
+
+    public func setAlwaysAllowed(_ patterns: [String]) {
+        defaults.set(Array(Set(patterns.filter { !$0.isEmpty })).sorted(), forKey: Self.alwaysAllowedKey)
+        for s in list where s.chat.isRunning { s.toolsChanged = true }
     }
 
     /// `Bash(git:*)` → "git commands"; any other tool → its name.

@@ -512,6 +512,9 @@ final class FakeClaudeProcess: ClaudeProcess, @unchecked Sendable {
         #expect(l.arguments == ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                                 "--session-id", "abc", "--plugin-dir", "/p", "--model", "sonnet",
                                 "--append-system-prompt", "PROMPT", "--allowedTools", ClaudeLaunch.bridgeTools.joined(separator: " ")])
+        var q = l
+        q.settings = ClaudeLaunch.quiet
+        #expect(Array(q.arguments.suffix(2)) == ["--settings", #"{"agentPushNotifEnabled":false,"remoteControlAtStartup":false}"#])
         var r = l
         r.resume = true
         r.model = ""

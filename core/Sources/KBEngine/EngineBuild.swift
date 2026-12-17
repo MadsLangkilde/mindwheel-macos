@@ -10,6 +10,7 @@ extension MindWheelEngine {
     public func report(_ text: String, error: Bool = false) {
         tell(text)
         onReport?(text, error)
+        notify(.errors, title: error ? "MindWheel ran into a problem" : "MindWheel", body: text, action: nil)
     }
 
     /// Keeps the sessions, the crew folder and the factories in `folder` instead of the data folder (tests, a second
@@ -35,6 +36,7 @@ extension MindWheelEngine {
         guard var launch = launch(prompt: system, sessionID: UUID().uuidString.lowercased(), resume: false, model: model,
                                   cwd: rootURL, tools: tools.isEmpty ? ["Read"] : tools) else { return nil }
         launch.persist = false
+        launch.settings = ClaudeLaunch.quiet
         let usesBash = tools.contains { $0.hasPrefix("Bash(") }
         launch.disallowedTools = (usesBash ? [] : ["Bash"]) + ["Write", "Edit", "NotebookEdit", "AskUserQuestion", "Agent", "Task", "WebFetch", "WebSearch"]
         let chat = ClaudeChat()
@@ -163,6 +165,7 @@ extension MindWheelEngine {
         if let f = s.foreignFolder { o["foreignFolder"] = .string(Registry.tildePath(f, home: NSHomeDirectory())) }
         if let c = s.carry { o["carry"] = .string(c.rawValue) }
         if let t = s.trustAsk { o["trustAsk"] = ["folders": .array(t.folders.map { .string($0) }), "why": .string(t.why)] }
+        if let t = s.trackerAsk { o["trackerAsk"] = Self.trackerAskJSON(t) }
         if let b = s.background {
             var bg: [String: JSONValue] = ["id": .string(b.id), "name": .string(b.name), "attach": .string(b.attachCommand)]
             if let p = s.backgroundPrompt {
@@ -182,7 +185,8 @@ extension MindWheelEngine {
         }
         if !archived, let why = waitsFor(s) { o["waitsFor"] = .string(why) }
         // What it asks, for a Needs you card without a session.get per card.
-        if !archived, s.crewState.needsUser, !s.waitsOnlyToArchive, let q = s.openQuestion ?? s.chat.items.last(where: { $0.role == .assistant }) {
+        if !archived, s.crewState.needsUser, !s.waitsOnlyToArchive, s.trackerAsk == nil || s.openQuestion != nil,
+           let q = s.openQuestion ?? s.chat.items.last(where: { $0.role == .assistant }) {
             var question: [String: JSONValue] = ["text": .string(q.text),
                                                  "options": .array((s.waitingChoices.map { $0.itemID == q.id ? $0.options : [] } ?? []).map(JSONValue.string))]
             if let p = choicePreviews(s, q) { question["previews"] = ["id": .string(p.id), "titles": .array(p.titles.map(JSONValue.string))] }
@@ -196,6 +200,63 @@ extension MindWheelEngine {
             if let l = usage.limit { o["resumesAt"] = .number(l.resumeAt.timeIntervalSince1970) }
         }
         return .object(o)
+    }
+
+    /// `trackerAsk` of `sessions.list` items (remote-api.md).
+    static func trackerAskJSON(_ t: TrackerAsk) -> JSONValue {
+        var o: [String: JSONValue] = [
+            "workItem": .number(Double(t.workItem)), "title": .string(t.title), "type": .string(t.type), "event": .string(t.event.rawValue),
+            "current": .string(t.current), "states": .array(t.states.map(Self.trackerStateJSON)), "tags": .array(t.tags.map(JSONValue.string)),
+            "scope": .string(t.scope), "scopeTitle": .string(t.scopeTitle), "tracker": .string(t.tracker), "question": .string(t.question),
+            "remember": .array(([nil] + t.tags.map(Optional.some)).map { tag in
+                var r: [String: JSONValue] = ["title": .string(t.rememberTitle(tag: tag))]
+                if let tag { r["tag"] = .string(tag) }
+                return .object(r)
+            }),
+        ]
+        if let s = t.suggested { o["suggested"] = .string(s) }
+        if let r = t.reason { o["reason"] = .string(r) }
+        return .object(o)
+    }
+
+    static func trackerStateJSON(_ s: TrackerState) -> JSONValue { ["name": .string(s.name), "category": .string(s.category)] }
+
+    /// A rule as `tracker.rules` gives it.
+    func trackerRuleJSON(_ r: TrackerRule) -> JSONValue {
+        var o: [String: JSONValue] = ["id": .string(r.id), "event": .string(r.event.rawValue), "action": .string(r.action.kind),
+                                      "sentence": .string(r.sentence(scopeTitle: trackerFlow.scopeTitle(r.scope))),
+                                      "created": .number(r.created.timeIntervalSince1970)]
+        o["scope"] = r.scope.map(JSONValue.string) ?? .null
+        o["type"] = r.type.map(JSONValue.string) ?? .null
+        o["tag"] = r.tag.map(JSONValue.string) ?? .null
+        if case .set(let state) = r.action { o["state"] = .string(state) }
+        return .object(o)
+    }
+
+    /// A rule from `tracker.rules`'s `set`: an object, or the same as JSON text.
+    static func trackerRule(from value: JSONValue, existing: TrackerRule?) throws -> TrackerRule {
+        var v = value
+        if let text = value.string, let data = text.data(using: .utf8), let parsed = try? JSONDecoder().decode(JSONValue.self, from: data) { v = parsed }
+        guard let event = (v["event"]?.string).flatMap(TrackerEvent.init(rawValue:)) ?? existing?.event else {
+            throw ActionError("A rule needs an event: start, pr or merged.")
+        }
+        let action: TrackerAction
+        switch v["action"]?.string ?? existing?.action.kind {
+        case "set"?:
+            guard let state = v["state"]?.string?.trimmingCharacters(in: .whitespaces), !state.isEmpty else {
+                throw ActionError("Move to which state? Give state with action set.")
+            }
+            action = .set(state)
+        case "leave"?: action = .leave
+        case "ask"?: action = .ask
+        default: throw ActionError("A rule's action is set, ask or leave.")
+        }
+        func field(_ k: String, _ old: String?) -> String? {
+            guard let x = v[k] else { return old }
+            return x.string.flatMap { $0.isEmpty ? nil : $0 }
+        }
+        return TrackerRule(id: existing?.id ?? UUID().uuidString.lowercased(), event: event, scope: field("scope", existing?.scope),
+                           type: field("type", existing?.type), tag: field("tag", existing?.tag), action: action)
     }
 
     /// `prOutcome` of `sessions.list` items (remote-api.md).
@@ -221,6 +282,7 @@ extension MindWheelEngine {
             let tools = s.chat.denials.prefix(2).joined(separator: ", ")
             return "Needs your OK for something it was refused" + (tools.isEmpty ? "" : " (\(tools))")
         case .waiting:
+            if s.openQuestion == nil, let t = s.trackerAsk { return "Asks whether to move #\(t.workItem) on the board" }
             let q = s.openQuestion.map(s.replyLine) ?? s.lastReply
             return q.isEmpty ? "Asks you something" : "Asks: \(q)"
         default:
@@ -565,6 +627,16 @@ extension MindWheelEngine {
             sessions.allowDenied(in: try sessionParam(p))
             return ActionResult("Allowed it for that session.")
         }
+        a.register("session.allow_always") { [unowned self] p in
+            sessions.alwaysAllowDenied(in: try sessionParam(p))
+            return ActionResult("Allowed it for every session.")
+        }
+        a.register("tools.always_allowed") { [unowned self] p in
+            if let list = p["set"]?.strings { sessions.setAlwaysAllowed(list) }
+            let list = sessions.alwaysAllowed
+            return ActionResult(list.isEmpty ? "Nothing is always allowed." : "Always allowed: \(SessionHub.allowedLabel(list)).",
+                                data: ["tools": .array(list.map(JSONValue.string))])
+        }
         a.register("session.dismiss_denials") { [unowned self] p in
             sessions.dismissDenials(in: try sessionParam(p))
             return ActionResult("Left it as it is.")
@@ -576,6 +648,38 @@ extension MindWheelEngine {
             try await sessions.answerFolder(in: s, add: add, includeIn: p["include_in"]?.string, never: p["never"]?.bool == true)
             let name = URL(fileURLWithPath: repo).lastPathComponent
             return ActionResult(add ? "Added \(name) as a project." : "Left \(name) out.")
+        }
+        a.register("session.tracker") { [unowned self] p in
+            let s = try sessionParam(p)
+            guard s.trackerAsk != nil else { return ActionResult("It doesn't ask about the board now.") }
+            let leave = p["leave"]?.bool == true
+            guard leave || !(p["state"]?.string ?? "").isEmpty else { throw ActionError("Give state, or leave: true.") }
+            let remember = p["remember"]?.string.flatMap(TrackerFlow.Remember.init(rawValue:)) ?? .once
+            let text = await trackerFlow.answer(s, state: leave ? nil : p["state"]?.string, remember: remember, tag: p["tag"]?.string)
+            return ActionResult(text)
+        }
+        a.register("tracker.rules") { [unowned self] p in
+            let flow = trackerFlow
+            if let id = p["remove"]?.string { flow.remove(id) }
+            if let set = p["set"], set != .null {
+                let id = set["id"]?.string ?? set.string.flatMap { t in
+                    t.data(using: .utf8).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }?["id"]?.string
+                }
+                flow.put(try Self.trackerRule(from: set, existing: id.flatMap { id in flow.rules.rules.first { $0.id == id } }))
+            }
+            let tracked = index.projects.filter { ["azure-devops", "local", "jira", "github", "linear"].contains(tracker.kind($0.id)) }
+            if let scope = p["scope"]?.string { await flow.loadTypes(scope) }
+            let projects: [JSONValue] = tracked.map { sc in
+                ["scope": .string(sc.id), "title": .string(sc.title), "tracker": .string(flow.trackerName(sc.id)),
+                 "types": .array((flow.known[sc.id] ?? []).map { t in
+                     ["name": .string(t.name), "states": .array(t.states.map(Self.trackerStateJSON))]
+                 })]
+            }
+            let rules = flow.rules.rules
+            return ActionResult(rules.isEmpty ? "No rules yet: MindWheel asks each time." : "\(ActionText.count(rules.count, "rule")) for work items on the board.",
+                                data: ["rules": .array(rules.map(trackerRuleJSON)),
+                                       "events": .array(TrackerEvent.allCases.map { ["id": .string($0.rawValue), "title": .string($0.title)] }),
+                                       "projects": .array(projects)])
         }
         a.register("outside.list") { [unowned self] _ in
             sessions.lookForOutsideSessions()

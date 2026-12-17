@@ -535,6 +535,8 @@ public final class FactoryLoop {
                 run.tasks[i].finished = Date()
                 if run.tasks[i].outcome == nil { run.tasks[i].outcome = outcome }
                 run.log("#\(t.workItem) finished: \(outcome.lowercased()).", kind: .done, workItem: t.workItem)
+                engine.notify(.factoryDone, title: f.name, body: "#\(t.workItem) finished: \(outcome.lowercased()).", action: "factory:\(f.id)",
+                              session: t.sessionID)
             } else if let s, let merged = FactoryDecisions.merged(session: v, landing: landing(t),
                                                                 hasOpenQuestion: run.openQuestions.contains { $0.sessionID == s.id }) {
                 run.tasks[i].finished = Date()
@@ -547,6 +549,8 @@ public final class FactoryLoop {
                     run.questions[q].dismissed = true
                 }
                 run.log("#\(t.workItem) finished: \(merged.lowercased()), nothing left on it.", kind: .done, workItem: t.workItem)
+                engine.notify(.factoryDone, title: f.name, body: "#\(t.workItem) finished: \(merged.lowercased()).", action: "factory:\(f.id)",
+                              session: t.sessionID)
                 let note = FactoryDecisions.mergedNote(item: t.workItem, main: landing(t)?.main ?? "main")
                 Task { @MainActor [weak self] in self?.sessions.tell(note, to: s, from: "the factory") }
             }
@@ -634,7 +638,8 @@ public final class FactoryLoop {
         if let restart = f.run?.restarts?.first(where: { $0.workItem == item.id }) { brief = FactoryBrief.restart(restart) + "\n\n" + brief }
         if let strategy { brief += "\n\n" + ImplementWay.strategyNote(strategy, skill: skill, fast: f.rules.questions == .never) }
         brief += engine.testingNote(item.scope)
-        if let note = tracker.markWorkStarted(item.id, scope: item.scope, ref: "work item #\(item.id)") { brief = note + "\n\n" + brief }
+        if let note = tracker.markWorkStarted(item.id, scope: item.scope, ref: "work item #\(item.id)", title: item.title, type: item.type,
+                                              state: item.state, tags: item.tags) { brief = note + "\n\n" + brief }
         let s = sessions.newSession(title: "#\(item.id) \(item.title)", project: item.scope, message: brief,
                                     display: Factory.sessionLabel(factory: f.name, item: item.id, title: item.title),
                                     model: strategy.flatMap { $0.leadModel.isEmpty ? nil : $0.leadModel },
@@ -730,7 +735,8 @@ public final class FactoryLoop {
             f.run?.log("#\(task.workItem) asks: \(text)", kind: .question, workItem: task.workItem)
         }
         engine.report("The factory has a question about #\(task.workItem).")
-        engine.platform.notifier?.notify(title: "The factory has a question", body: "#\(task.workItem): \(text)", action: "factory:\(fid)")
+        engine.notify(.factoryQuestion, title: factory(fid)?.name ?? "A factory", body: "Asks about #\(task.workItem): \(text)",
+                      action: "factory:\(fid)", session: from)
         if !engine.remote.desktops.isEmpty { engine.remote.broadcastDesktop("desktop.state", engine.desktopState()) }
         reachedCheckpoint(from, checkpoint)
         if let f = factory(fid) {
@@ -894,6 +900,7 @@ public final class FactoryLoop {
                                          model: engine.model(for: .work), cwd: s.workingDirectory, tools: Self.asideTools) else { return }
         launch.fork = true
         launch.persist = false
+        launch.settings = ClaudeLaunch.quiet
         launch.disallowedTools = ["Write", "Edit", "NotebookEdit", "AskUserQuestion", "Agent", "Task"]
         let chat = ClaudeChat()
         do { try chat.start(launch, mode: "aside") } catch { return }

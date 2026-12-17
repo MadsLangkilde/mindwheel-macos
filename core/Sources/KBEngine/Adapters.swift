@@ -164,9 +164,19 @@ public struct SystemTools: ToolLocating {
 }
 
 /// Something the user should know about while they may not be looking: a session waits for them, a factory stopped.
-/// macOS: the notice bar and the phones; Windows: the shell's `platform.notify` toast, else the phones.
+/// macOS: `UNUserNotificationCenter`; Windows: the shell's `platform.notify` toast, else the phones. The engine
+/// calls it through `MindWheelEngine.notify`, which applies the user's `NotificationRules` first.
 public protocol Notifier: AnyObject {
     func notify(title: String, body: String, action: String?)
+    /// With the kind and an id: a notification with the same id replaces one still showing.
+    func notify(_ n: MindWheelNotification)
+    /// MindWheel is the app in front, for "only when MindWheel isn't in front".
+    var appIsFrontmost: Bool { get }
+}
+
+extension Notifier {
+    public func notify(_ n: MindWheelNotification) { notify(title: n.title, body: n.body, action: n.action) }
+    public var appIsFrontmost: Bool { false }
 }
 
 /// Speech on the machine the engine runs on. macOS: `Speech` and `AVSpeechSynthesizer` (`VoiceAudio` in the app);

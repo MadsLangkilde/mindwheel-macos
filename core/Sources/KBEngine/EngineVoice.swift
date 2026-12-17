@@ -167,6 +167,7 @@ extension MindWheelEngine {
         launch.mcpConfig = mcp
         launch.partialMessages = true
         launch.persist = false
+        launch.settings = ClaudeLaunch.quiet
         do {
             try c.chat.start(launch, mode: "voice")
             c.started = true
