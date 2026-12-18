@@ -4577,12 +4577,14 @@ def tracker_states(root: Path, sid: str, iid: int | None = None) -> dict:
         return {"kind": kind, "types": types}
     f = ado_request("GET", f"{api}/wit/workitems/{iid}?fields=System.State,System.WorkItemType,System.Tags,System.Title,"
                            "System.AreaPath,System.BoardColumn&api-version=7.1", pat)["fields"]
+    board, why = ado_item_board_why(tracker, pat, f["System.WorkItemType"], f.get("System.AreaPath"))
     out = {"kind": kind, "id": iid, "title": f.get("System.Title", ""), "type": f["System.WorkItemType"], "state": f["System.State"],
            "tags": [t.strip() for t in (f.get("System.Tags") or "").split(";") if t.strip()],
-           "states": states_of(f["System.WorkItemType"]),
-           "columns": board_columns(ado_item_board(tracker, pat, f["System.WorkItemType"], f.get("System.AreaPath")))}
+           "states": states_of(f["System.WorkItemType"]), "columns": board_columns(board)}
     if f.get("System.BoardColumn"):
         out["column"] = f["System.BoardColumn"]
+    if not out["columns"] and why:
+        out["boardProblem"] = why
     return out
 
 
@@ -4593,6 +4595,10 @@ def tracker_states(root: Path, sid: str, iid: int | None = None) -> dict:
 # can only be read; it moves by the board's own column field (WEF_<guid>_Kanban.Column), named by the team's board.
 
 BOARD_CACHE_HOURS = 12
+# Azure DevOps refusing a board (no access, no such team) is kept only this long, so a fixed permission shows soon.
+BOARD_REFUSED_HOURS = 1
+# Why the last board lookup came back empty, by cache key: what `board_cached` saw refused, fresh or kept.
+BOARD_REFUSALS: dict[str, str] = {}
 
 
 def board_cache_path() -> Path:
@@ -4611,14 +4617,24 @@ def board_cached(key: str, fetch):
     except (OSError, ValueError):
         data = {}
     hit = data.get(key) if isinstance(data, dict) else None
-    if isinstance(hit, dict) and time.time() - float(hit.get("at") or 0) < BOARD_CACHE_HOURS * 3600:
-        return hit.get("value")
+    if isinstance(hit, dict):
+        refused = hit.get("value") is None
+        hours = BOARD_REFUSED_HOURS if refused else BOARD_CACHE_HOURS
+        if time.time() - float(hit.get("at") or 0) < hours * 3600:
+            if refused:
+                BOARD_REFUSALS[key] = board_refusal(hit.get("refused"), hit.get("at"))
+            return hit.get("value")
+    entry: dict = {"at": time.time()}
     try:
         value = fetch()
-    except urllib.error.HTTPError:
+        BOARD_REFUSALS.pop(key, None)
+    except urllib.error.HTTPError as e:
         value = None
+        entry["refused"] = e.code
+        BOARD_REFUSALS[key] = board_refusal(e.code, None)
+    entry["value"] = value
     data = data if isinstance(data, dict) else {}
-    data[key] = {"at": time.time(), "value": value}
+    data[key] = entry
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(f".{path.name}.tmp")
@@ -4627,6 +4643,17 @@ def board_cached(key: str, fetch):
     except OSError:
         pass
     return value
+
+
+def board_refusal(code, at) -> str:
+    """Why a board couldn't be read, in words: "Azure DevOps refused it (HTTP 403: no permission to read boards)"."""
+    what = {401: "not signed in", 403: "no permission to read boards", 404: "not found"}.get(code)
+    said = f"HTTP {code}: {what}" if code and what else f"HTTP {code}" if code else "refused earlier"
+    since = ""
+    if at:
+        mins = max(1, int((time.time() - float(at)) / 60))
+        since = f"; asked {mins} min ago, asked again after {BOARD_REFUSED_HOURS * 60} min"
+    return f"Azure DevOps refused it ({said}{since})"
 
 
 def ado_teams(tracker: dict, pat: str) -> dict:
@@ -4704,11 +4731,33 @@ def board_for_type(boards: list[dict], type_name: str) -> dict | None:
 
 def ado_item_board(tracker: dict, pat: str, type_name: str, area: str | None) -> dict | None:
     """The board an item of `type_name` in `area` is on, or None when none is found or boards can't be read."""
+    return ado_item_board_why(tracker, pat, type_name, area)[0]
+
+
+def ado_item_board_why(tracker: dict, pat: str, type_name: str, area: str | None) -> tuple[dict | None, str | None]:
+    """The board an item of `type_name` in `area` is on, and when there is none, why: no team found, Azure DevOps
+    refusing the teams or the boards (also as kept in the cache), or no board showing the type."""
+    BOARD_REFUSALS.clear()
     try:
         team = ado_team(tracker, pat, area)
-        return board_for_type(ado_boards(tracker, pat, team), type_name) if team else None
-    except (urllib.error.URLError, KeyError, TypeError, ValueError, AttributeError):
-        return None
+        if not team:
+            refused = next(iter(BOARD_REFUSALS.values()), None)
+            return None, (f"the project's teams couldn't be read: {refused}" if refused
+                          else "no team's area paths hold its area and the project has no default team; set tracker.team")
+        boards = ado_boards(tracker, pat, team)
+        board = board_for_type(boards, type_name)
+        if board:
+            return board, None
+        refused = next(iter(BOARD_REFUSALS.values()), None)
+        if refused:
+            return None, f"the {team} team's boards couldn't be read: {refused}"
+        if not boards:
+            return None, f"the {team} team has no boards; set tracker.team to the team whose board it is"
+        return None, f"none of the {team} team's boards show {type_name} items; set tracker.team to the team whose board it is"
+    except urllib.error.URLError as e:
+        return None, f"Azure DevOps couldn't be reached ({getattr(e, 'reason', e)})"
+    except (KeyError, TypeError, ValueError, AttributeError) as e:
+        return None, f"Azure DevOps answered in a way that couldn't be read ({type(e).__name__})"
 
 
 def board_columns(board: dict | None) -> list[dict]:

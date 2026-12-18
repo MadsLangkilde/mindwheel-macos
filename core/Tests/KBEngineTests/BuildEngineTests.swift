@@ -1059,6 +1059,57 @@ import Testing
         #expect(engine.factories.waits(f.run!.tasks[1], in: f) == nil)
     }
 
+    @Test func aSessionsAskAboutTheBoardWaitsOnItsCardWithButtonsAndFactoryAnswerAnswersIt() async throws {
+        let (engine, id) = try factoryEngine(items: [
+            TrackerBacklog.Item(id: 7, title: "Board", scope: "alpha", assignee: "Me", mine: true),
+            TrackerBacklog.Item(id: 8, title: "Words", scope: "alpha", assignee: "Me", mine: true),
+        ], parallel: 2)
+        tick(engine)
+        tick(engine)
+        let tasks = try #require(engine.factories.factory(id)?.run?.tasks)
+        #expect(tasks.map(\.workItem) == [7, 8])
+        engine.tracker.kindCache["alpha"] = "azure-devops"
+        var moved: [[String]] = []
+        engine.trackerFlow.run = { args in
+            if args.starts(with: ["tracker", "column"]) || args.starts(with: ["tracker", "state"]) && args.count > 2 && args[1] == "state" { moved.append(args) }
+            return ""
+        }
+        let states = [TrackerState(name: "New", category: "Proposed"), TrackerState(name: "In Progress", category: "InProgress"),
+                      TrackerState(name: "Resolved", category: "Resolved"), TrackerState(name: "Done", category: "Completed")]
+        let board = [TrackerColumn(name: "Active", state: "In Progress"), TrackerColumn(name: "In PR", state: "In Progress"),
+                     TrackerColumn(name: "Resolved", state: "Resolved")]
+        let sessions = try tasks.map { try #require(engine.sessions.session($0.sessionID)) }
+        sessions[0].trackerAsk = TrackerAsk(workItem: 7, title: "Board", type: "Bug", event: .pr, current: "In Progress", suggested: nil,
+                                            states: states, tags: [], scope: "alpha", scopeTitle: "Alpha", tracker: "Azure DevOps",
+                                            column: "Active", columns: board, suggestedColumn: "In PR")
+        sessions[1].trackerAsk = TrackerAsk(workItem: 8, title: "Words", type: "Bug", event: .pr, current: "In Progress", suggested: nil,
+                                            states: states, tags: [], scope: "alpha", scopeTitle: "Alpha", tracker: "Azure DevOps")
+
+        let f = try #require(engine.factories.factory(id))
+        let waits = try #require(engine.factories.waits(tasks[0], in: f))
+        #expect(waits["kind"] == "session" && waits["trackerAsk"]?["workItem"]?.int == 7)
+        let options = waits["options"]?.array?.compactMap { $0.string }
+        #expect(options == ["Move to In PR (stays In Progress)", "Leave it"], "buttons, never only a field")
+        let none = engine.factories.waits(tasks[1], in: f)?["options"]?.array?.compactMap { $0.string }
+        #expect(none == ["Set to Resolved", "Set to Done", "Leave it"], "no suggestion: its next states")
+
+        let c = RemoteClient(FakeConnection())
+        let r = try await engine.call("action.run", ["name": "factory.answer", "params": ["factory": .string(id), "work_item": 7,
+                                                                                          "answer": "Move to In PR (stays In Progress)"]], from: c)
+        #expect(r["status"]?.string == "done", "\(r)")
+        #expect(sessions[0].trackerAsk == nil && moved.first?.starts(with: ["tracker", "column", "--column", "In PR", "7"]) == true)
+        #expect(engine.factories.waits(tasks[0], in: try #require(engine.factories.factory(id))) == nil)
+
+        let unclear = try await engine.call("action.run", ["name": "factory.answer", "params": ["factory": .string(id), "work_item": 8,
+                                                                                                "answer": "hmm, not sure"]], from: c)
+        #expect(unclear["status"]?.string == "failed", "\(unclear)")
+        #expect(sessions[1].trackerAsk != nil)
+        let no = try await engine.call("action.run", ["name": "factory.answer", "params": ["factory": .string(id), "work_item": 8, "answer": "no"]], from: c)
+        #expect(no["status"]?.string == "done", "\(no)")
+        #expect(sessions[1].trackerAsk == nil && moved.count == 1)
+        #expect(sessions[1].chat.items.last?.text == "Left #8 as it is.")
+    }
+
     @Test func askBeforeDoneAsksWithButtonsAndMovesOrKeepsMergedWork() throws {
         let (engine, id) = try factoryEngine(items: [
             TrackerBacklog.Item(id: 7, title: "Moves", scope: "alpha", assignee: "Me", mine: true),

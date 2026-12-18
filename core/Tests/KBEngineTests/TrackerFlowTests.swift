@@ -24,7 +24,8 @@ import Testing
     static let board = #"[{"name": "New", "state": "New"}, {"name": "Active", "state": "In Progress"}, {"name": "In PR", "state": "In Progress"}, {"name": "Resolved", "state": "Resolved"}, {"name": "Closed", "state": "Done"}]"#
 
     func makeEngine(itemState: @escaping (String) -> String = { _ in "New" }, type: String = "Product Backlog Item",
-                    states: String = Self.states, column: ((Int) -> String)? = nil) throws -> (MindWheelEngine, Calls) {
+                    states: String = Self.states, column: ((Int) -> String)? = nil,
+                    boardProblem: String? = nil) throws -> (MindWheelEngine, Calls) {
         let url = root.appendingPathComponent("kb.json")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try #"{"version": 1, "projects": [{"id": "alpha", "title": "Alpha", "paths": []}]}"#.write(to: url, atomically: true, encoding: .utf8)
@@ -38,7 +39,11 @@ import Testing
         engine.trackerFlow.run = { args in
             calls.list.append(args)
             if args.starts(with: ["tracker", "states"]), args.count > 2, let id = Int(args[2]) {
-                let board = column.map { c in #", "column": "\#(c(calls.reads))", "columns": \#(Self.board)"# } ?? ""
+                // A board that couldn't be read: the item's own column, no columns, and why.
+                let board = column.map { c in
+                    boardProblem.map { #", "column": "\#(c(calls.reads))", "columns": [], "boardProblem": "\#($0)""# }
+                        ?? #", "column": "\#(c(calls.reads))", "columns": \#(Self.board)"#
+                } ?? boardProblem.map { #", "columns": [], "boardProblem": "\#($0)""# } ?? ""
                 return #"{"kind": "azure-devops", "id": \#(id), "title": "Item \#(id)", "type": "\#(type)", "state": "\#(itemState(args[2]))", "tags": ["web"], "states": \#(states)\#(board)}"#
             }
             return ""
@@ -144,7 +149,11 @@ import Testing
         #expect(json["trackerAsk"]?["suggested"] == "Active" && json["trackerAsk"]?["event"] == "start")
         #expect(json["trackerAsk"]?["states"]?.array?.count == 5)
         #expect(json["trackerAsk"]?["remember"]?.array?.map { $0["title"]?.string ?? "" } == ["Every time for PBIs in Alpha", "Every time for PBIs tagged web in Alpha"])
-        #expect(json["question"] == nil && json["waitsFor"] == "Asks whether to move #7 on the board")
+        #expect(json["waitsFor"] == "Asks whether to move #7 on the board")
+        let options = json["question"]?["options"]?.array?.compactMap { $0.string }
+        #expect(options == ["Set to Active", "Leave it"], "buttons for a card without trackerAsk")
+        #expect(json["question"]?["trackerAsk"] == .bool(true))
+        #expect(json["trackerAsk"]?["options"]?.array?.count == 2)
 
         let answered = try await engine.actions.run("session.tracker", ["id": .string(s.id), "leave": true, "remember": "always", "tag": "web"], channel: .ui)
         guard case .done(let r) = answered else { Issue.record("not answered: \(answered)"); return }
@@ -234,5 +243,72 @@ import Testing
         #expect(r.speech == "Closed the question about #7 without moving it.")
         #expect(s.trackerAsk == nil && calls.states.isEmpty && calls.columns.isEmpty)
         #expect(engine.trackerFlow.rules.rules.isEmpty)
+    }
+
+    // MARK: Answers in words
+
+    @Test func aTypedYesOrNoAnswersTheAskOnceAndNeverReachesClaude() async throws {
+        let (engine, calls) = try makeEngine()
+        engine.trackerFlow.recheckDelay = .seconds(60)
+        engine.tracker.markWorkStarted(7, scope: "alpha", ref: "work item #7", type: "pbi", state: "New")
+        let s = session(engine, 7)
+        _ = await engine.waitUntil(seconds: 5) { s.trackerAsk != nil }
+        let before = s.chat.items.count
+        engine.sessions.send("Yes, move it", in: s)
+        #expect(s.trackerAsk == nil, "closed at once")
+        _ = await engine.waitUntil(seconds: 5) { !calls.states.isEmpty }
+        #expect(calls.states == ["7:Active"])
+        #expect(!s.chat.items.dropFirst(before).contains { $0.role == .user }, "not sent on as a chat message")
+        #expect(s.chat.items.last?.text == "Moved #7 to Active in Azure DevOps.")
+        #expect(engine.trackerFlow.rules.rules.isEmpty, "just this once")
+
+        engine.tracker.markWorkStarted(8, scope: "alpha", ref: "work item #8", type: "pbi", state: "New")
+        let next = session(engine, 8)
+        _ = await engine.waitUntil(seconds: 5) { next.trackerAsk != nil }
+        let c = RemoteClient(FakeConnection())
+        _ = try await engine.call("session.send", ["id": .string(next.id), "text": "nej tak"], from: c)
+        _ = await engine.waitUntil(seconds: 5) { next.chat.items.last?.text.hasPrefix("Left #8") == true }
+        #expect(next.trackerAsk == nil && calls.states == ["7:Active"])
+        #expect(next.chat.items.last?.text == "Left #8 as it is.")
+        #expect(engine.trackerFlow.rules.rules.isEmpty)
+    }
+
+    @Test func anOptionSentAsTextAnswersTheAskAsItsButtonWould() async throws {
+        let (engine, calls) = try makeEngine(itemState: { _ in "In Progress" }, type: "Bug", states: Self.bugStates, column: { _ in "Active" })
+        engine.trackerFlow.recheckDelay = .seconds(60)
+        let s = session(engine, 7311)
+        engine.trackerFlow.pullRequestMade(.init(id: 7311, scope: "alpha"), pr: 31)
+        _ = await engine.waitUntil(seconds: 5) { s.trackerAsk != nil }
+        let listed = engine.sessionJSON(s)["question"]?["options"]?.array?.compactMap { $0.string }
+        let options = try #require(listed)
+        #expect(options == ["Move to In PR (stays In Progress)", "Leave it"])
+        let c = RemoteClient(FakeConnection())
+        _ = try await engine.call("session.send", ["id": .string(s.id), "text": .string(options[0])], from: c)
+        #expect(s.trackerAsk == nil)
+        _ = await engine.waitUntil(seconds: 5) { !calls.columns.isEmpty }
+        #expect(calls.columns == ["7311:In PR"] && calls.states.isEmpty)
+    }
+
+    @Test func whenTheBoardCantBeReadTheAskSaysWhyAndOffersTheNextStates() async throws {
+        let (engine, _) = try makeEngine(itemState: { _ in "In Progress" }, type: "Bug", states: Self.bugStates,
+                                         boardProblem: "the Team team's boards couldn't be read: Azure DevOps refused it (HTTP 403: no permission to read boards)")
+        engine.trackerFlow.recheckDelay = .seconds(60)
+        let s = session(engine, 7)
+        engine.trackerFlow.pullRequestMade(.init(id: 7, scope: "alpha"), pr: 31)
+        _ = await engine.waitUntil(seconds: 5) { s.trackerAsk != nil }
+        let ask = try #require(s.trackerAsk)
+        #expect(ask.reason == "Couldn't read its board's columns: the Team team's boards couldn't be read: Azure DevOps refused it (HTTP 403: no permission to read boards).")
+        #expect(ask.options == ["Set to Resolved", "Set to Done", "Leave it"], "never an empty list")
+        #expect(engine.sessionJSON(s)["trackerAsk"]?["reason"]?.string == ask.reason)
+    }
+
+    @Test func anItemInAReviewColumnOfAnUnreadBoardIsNotAskedAbout() async throws {
+        let (engine, calls) = try makeEngine(itemState: { _ in "In Progress" }, type: "Bug", states: Self.bugStates, column: { _ in "In PR" },
+                                             boardProblem: "the Team team has no boards")
+        let s = session(engine, 7)
+        engine.trackerFlow.pullRequestMade(.init(id: 7, scope: "alpha"), pr: 31)
+        _ = await engine.waitUntil(seconds: 5) { calls.reads > 0 }
+        try await Task.sleep(nanoseconds: 200_000_000)
+        #expect(s.trackerAsk == nil)
     }
 }

@@ -95,7 +95,9 @@ extension FactoryLoop {
             return ["kind": "session", "text": .string(a.question), "options": .array(a.options.map(JSONValue.string))]
         }
         if let t = s.trackerAsk {
-            return ["kind": "session", "text": .string(t.question), "options": [], "trackerAsk": MindWheelEngine.trackerAskJSON(t)]
+            // Options too, so a card that doesn't know `trackerAsk` shows buttons; they map back in `TrackerFlow.reply`.
+            return ["kind": "session", "text": .string(t.question), "options": .array(t.options.map(JSONValue.string)),
+                    "trackerAsk": MindWheelEngine.trackerAskJSON(t)]
         }
         if s.trustAsk != nil {
             return ["kind": "blocked", "text": "It asks whether it may work in a folder outside the project. Open the session to answer it.", "options": []]

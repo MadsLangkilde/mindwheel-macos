@@ -1435,6 +1435,7 @@ class WorkTrackerTest(KbTestCase):
             kb.ado_request, kb.ado_pat = orig
         self.assertEqual((one["type"], one["state"], one["title"], one["tags"]), ("User Story", "New", "Apple Pay", ["web", "checkout"]))
         self.assertEqual(one["columns"], [])
+        self.assertIn("HTTP 403", one["boardProblem"])
         self.assertNotIn("column", one)
         self.assertNotIn("columns", every["types"][0])
         self.assertEqual([(x["name"], x["category"]) for x in one["states"]],
@@ -1499,6 +1500,41 @@ class WorkTrackerTest(KbTestCase):
         again = kb.tracker_states(self.root, "app-a", 7)
         self.assertEqual(again["columns"], one["columns"])
         self.assertFalse([u for u in urls if "/_apis/work/" in u or "/_apis/projects/" in u], "teams and boards come from the cache")
+
+    def test_tracker_states_says_why_the_board_is_missing_and_keeps_a_refusal_only_an_hour(self):
+        self.cli("settings", "set", "tracker", json.dumps({"kind": "azure-devops", "organization": "O", "project": "P",
+                                                           "team": "Android"}))
+        urls, patches = [], []
+        self.board_fake(urls, patches, item={"System.State": "In Progress", "System.WorkItemType": "Epic", "System.Title": "Big",
+                                             "System.AreaPath": "P\\Android"})
+        orig = kb.ado_request
+        refusals = []
+
+        def refusing(method, url, pat, body=None, content_type=None):
+            if "/workitemtypes/Epic/states" in url:
+                return {"value": [{"name": "New", "category": "Proposed"}, {"name": "In Progress", "category": "InProgress"}]}
+            if "/Other/_apis/work/boards" in url:
+                refusals.append(url)
+                raise urllib.error.HTTPError(url, 403, "no access to boards", {}, None)
+            return orig(method, url, pat, body, content_type)
+        kb.ado_request = refusing
+        one = kb.tracker_states(self.root, "app-a", 7)
+        self.assertEqual(one["columns"], [])
+        self.assertIn("none of the Android team's boards show Epic items", one["boardProblem"])
+        self.cli("settings", "set", "tracker", json.dumps({"kind": "azure-devops", "organization": "O", "project": "P",
+                                                           "team": "Other"}))
+        first = kb.tracker_states(self.root, "app-a", 7)
+        self.assertIn("the Other team's boards couldn't be read: Azure DevOps refused it (HTTP 403", first["boardProblem"])
+        kept = kb.tracker_states(self.root, "app-a", 7)
+        self.assertEqual(len(refusals), 1, "the refusal comes from the cache")
+        self.assertIn("HTTP 403", kept["boardProblem"])
+        self.assertIn("asked again after 60 min", kept["boardProblem"])
+        cache = json.loads((self.tmp / "boards.json").read_text())
+        key = next(k for k in cache if k.endswith("/Other"))
+        cache[key]["at"] -= 3601
+        (self.tmp / "boards.json").write_text(json.dumps(cache))
+        kb.tracker_states(self.root, "app-a", 7)
+        self.assertEqual(len(refusals), 2, "an hour on, the board is asked for again")
 
     def test_tracker_states_without_an_id_gives_columns_for_types_on_the_teams_board(self):
         self.cli("settings", "set", "tracker", json.dumps({"kind": "azure-devops", "organization": "O", "project": "P",

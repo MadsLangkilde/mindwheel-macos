@@ -198,6 +198,9 @@ extension MindWheelEngine {
                 o["question"] = .object(question)
             } else if let a = s.overviewAsk {
                 o["question"] = ["text": .string(a.question), "options": .array(a.options.map(JSONValue.string))]
+            } else if let t = s.trackerAsk {
+                // For a card that doesn't know `trackerAsk`: its options as buttons; `session.send` maps them back.
+                o["question"] = ["text": .string(t.question), "options": .array(t.options.map(JSONValue.string)), "trackerAsk": true]
             }
             if !s.chat.denials.isEmpty { o["denials"] = .array(s.chat.denials.map(JSONValue.string)) }
         } else if !archived, !s.isWorkingNow, s.crewState != .waiting, let wants = waitsForReply(s) {
@@ -227,6 +230,7 @@ extension MindWheelEngine {
         ]
         if let s = t.suggested { o["suggested"] = .string(s) }
         if let r = t.reason { o["reason"] = .string(r) }
+        o["options"] = .array(t.options.map(JSONValue.string))
         o["columns"] = .array(t.columns.map(Self.trackerColumnJSON))
         if let c = t.column { o["column"] = .string(c) }
         if let c = t.suggestedColumn { o["suggestedColumn"] = .string(c) }
@@ -992,11 +996,36 @@ extension MindWheelEngine {
             return ActionResult(said.isEmpty ? "Nothing to change." : "\(f.name) now " + ActionText.list(said) + ".")
         }
         a.register("factory.answer") { [unowned self] p in
-            guard let raw = p["question"]?.string, let answer = p["answer"]?.string else { throw ActionError("Which question?") }
+            guard let answer = p["answer"]?.string, !answer.isEmpty else { throw ActionError("Which question?") }
             factories.loadIfNeeded()
-            let (f, q) = try factories.question(raw)
-            factories.answer(f.id, q.id, answer: answer)
-            return ActionResult("Answered.")
+            if let raw = p["question"]?.string, !raw.isEmpty {
+                let (f, q) = try factories.question(raw)
+                factories.answer(f.id, q.id, answer: answer)
+                return ActionResult("Answered.")
+            }
+            // A card's `session` wait: its session's ask about the board, else what its session asks.
+            sessions.loadIfNeeded()
+            // With a factory (always so for someone it is shared with), only a session of its own tasks.
+            let wanted = p["session"]?.string
+            let s: WorkSession
+            if p["factory"]?.string?.isEmpty == false {
+                let f = try factories.param(p)
+                let item = ActionText.intParam(p["work_item"])
+                guard let t = f.run?.tasks.last(where: { $0.workItem == item || ($0.sessionID == wanted && wanted != nil) }),
+                      let found = sessions.session(t.sessionID) else { throw ActionError("Which question?") }
+                s = found
+            } else {
+                guard let found = sessions.session(wanted) else { throw ActionError("Which question?") }
+                s = found
+            }
+            if let ask = s.trackerAsk {
+                guard let task = trackerFlow.reply(s, answer) else {
+                    throw ActionError("Answer with " + ActionText.list(ask.options, or: true) + ".")
+                }
+                return ActionResult(await task.value)
+            }
+            sessions.send(answer, in: s)
+            return ActionResult("Sent to its session.")
         }
         a.register("factory.get") { [unowned self] p in
             let f = try factories.param(p)

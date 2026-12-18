@@ -116,6 +116,8 @@ public final class TrackerFlow {
         var states: [TrackerState]
         var column: String?
         var columns: [TrackerColumn]?
+        /// Why the board's columns are missing, when they are (`kb tracker states`'s `boardProblem`).
+        var boardProblem: String?
     }
 
     /// The board's columns for a type in a project, as far as they are known.
@@ -217,6 +219,7 @@ public final class TrackerFlow {
         var column: String?
         var columns: [TrackerColumn] = []
         var lookupFailed: String?
+        var boardProblem: String?
         switch route {
         case .none:
             return
@@ -240,6 +243,11 @@ public final class TrackerFlow {
                 states = found.states
                 column = found.column
                 columns = found.columns ?? []
+                if columns.isEmpty, let why = found.boardProblem, !why.isEmpty {
+                    let line = "Couldn't read its board's columns: \(why)."
+                    boardProblem = line
+                    ClaudeChat.log("tracker #\(given.id) \(event.rawValue): \(line)")
+                }
                 remember(found.type, states: found.states, columns: columns, scope: given.scope)
             } catch {
                 guard !item.state.isEmpty else { return }
@@ -258,7 +266,9 @@ public final class TrackerFlow {
         case .moveColumn(let name):
             await move(item, toColumn: name, columns: columns, route: route, why: because(rule))
         case .ask(let reason):
-            ask(event, item, states: states, column: column, columns: columns, reason: reason)
+            // Once merged it goes by state, so the board's columns don't matter then.
+            let why = [reason, event == .merged ? nil : boardProblem].compactMap { $0 }.joined(separator: " ")
+            ask(event, item, states: states, column: column, columns: columns, reason: why.isEmpty ? nil : why)
         case .leave, .nothing:
             break
         }
@@ -384,6 +394,30 @@ public final class TrackerFlow {
         s.trackerAsk = nil
         changed(s)
         let action: TrackerAction = column.flatMap { $0.isEmpty ? nil : .column($0) } ?? state.flatMap { $0.isEmpty ? nil : .set($0) } ?? .leave
+        return await carryOut(ask, action, in: s, remember: remember, tag: tag)
+    }
+
+    /// An answer in words to the session's ask, from a card that doesn't know `trackerAsk` or from the message box: one
+    /// of its `options` (or a column or state it names), or with `words` a clear yes (the suggestion) or no (leave it).
+    /// It is answered just this once, and the words don't go on to Claude. Nil when they don't answer the ask; else
+    /// the answer being carried out, whose value says what was done.
+    @discardableResult
+    public func reply(_ s: WorkSession, _ text: String, words: Bool = true) -> Task<String, Never>? {
+        guard let ask = s.trackerAsk, let choice = ask.choice(answering: text, words: words) else { return nil }
+        s.trackerAsk = nil
+        changed(s)
+        let action: TrackerAction = switch choice {
+        case .column(let c): .column(c)
+        case .state(let st): .set(st)
+        case .leave: .leave
+        }
+        return Task { [weak self] in
+            guard let self else { return "" }
+            return await carryOut(ask, action, in: s, remember: .once, tag: nil)
+        }
+    }
+
+    private func carryOut(_ ask: TrackerAsk, _ action: TrackerAction, in s: WorkSession, remember: Remember, tag: String?) async -> String {
         var saved = ""
         if remember == .always {
             let rule = ask.rule(action, tag: tag)

@@ -384,9 +384,13 @@ public struct TrackerRules: Codable, Equatable, Sendable {
         }
     }
 
-    /// The item is in the board's review column or past it, where a pull request would take it.
+    /// The item is in the board's review column or past it, where a pull request would take it. When the board's
+    /// columns aren't known (it couldn't be read), an item whose own column is named like a review column is there.
     static func pastReview(column: String?, state: String, columns: [TrackerColumn], states: [TrackerState]) -> Bool {
-        guard let review = reviewColumn(columns), let r = columnIndex(review.name, in: columns) else { return false }
+        guard let review = reviewColumn(columns), let r = columnIndex(review.name, in: columns) else {
+            guard columns.isEmpty, let column else { return false }
+            return reviewColumn([TrackerColumn(name: column, state: state)]) != nil
+        }
         if let column, let at = columnIndex(column, in: columns) { return at >= r }
         return isForward(state, from: review.state, states: states)
     }
@@ -556,6 +560,103 @@ public struct TrackerAsk: Codable, Equatable, Sendable {
         return suggested.map(Primary.state)
     }
 
+    /// What an answer does: move to a column, set a state, or leave the item as it is.
+    public enum Choice: Equatable, Sendable {
+        case column(String)
+        case state(String)
+        case leave
+    }
+
+    /// The ask as plain options, for a card that doesn't know `trackerAsk` (a factory board's wait, a Needs you
+    /// question): the primary when there is one, else the type's next states (or the board's next columns when its
+    /// states aren't known), then "Leave it".
+    public var choices: [(title: String, choice: Choice)] {
+        var out: [(title: String, choice: Choice)] = []
+        switch primary {
+        case let p?:
+            switch p {
+            case .column(let c, _): out.append((p.title, .column(c)))
+            case .state(let s): out.append((p.title, .state(s)))
+            }
+        case nil:
+            out += nextStates.map { ("Set to \($0)", .state($0)) }
+            if out.isEmpty { out += nextColumns.map { ("Move to \($0.name)", .column($0.name)) } }
+        }
+        out.append(("Leave it", .leave))
+        return out
+    }
+
+    public var options: [String] { choices.map(\.title) }
+
+    /// The type's states after where it is now, Removed left out.
+    public var nextStates: [String] {
+        states.filter { $0.category != "Removed" && $0.name != "Removed" && TrackerRules.isForward($0.name, from: current, states: states) }
+            .map(\.name)
+    }
+
+    /// The board's columns after the one it is in (all of them when that isn't known), that don't take it back a state.
+    public var nextColumns: [TrackerColumn] {
+        columns.filter { TrackerRules.isForwardColumn($0.name, from: column, state: current, columns: columns, states: states) }
+    }
+
+    /// What an answer in words means, given where a card without `trackerAsk` showed `options`: one of them (also
+    /// a column or state named on its own, or "move to"/"set to" it), or with `words`, a clear yes (the primary, or the
+    /// only move offered) or no (leave it). Nil when it doesn't answer the ask.
+    public func choice(answering text: String, words: Bool = true) -> Choice? {
+        let said = Self.normalized(text)
+        guard !said.isEmpty else { return nil }
+        if let hit = choices.first(where: { Self.normalized($0.title) == said }) { return hit.choice }
+        var name = said
+        for prefix in ["move it to the ", "move it to ", "move to the ", "move to ", "set it to ", "set to "] where name.hasPrefix(prefix) {
+            name = String(name.dropFirst(prefix.count))
+            if name.hasSuffix(" column") { name = String(name.dropLast(" column".count)) }
+            break
+        }
+        if let c = columns.first(where: { Self.normalized($0.name) == name }) { return .column(c.name) }
+        if let st = states.first(where: { Self.normalized($0.name) == name }) { return .state(st.name) }
+        guard words else { return nil }
+        switch Self.yesOrNo(text) {
+        case true?:
+            let moves = choices.filter { $0.choice != .leave }
+            if primary != nil || moves.count == 1 { return moves.first?.choice }
+            return nil
+        case false?:
+            return .leave
+        case nil:
+            return nil
+        }
+    }
+
+    /// Lower case, single spaces, no punctuation around words: "Move to In PR (stays In Progress)." → "move to in pr
+    /// (stays in progress)".
+    static func normalized(_ text: String) -> String {
+        let t = text.lowercased().replacingOccurrences(of: "’", with: "'")
+        let words = t.split(whereSeparator: \.isWhitespace).map(String.init)
+        return words.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " .!?,;:\"'“”"))
+    }
+
+    private static let yesAnchors: Set<String> = ["yes", "y", "yeah", "yep", "yup", "ja", "jo", "jep", "jeps", "ok", "okay", "k", "sure",
+                                                  "move", "do", "flyt", "gør", "alright", "fine", "correct", "go"]
+    private static let yesFiller: Set<String> = ["it", "please", "thanks", "thank", "you", "ahead", "den", "det", "gerne", "tak",
+                                                 "that", "the", "suggestion", "just", "right", "sounds", "good", "så", "bare"]
+    private static let noAnchors: Set<String> = ["no", "n", "nope", "nah", "nej", "don't", "dont", "not", "leave", "skip", "keep",
+                                                 "let", "lad", "ikke", "close", "dismiss"]
+    private static let noFiller: Set<String> = ["it", "thanks", "thank", "you", "tak", "as", "is", "alone", "move", "do", "den", "det",
+                                                "være", "vaere", "please", "for", "now", "just", "there", "where", "it's", "its", "be",
+                                                "flyt", "stay", "the", "same", "that", "så", "bare", "nu", "hvor", "er"]
+
+    /// Whether words clearly say yes (yes, ja, ok, sure, move it, do it…) or no (no, nej, leave it, don't…): every
+    /// word one of those or a polite filler. Nil when they say anything else.
+    public static func yesOrNo(_ text: String) -> Bool? {
+        let words = text.lowercased().replacingOccurrences(of: "’", with: "'")
+            .components(separatedBy: CharacterSet.letters.union(CharacterSet(charactersIn: "'")).inverted)
+            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "'")) }.filter { !$0.isEmpty }
+        guard !words.isEmpty, words.count <= 8 else { return nil }
+        if words.contains(where: noAnchors.contains), words.allSatisfy({ noAnchors.contains($0) || noFiller.contains($0) }) { return false }
+        if words.contains(where: yesAnchors.contains), words.allSatisfy({ yesAnchors.contains($0) || yesFiller.contains($0) }) { return true }
+        return nil
+    }
+
     /// The states "Another column or state…" offers: every one but where it is now.
     public var otherStates: [String] {
         states.map(\.name).filter { $0.caseInsensitiveCompare(current) != .orderedSame && $0 != "Removed" }
@@ -585,8 +686,8 @@ public struct TrackerAsk: Codable, Equatable, Sendable {
             if suggestedColumn == nil, suggested == nil, let was = column.flatMap({ TrackerRules.columnIndex($0, in: columns) }), at > was {
                 return true
             }
-            if event == .pr, TrackerRules.pastReview(column: now, state: state, columns: columns, states: states) { return true }
         }
+        if event == .pr, let now, TrackerRules.pastReview(column: now, state: state, columns: columns, states: states) { return true }
         guard !state.isEmpty, state.caseInsensitiveCompare(current) != .orderedSame else { return false }
         if states.isEmpty { return true }
         if let s = suggested {

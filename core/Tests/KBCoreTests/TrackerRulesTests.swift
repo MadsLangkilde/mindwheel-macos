@@ -205,4 +205,74 @@ struct TrackerRulesTests {
         let decoded = try JSONDecoder().decode(TrackerAsk.self, from: Data(old.utf8))
         #expect(decoded.columns.isEmpty && decoded.column == nil && decoded.suggestedColumn == nil, "asks saved before columns still load")
     }
+
+    // MARK: Options for cards that don't know trackerAsk
+
+    @Test func theAskAsOptionsIsItsPrimaryThenLeaveIt() {
+        let ask = TrackerAsk(workItem: 7311, title: "Snackbar", type: "Bug", event: .pr, current: "In Progress", suggested: nil,
+                             states: bugStates, tags: [], scope: "a", scopeTitle: "A", tracker: "Azure DevOps",
+                             column: "Active", columns: board, suggestedColumn: "In PR")
+        #expect(ask.options == ["Move to In PR (stays In Progress)", "Leave it"])
+        #expect(ask.choice(answering: "Move to In PR (stays In Progress)") == .column("In PR"))
+        #expect(ask.choice(answering: "leave it.") == .leave)
+        #expect(ask.choice(answering: "yes") == .column("In PR"))
+        #expect(ask.choice(answering: "Ja, flyt den") == .column("In PR"))
+        #expect(ask.choice(answering: "ok, do it please") == .column("In PR"))
+        #expect(ask.choice(answering: "move it") == .column("In PR"))
+        #expect(ask.choice(answering: "No") == .leave)
+        #expect(ask.choice(answering: "nej tak") == .leave)
+        #expect(ask.choice(answering: "don't move it") == .leave)
+        #expect(ask.choice(answering: "move it to Resolved") == .column("Resolved"), "a column named on its own")
+        #expect(ask.choice(answering: "In PR") == .column("In PR"))
+        #expect(ask.choice(answering: "yes", words: false) == nil, "words only when nothing else is asked")
+        #expect(ask.choice(answering: "Leave it", words: false) == .leave, "an option is always an option")
+        #expect(ask.choice(answering: "Yes, and also fix the failing test") == nil)
+        #expect(ask.choice(answering: "Can you check the logs first?") == nil)
+
+        let merged = TrackerAsk(workItem: 1, title: "", type: "Bug", event: .merged, current: "In Progress", suggested: "Resolved",
+                                states: bugStates, tags: [], scope: "a", scopeTitle: "A", tracker: "Azure DevOps")
+        #expect(merged.options == ["Set to Resolved", "Leave it"])
+        #expect(merged.choice(answering: "sure") == .state("Resolved"))
+    }
+
+    @Test func withoutASuggestionTheOptionsAreItsNextStates() {
+        let ask = TrackerAsk(workItem: 7, title: "", type: "Bug", event: .pr, current: "In Progress", suggested: nil,
+                             states: bugStates + [TrackerState(name: "Removed", category: "Removed")], tags: [], scope: "a",
+                             scopeTitle: "A", tracker: "Azure DevOps")
+        #expect(ask.options == ["Set to Resolved", "Set to Done", "Leave it"])
+        #expect(ask.choice(answering: "Set to Done") == .state("Done"))
+        #expect(ask.choice(answering: "yes") == nil, "yes to two moves says neither")
+        #expect(ask.choice(answering: "no") == .leave)
+
+        let one = TrackerAsk(workItem: 7, title: "", type: "Bug", event: .pr, current: "Resolved", suggested: nil, states: bugStates,
+                             tags: [], scope: "a", scopeTitle: "A", tracker: "Azure DevOps")
+        #expect(one.options == ["Set to Done", "Leave it"])
+        #expect(one.choice(answering: "yes") == .state("Done"), "yes to the only move")
+
+        let columnsOnly = TrackerAsk(workItem: 7, title: "", type: "Bug", event: .pr, current: "In Progress", suggested: nil, states: [],
+                                     tags: [], scope: "a", scopeTitle: "A", tracker: "Azure DevOps", column: "Active", columns: board)
+        #expect(columnsOnly.options == ["Move to In PR", "Move to Resolved", "Move to Closed", "Leave it"])
+    }
+
+    @Test func yesAndNoAreOnlyClearOnes() {
+        for yes in ["yes", "Yes!", "ja", "ok", "okay thanks", "sure", "move it", "do it", "go ahead", "yes please", "ja tak", "gør det"] {
+            #expect(TrackerAsk.yesOrNo(yes) == true, "\(yes)")
+        }
+        for no in ["no", "Nope.", "nej", "leave it", "don't", "do not move it", "leave it as it is", "not now", "keep it where it is", "lad den være"] {
+            #expect(TrackerAsk.yesOrNo(no) == false, "\(no)")
+        }
+        for other in ["", "maybe", "yes but first run the tests", "no idea what that is", "ok leave it", "what does this mean?"] {
+            #expect(TrackerAsk.yesOrNo(other) == nil, "\(other)")
+        }
+    }
+
+    @Test func anItemInAReviewColumnOfABoardThatCouldntBeReadIsNotAskedAbout() {
+        #expect(TrackerRules.decide(.pr, rule: nil, current: "In Progress", states: bugStates, type: "Bug", column: "In PR", columns: []) == .nothing)
+        #expect(TrackerRules.decide(.pr, rule: nil, current: "In Progress", states: bugStates, type: "Bug", column: "Code Review", columns: []) == .nothing)
+        #expect(TrackerRules.decide(.pr, rule: nil, current: "In Progress", states: bugStates, type: "Bug", column: "Active", columns: []) == .ask(reason: nil))
+        let ask = TrackerAsk(workItem: 7, title: "", type: "Bug", event: .pr, current: "In Progress", suggested: nil, states: bugStates,
+                             tags: [], scope: "a", scopeTitle: "A", tracker: "Azure DevOps", column: "Active")
+        #expect(ask.settled(by: "In Progress", column: "In PR"), "the board got it to its review column")
+        #expect(!ask.settled(by: "In Progress", column: "Active"))
+    }
 }

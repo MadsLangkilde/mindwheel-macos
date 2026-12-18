@@ -552,7 +552,7 @@ public final class NetworkCenter {
             return ["status": "done", "speech": .string(speech), "data": ["factories": .array(list)]]
         }
         let f: Factory
-        if name == "factory.answer" || name == "factory.question.skip" {
+        if name == "factory.question.skip" || name == "factory.answer" && !(params["question"]?.string ?? "").isEmpty {
             engine.factories.loadIfNeeded()
             guard let (found, _) = try? engine.factories.question(params["question"]?.string ?? "") else {
                 throw RemoteError.notFound("That question is already answered or gone.")

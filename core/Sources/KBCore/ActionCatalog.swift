@@ -438,8 +438,10 @@ public enum ActionCatalog {
                 ActionParam("questions", "When it asks", choices: FactoryRules.Questions.allCases.map(\.rawValue)),
                 ActionParam("hours", .number, "Run for this many hours from now; 0 runs until stopped"),
             ]),
-            ActionSpec("factory.answer", "Answer a question a factory asked.", risk: .write, params: [
-                ActionParam("question", "The question's id", required: true), ActionParam("answer", "The answer", required: true),
+            ActionSpec("factory.answer", "Answer a question a factory asked, or what a card's session asks (factory and work_item instead of question), such as whether to move its work item on the board.", risk: .write, params: [
+                ActionParam("question", "The question's id"), ActionParam("answer", "The answer", required: true),
+                ActionParam("factory", "The factory's name or id, with work_item, for a card's session"),
+                ActionParam("work_item", .integer, "The card's work item number"),
             ]),
             ActionSpec("factory.question.skip", "Let the factory decide a question itself.", risk: .write,
                        params: [ActionParam("question", "The question's id", required: true)]),

@@ -237,6 +237,12 @@ public final class SessionHub {
     /// waits: everything sent meanwhile goes to Claude together when the turn ends, so nothing runs in parallel.
     public func send(_ text: String, in s: WorkSession, display: String? = nil, attachments files: [Attachment] = [],
                      listed: Bool = false, spoken: Bool = false, from: String? = nil) {
+        // An answer to its ask about the board (one of its options, or a clear yes or no while nothing else is asked)
+        // answers that, just this once, and doesn't go on to Claude.
+        if ChatSender.isTheUser(from), !text.hasPrefix("[From "), s.trackerAsk != nil, files.isEmpty,
+           engine.trackerFlow.reply(s, text, words: s.openQuestion == nil && s.overviewAsk == nil) != nil {
+            return
+        }
         if ChatSender.isTheUser(from), !text.hasPrefix("[From "), let prID = commentAsks[s.id] {
             if !PRCommentWatch.showsFirst(text) { commentAsks[s.id] = nil }
             if let pr = pullRequests?.pr(prID), let mode = PRCommentWatch.mode(answer: text) {
