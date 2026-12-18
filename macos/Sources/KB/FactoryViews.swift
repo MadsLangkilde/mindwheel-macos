@@ -1188,8 +1188,15 @@ private struct FactoryCardView: View {
                 Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
             }
         }
+        if t.isActive, lane == .working, s?.isWorkingNow != true {
+            let state = model.engine.factories.cardState(t, lane: lane, in: factory, session: s, waits: nil)
+            Label(state.text, systemImage: state.kind == .stopped ? "stop.circle" : "pause.circle")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
         ChipRow(spacing: 4) {
-            if let l = model.engine.factories.landing(t) { Chip(text: l.title, color: FactoryLaneStyle.landingColor(l), systemImage: "arrow.triangle.branch") }
+            if let l = model.engine.factories.landing(t), FactoryLoop.showsLanding(l, lane: lane) {
+                Chip(text: l.title, color: FactoryLaneStyle.landingColor(l), systemImage: "arrow.triangle.branch")
+            }
             if let s, t.isActive { SessionBadgePills(session: s, badges: model.badges(s), compact: true, showsLanding: false) }
             if !t.strategy.isEmpty { Chip(text: t.strategy, color: .purple) }
             if let s, case let n = model.members(of: s).count, n > 0 {
@@ -1402,7 +1409,7 @@ private struct FactoryItemDetail: View {
                 }
             }
         }
-        if let l = model.engine.factories.landing(t) {
+        if let l = model.engine.factories.landing(t), l.state != .unknown {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Where the work is").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Text(l.detail).font(.callout).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)

@@ -52,15 +52,29 @@ public struct TrackerState: Codable, Equatable, Hashable, Sendable {
     }
 }
 
-/// How a rule moves an item: to a state, by asking the user, or not at all.
+/// A column of an Azure DevOps board, with the state it keeps an item of one type in. Several columns can share a
+/// state (Active and In PR, both In Progress).
+public struct TrackerColumn: Codable, Equatable, Hashable, Sendable {
+    public var name: String
+    public var state: String
+
+    public init(name: String, state: String) {
+        self.name = name
+        self.state = state
+    }
+}
+
+/// How a rule moves an item: to a state, to a board column, by asking the user, or not at all.
 public enum TrackerAction: Equatable, Hashable, Sendable {
     case set(String)
+    case column(String)
     case ask
     case leave
 
     public var kind: String {
         switch self {
         case .set: "set"
+        case .column: "column"
         case .ask: "ask"
         case .leave: "leave"
         }
@@ -69,6 +83,7 @@ public enum TrackerAction: Equatable, Hashable, Sendable {
     public var title: String {
         switch self {
         case .set(let s): "Move to \(s)"
+        case .column(let c): "Move to the \(c) column"
         case .ask: "Ask me"
         case .leave: "Leave it"
         }
@@ -99,7 +114,7 @@ public struct TrackerRule: Codable, Equatable, Hashable, Sendable, Identifiable 
         self.created = created
     }
 
-    enum CodingKeys: String, CodingKey { case id, event, scope, type, tag, action, state, created }
+    enum CodingKeys: String, CodingKey { case id, event, scope, type, tag, action, state, column, created }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -111,6 +126,7 @@ public struct TrackerRule: Codable, Equatable, Hashable, Sendable, Identifiable 
         created = try c.decodeIfPresent(Date.self, forKey: .created) ?? .distantPast
         switch try c.decode(String.self, forKey: .action) {
         case "set": action = .set(try c.decode(String.self, forKey: .state))
+        case "column": action = .column(try c.decode(String.self, forKey: .column))
         case "leave": action = .leave
         default: action = .ask
         }
@@ -125,6 +141,7 @@ public struct TrackerRule: Codable, Equatable, Hashable, Sendable, Identifiable 
         try c.encodeIfPresent(tag, forKey: .tag)
         try c.encode(action.kind, forKey: .action)
         if case .set(let s) = action { try c.encode(s, forKey: .state) }
+        if case .column(let col) = action { try c.encode(col, forKey: .column) }
         try c.encode(created, forKey: .created)
     }
 
@@ -147,12 +164,18 @@ public struct TrackerRule: Codable, Equatable, Hashable, Sendable, Identifiable 
             + " in " + (scope == nil ? "all projects" : scopeTitle ?? scope!)
     }
 
-    /// The rule as a sentence, in Markdown: "When **work starts** on a **Bug** in **Shop** → **Move to Active**".
-    public func sentence(scopeTitle: String?) -> String {
+    /// The rule as a sentence, in Markdown: "When **work starts** on a **Bug** in **Shop** → **Move to Active**", or
+    /// for a column, with the state it keeps when the board's `columns` are known: "→ **Move to the In PR column**
+    /// (stays In Progress)".
+    public func sentence(scopeTitle: String?, columns: [TrackerColumn] = []) -> String {
         let item = type.map { "\(TrackerRules.article($0)) **\(TrackerRules.short($0))**" } ?? "**any item**"
         let tagged = tag.map { " tagged **\($0)**" } ?? ""
         let place = scope == nil ? "in **any project**" : "in **\(scopeTitle ?? scope!)**"
-        return "When **\(event.title.lowercased())** \(event.preposition) \(item)\(tagged) \(place) → **\(action.title)**"
+        var keeps = ""
+        if case .column(let name) = action, let col = columns.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+            keeps = event == .pr ? " (stays \(col.state))" : " (\(col.state))"
+        }
+        return "When **\(event.title.lowercased())** \(event.preposition) \(item)\(tagged) \(place) → **\(action.title)**\(keeps)"
     }
 }
 
@@ -160,6 +183,8 @@ public struct TrackerRule: Codable, Equatable, Hashable, Sendable, Identifiable 
 public enum TrackerDecision: Equatable, Sendable {
     /// Move it there: forward, and a state its type has.
     case move(String)
+    /// Move it to this column of its board: forward, and a column the board has.
+    case moveColumn(String)
     /// Ask the user, saying why when a rule couldn't be followed.
     case ask(reason: String?)
     case leave
@@ -278,8 +303,8 @@ public struct TrackerRules: Codable, Equatable, Sendable {
     }
 
     /// The state to offer first when asking: in progress as work starts; a review state such as In PR or Code Review
-    /// for a pull request; Resolved, else Done or Closed, once it is merged. Nil when the item is there or past it,
-    /// or (for a pull request) when the type has no such state.
+    /// for a pull request; Resolved, else Done or Closed, once it is merged (never Done when the type has Resolved).
+    /// Nil when the item is there or past it, or (for a pull request) when the type has no such state.
     public static func suggestion(_ event: TrackerEvent, current: String, states: [TrackerState]) -> String? {
         let candidates: [String]
         if states.isEmpty {
@@ -302,19 +327,86 @@ public struct TrackerRules: Codable, Equatable, Sendable {
                 }
                 candidates = review + names.filter { $0.lowercased() == "committed" }
             case .merged:
-                candidates = states.filter { $0.category == "Resolved" }.map(\.name) + states.filter { $0.category == "Completed" }.map(\.name)
+                // Never Done when the type has Resolved: testers move it to Done.
+                let resolved = states.filter { $0.category == "Resolved" }.map(\.name)
+                candidates = resolved.isEmpty ? states.filter { $0.category == "Completed" }.map(\.name) : resolved
             }
         }
         return candidates.first { isForward($0, from: current, states: states) }
     }
 
-    /// What to do about an event, given the rule that matched (nil: none did) and the item's states (empty when they
-    /// aren't known). A rule never moves an item backwards, and one naming a state the type doesn't have asks.
+    // MARK: Columns
+
+    public static func columnIndex(_ name: String, in columns: [TrackerColumn]) -> Int? {
+        columns.firstIndex { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    /// The board's column for pull requests: one named In PR, In Review, Code Review, PR or Review.
+    public static func reviewColumn(_ columns: [TrackerColumn]) -> TrackerColumn? {
+        columns.first { c in
+            let l = c.name.lowercased().trimmingCharacters(in: .whitespaces)
+            return l == "pr" || l == "in pr" || l.contains("review") || l.contains("pull request")
+        }
+    }
+
+    /// Moving an item in `column` (nil: not known) and `state` to the `target` column goes forward: a later column, and
+    /// never to a state the item is past. Work starting again (`restart`) may go back to an earlier column of the same
+    /// state, never to an earlier state. Without the item's column, the column's state decides.
+    public static func isForwardColumn(_ target: String, from column: String?, state: String, columns: [TrackerColumn],
+                                       states: [TrackerState], restart: Bool = false) -> Bool {
+        guard let to = columnIndex(target, in: columns) else { return false }
+        let keeps = columns[to].state
+        let sameState = keeps.caseInsensitiveCompare(state) == .orderedSame
+        if !sameState, !state.isEmpty, isForward(state, from: keeps, states: states) { return false }
+        if let column, let from = columnIndex(column, in: columns) {
+            return to > from || (restart && to < from && sameState)
+        }
+        return sameState || state.isEmpty || isForward(keeps, from: state, states: states)
+    }
+
+    /// The column to offer first when asking, when the board's columns are known: as work starts, the first column of
+    /// the in-progress state `suggestion` gives; for a pull request, the board's review column (`reviewColumn`), which
+    /// keeps the state. Nil once merged (a state then), or when the item is in that column or past it.
+    public static func suggestedColumn(_ event: TrackerEvent, current: String, column: String?, states: [TrackerState],
+                                       columns: [TrackerColumn]) -> String? {
+        guard !columns.isEmpty else { return nil }
+        switch event {
+        case .start:
+            guard let state = suggestion(.start, current: current, states: states) else { return nil }
+            return columns.first { $0.state.caseInsensitiveCompare(state) == .orderedSame }
+                .flatMap { isForwardColumn($0.name, from: column, state: current, columns: columns, states: states) ? $0.name : nil }
+        case .pr:
+            guard let review = reviewColumn(columns),
+                  isForwardColumn(review.name, from: column, state: current, columns: columns, states: states) else { return nil }
+            return review.name
+        case .merged:
+            return nil
+        }
+    }
+
+    /// The item is in the board's review column or past it, where a pull request would take it.
+    static func pastReview(column: String?, state: String, columns: [TrackerColumn], states: [TrackerState]) -> Bool {
+        guard let review = reviewColumn(columns), let r = columnIndex(review.name, in: columns) else { return false }
+        if let column, let at = columnIndex(column, in: columns) { return at >= r }
+        return isForward(state, from: review.state, states: states)
+    }
+
+    /// What to do about an event, given the rule that matched (nil: none did), the item's states (empty when they
+    /// aren't known), and its board's columns and the column it is in (empty and nil when there is no board). A rule
+    /// never moves an item backwards, and one naming a state the type or a column the board doesn't have asks.
     public static func decide(_ event: TrackerEvent, rule: TrackerRule?, current: String, states: [TrackerState],
-                              type: String) -> TrackerDecision {
+                              type: String, column: String? = nil, columns: [TrackerColumn] = []) -> TrackerDecision {
         switch rule?.action {
         case .leave?:
             return .leave
+        case .column(let target)?:
+            guard let col = columns.first(where: { $0.name.caseInsensitiveCompare(target) == .orderedSame }) else {
+                return .ask(reason: columns.isEmpty
+                    ? "Your rule says Move to the \(target) column, but the board's columns for \(plural(type)) aren't known here."
+                    : "Your rule says Move to the \(target) column, but the board has no \(target) column for \(plural(type)).")
+            }
+            return isForwardColumn(col.name, from: column, state: current, columns: columns, states: states, restart: event == .start)
+                ? .moveColumn(col.name) : .nothing
         case .set(let target)?:
             // Unknown states: the session that moves it is told to leave it where it is when it is there or past it.
             if states.isEmpty { return target.caseInsensitiveCompare(current) == .orderedSame ? .nothing : .move(target) }
@@ -323,7 +415,11 @@ public struct TrackerRules: Codable, Equatable, Sendable {
             }
             return isForward(canonical, from: current, states: states) ? .move(canonical) : .nothing
         case .ask?, nil:
-            if suggestion(event, current: current, states: states) != nil { return .ask(reason: nil) }
+            if event == .pr, pastReview(column: column, state: current, columns: columns, states: states) { return .nothing }
+            if suggestion(event, current: current, states: states) != nil
+                || suggestedColumn(event, current: current, column: column, states: states, columns: columns) != nil {
+                return .ask(reason: nil)
+            }
             let stillOpen = TrackerState.rank(category(current, in: states)) < TrackerState.rank("Resolved")
             return event == .pr && stillOpen ? .ask(reason: nil) : .nothing
         }
@@ -348,9 +444,16 @@ public struct TrackerAsk: Codable, Equatable, Sendable {
     public var tracker: String
     /// Why it asks although a rule matched.
     public var reason: String?
+    /// Its board column when asked, when the board is known.
+    public var column: String?
+    /// Its board's columns in order, each with the state it keeps this type in; empty without a board.
+    public var columns: [TrackerColumn]
+    /// The column to offer first; when set, the primary action moves the column, and `suggested` stays the state's.
+    public var suggestedColumn: String?
 
     public init(workItem: Int, title: String, type: String, event: TrackerEvent, current: String, suggested: String?,
-                states: [TrackerState], tags: [String], scope: String, scopeTitle: String, tracker: String, reason: String? = nil) {
+                states: [TrackerState], tags: [String], scope: String, scopeTitle: String, tracker: String, reason: String? = nil,
+                column: String? = nil, columns: [TrackerColumn] = [], suggestedColumn: String? = nil) {
         self.workItem = workItem
         self.title = title
         self.type = type
@@ -363,25 +466,104 @@ public struct TrackerAsk: Codable, Equatable, Sendable {
         self.scopeTitle = scopeTitle
         self.tracker = tracker
         self.reason = reason
+        self.column = column.flatMap { $0.isEmpty ? nil : $0 }
+        self.columns = columns
+        self.suggestedColumn = suggestedColumn
     }
 
-    /// "Implementation started on #4211 “Apple Pay in checkout” (Product Backlog Item, New in Azure DevOps). Move it
-    /// on the board?"
+    enum CodingKeys: String, CodingKey {
+        case workItem, title, type, event, current, suggested, states, tags, scope, scopeTitle, tracker, reason, column, columns, suggestedColumn
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        workItem = try c.decode(Int.self, forKey: .workItem)
+        title = try c.decode(String.self, forKey: .title)
+        type = try c.decode(String.self, forKey: .type)
+        event = try c.decode(TrackerEvent.self, forKey: .event)
+        current = try c.decode(String.self, forKey: .current)
+        suggested = try c.decodeIfPresent(String.self, forKey: .suggested)
+        states = try c.decode([TrackerState].self, forKey: .states)
+        tags = try c.decode([String].self, forKey: .tags)
+        scope = try c.decode(String.self, forKey: .scope)
+        scopeTitle = try c.decode(String.self, forKey: .scopeTitle)
+        tracker = try c.decode(String.self, forKey: .tracker)
+        reason = try c.decodeIfPresent(String.self, forKey: .reason)
+        column = try c.decodeIfPresent(String.self, forKey: .column)
+        columns = try c.decodeIfPresent([TrackerColumn].self, forKey: .columns) ?? []
+        suggestedColumn = try c.decodeIfPresent(String.self, forKey: .suggestedColumn)
+    }
+
+    /// The type's name in full: "Product Backlog Item" for a pbi.
+    var typeName: String? {
+        type.isEmpty ? nil : TrackerRules.typeKey(type) == "productbacklogitem" ? "Product Backlog Item" : type
+    }
+
+    /// "Implementation started on #4211 “Apple Pay in checkout” (Product Backlog Item, New in Azure DevOps, in the
+    /// Active column). Move it on the board?"
     public var question: String {
         let item = "#\(workItem)" + (title.isEmpty ? "" : " “\(title)”")
-        let typeName = type.isEmpty ? nil : TrackerRules.typeKey(type) == "productbacklogitem" ? "Product Backlog Item" : type
-        let details = [typeName, current.isEmpty ? nil : "\(current) in \(tracker)"].compactMap { $0 }
-        let what = switch event {
+        let details = [typeName, current.isEmpty ? nil : "\(current) in \(tracker)", column.map { "in the \($0) column" }].compactMap { $0 }
+        return happened(item) + (details.isEmpty ? "" : " (" + details.joined(separator: ", ") + ")") + ". Move it on the board?"
+    }
+
+    private func happened(_ item: String) -> String {
+        switch event {
         case .start: "Implementation started on \(item)"
         case .pr: "A pull request was made for \(item)"
         case .merged: "The pull request for \(item) was merged"
         }
-        return what + (details.isEmpty ? "" : " (" + details.joined(separator: ", ") + ")") + ". Move it on the board?"
     }
 
-    /// The states "Another state…" offers: every one but where it is now.
+    /// The card's title: "Move #7311 on the board?"
+    public var headline: String { "Move #\(workItem) on the board?" }
+
+    /// What happened, for the card: "A pull request was made".
+    public var happening: String {
+        switch event {
+        case .start: "Implementation started"
+        case .pr: "A pull request was made"
+        case .merged: "The pull request was merged"
+        }
+    }
+
+    /// Where it is, in a quiet line: "Bug · In Progress · column Active · Azure DevOps".
+    public var whereItIs: String {
+        [type.isEmpty ? nil : TrackerRules.short(type), current.isEmpty ? nil : current, column.map { "column \($0)" }, tracker]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// The answer offered first: a column (with the state it keeps), else a state.
+    public enum Primary: Equatable, Sendable {
+        case column(String, keeps: String?)
+        case state(String)
+
+        /// "Move to In PR (stays In Progress)", "Move to Active", "Set to Resolved".
+        public var title: String {
+            switch self {
+            case .column(let c, let keeps?): "Move to \(c) (stays \(keeps))"
+            case .column(let c, nil): "Move to \(c)"
+            case .state(let s): "Set to \(s)"
+            }
+        }
+    }
+
+    public var primary: Primary? {
+        if let c = suggestedColumn {
+            let keeps = columns.first { $0.name.caseInsensitiveCompare(c) == .orderedSame }?.state
+            return .column(c, keeps: keeps.flatMap { $0.caseInsensitiveCompare(current) == .orderedSame ? $0 : nil })
+        }
+        return suggested.map(Primary.state)
+    }
+
+    /// The states "Another column or state…" offers: every one but where it is now.
     public var otherStates: [String] {
         states.map(\.name).filter { $0.caseInsensitiveCompare(current) != .orderedSame && $0 != "Removed" }
+    }
+
+    /// The columns it offers: every one but the one it is in.
+    public var otherColumns: [TrackerColumn] {
+        columns.filter { c in column.map { c.name.caseInsensitiveCompare($0) != .orderedSame } ?? true }
     }
 
     /// "Every time for PBIs in Shop", or with a tag "Every time for PBIs tagged hotfix in Shop".
@@ -395,8 +577,16 @@ public struct TrackerAsk: Codable, Equatable, Sendable {
         TrackerRule(event: event, scope: scope, type: type.isEmpty ? nil : type, tag: tag, action: action, created: now)
     }
 
-    /// The board moved on by itself: to the suggested state or past it (any move forward when nothing was suggested).
-    public func settled(by state: String) -> Bool {
+    /// The board moved on by itself: to the suggested column or state, or past it (any move forward when nothing
+    /// was suggested). `column` is the item's column now, when known.
+    public func settled(by state: String, column now: String? = nil) -> Bool {
+        if let now, let at = TrackerRules.columnIndex(now, in: columns) {
+            if let target = suggestedColumn, let t = TrackerRules.columnIndex(target, in: columns), at >= t { return true }
+            if suggestedColumn == nil, suggested == nil, let was = column.flatMap({ TrackerRules.columnIndex($0, in: columns) }), at > was {
+                return true
+            }
+            if event == .pr, TrackerRules.pastReview(column: now, state: state, columns: columns, states: states) { return true }
+        }
         guard !state.isEmpty, state.caseInsensitiveCompare(current) != .orderedSame else { return false }
         if states.isEmpty { return true }
         if let s = suggested {

@@ -110,8 +110,12 @@ public final class SessionHub {
     @ObservationIgnored var lastMCPConfig: String?
     /// Sessions the platform's notifier was told about while they wait on the user.
     @ObservationIgnored var waitingNotified: Set<String> = []
+    /// Each session's `sessions.list` item, kept while the session is as it was (`SessionListCache`).
+    @ObservationIgnored var listCache = SessionListCache()
     /// Sessions asked how to answer new comments on a pull request, by session id: the pull request's number.
     @ObservationIgnored var commentAsks: [String: Int] = [:]
+    /// When this hub started: only replies since then are nudged to carry on (`nudgeWaitingSessions`).
+    @ObservationIgnored let startedAt = Date()
     @ObservationIgnored var landingsChecked: Date?
     @ObservationIgnored var landingsRunning = false
     @ObservationIgnored var archiveCleaned = Date.distantPast
@@ -261,9 +265,11 @@ public final class SessionHub {
             return
         }
         if ChatSender.isTheUser(from), !trimmed.hasPrefix("[From ") {
+            s.backgroundNudges = 0
             noteFolders(ForeignFolders.paths(inText: trimmed), in: s)
             settleOverviewAsk(s, answer: display ?? trimmed)
             settleQuestions(around: s)
+            engine.factories.answeredInSession(s.id, display ?? trimmed)
         }
         if let limit = engine.usage.limit {
             // Nothing gets through until the limit resets; then it goes out after the session carries on.
@@ -358,6 +364,13 @@ public final class SessionHub {
         }
         save()
         remoteChanged(s)
+    }
+
+    /// Sends `text` from the app without showing it, starting Claude when it isn't running; the transcript shows
+    /// `note` instead, as a line from the app.
+    func sendQuietly(_ text: String, note: String, in s: WorkSession) {
+        s.chat.note(note)
+        send(text, in: s, display: nil, attachments: [], listed: false, spoken: false, from: ChatSender.app, shown: true)
     }
 
     /// The turn ended: what the user sent meanwhile goes now, as one turn.
@@ -514,7 +527,7 @@ public final class SessionHub {
         }
         if !remote.desktops.isEmpty { engine.needsYouChanged() }
         let state = s.crewState
-        if state.needsUser, !s.waitsOnlyToArchive, !waitingNotified.contains(s.id) {
+        if s.needsYou, !waitingNotified.contains(s.id) {
             waitingNotified.insert(s.id)
             let kind: NotificationKind = state == .blocked ? .permission
                 : s.openQuestion == nil && s.trackerAsk != nil ? .workItemAsk : .needsYou
@@ -529,7 +542,8 @@ public final class SessionHub {
         switch kind {
         case .workItemAsk:
             guard let t = s.trackerAsk else { return "Asks whether to move its work item on the board." }
-            return t.suggested.map { "Asks whether to move #\(t.workItem) to \($0) on the board." } ?? "Asks whether to move #\(t.workItem) on the board."
+            let to = t.suggestedColumn.map { "the \($0) column" } ?? t.suggested
+            return to.map { "Asks whether to move #\(t.workItem) to \($0) on the board." } ?? "Asks whether to move #\(t.workItem) on the board."
         case .permission:
             let tools = s.chat.denials.prefix(2).joined(separator: ", ")
             return "Needs your OK to go on" + (tools.isEmpty ? "." : ": \(tools).")

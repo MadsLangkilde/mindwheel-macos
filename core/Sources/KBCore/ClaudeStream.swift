@@ -26,6 +26,9 @@ public enum ClaudeEvent: Equatable, Sendable {
     case usage(ClaudeUsage)
     /// The turn ended because a usage limit is reached; its `turnResult` follows.
     case limited(ClaudeLimit)
+    /// How many background tasks (`run_in_background` commands, background helpers) it has running now, from its
+    /// `background_tasks_changed` lines. Claude Code starts a turn by itself when one ends.
+    case backgroundTasks(Int)
     /// The end of a turn. `text` is the turn's reply.
     case turnResult(text: String, isError: Bool, tag: String?)
     case error(String)
@@ -45,6 +48,7 @@ public enum ClaudeStreamLine: Equatable, Sendable {
     case commandInfos([CommandInfo])
     case denied([String])
     case usage(ClaudeUsage)
+    case backgroundTasks(Int)
     case result(text: String, isError: Bool)
 
     /// Parses one stdout line. Lines the app ignores (hooks, tool results) give `[]`.
@@ -55,6 +59,9 @@ public enum ClaudeStreamLine: Equatable, Sendable {
               let type = json["type"] as? String else { return [] }
         switch type {
         case "system":
+            if json["subtype"] as? String == "background_tasks_changed" {
+                return [.backgroundTasks((json["tasks"] as? [Any])?.count ?? 0)]
+            }
             if json["subtype"] as? String == "commands_changed" {
                 let list = SlashCommands.parse(commandsChanged: json)
                 return list.isEmpty ? [] : [.commandInfos(list)]

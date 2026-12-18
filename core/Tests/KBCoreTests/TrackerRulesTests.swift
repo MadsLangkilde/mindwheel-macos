@@ -104,4 +104,105 @@ struct TrackerRulesTests {
         let saved = ask.rule(.set("Committed"), tag: "web")
         #expect(saved.event == .start && saved.scope == "shop" && saved.type == "Product Backlog Item" && saved.tag == "web")
     }
+
+    // MARK: Board columns
+
+    /// A Bug's states and the Android team's board: Active and In PR both keep it In Progress.
+    let bugStates = [TrackerState(name: "New", category: "Proposed"), TrackerState(name: "In Progress", category: "InProgress"),
+                     TrackerState(name: "Resolved", category: "Resolved"), TrackerState(name: "Done", category: "Completed")]
+    let board = [TrackerColumn(name: "New", state: "New"), TrackerColumn(name: "Active", state: "In Progress"),
+                 TrackerColumn(name: "In PR", state: "In Progress"), TrackerColumn(name: "Resolved", state: "Resolved"),
+                 TrackerColumn(name: "Closed", state: "Done")]
+
+    @Test func aColumnRuleMovesForwardByColumnOrderOnly() {
+        let inPR = TrackerRule(event: .pr, type: "Bug", action: .column("in pr"))
+        func decide(_ event: TrackerEvent, _ rule: TrackerRule, _ state: String, _ column: String?) -> TrackerDecision {
+            TrackerRules.decide(event, rule: rule, current: state, states: bugStates, type: "Bug", column: column, columns: board)
+        }
+        #expect(decide(.pr, inPR, "In Progress", "Active") == .moveColumn("In PR"))
+        #expect(decide(.pr, inPR, "In Progress", "In PR") == .nothing)
+        #expect(decide(.pr, inPR, "Resolved", "Resolved") == .nothing)
+        #expect(decide(.pr, inPR, "Resolved", nil) == .nothing, "never to a state it is past")
+        #expect(decide(.pr, inPR, "In Progress", nil) == .moveColumn("In PR"), "the column unknown: the state it keeps decides")
+
+        let active = TrackerRule(event: .start, type: "Bug", action: .column("Active"))
+        #expect(decide(.start, active, "New", "New") == .moveColumn("Active"))
+        #expect(decide(.start, active, "In Progress", "In PR") == .moveColumn("Active"), "work starting again goes back within its state")
+        #expect(decide(.start, active, "Resolved", "Resolved") == .nothing, "but never to an earlier state")
+        #expect(decide(.pr, TrackerRule(event: .pr, action: .column("Active")), "In Progress", "In PR") == .nothing)
+    }
+
+    @Test func aMissingColumnTurnsIntoAnAsk() {
+        let rule = TrackerRule(event: .pr, type: "Bug", action: .column("Testing"))
+        guard case .ask(let reason?) = TrackerRules.decide(.pr, rule: rule, current: "In Progress", states: bugStates, type: "Bug",
+                                                            column: "Active", columns: board) else {
+            Issue.record("expected an ask with a reason")
+            return
+        }
+        #expect(reason.contains("the board has no Testing column for Bugs"))
+        guard case .ask(let unknown?) = TrackerRules.decide(.pr, rule: rule, current: "In Progress", states: bugStates, type: "Bug") else {
+            Issue.record("expected an ask without a board")
+            return
+        }
+        #expect(unknown.contains("aren't known"))
+    }
+
+    @Test func suggestionsFollowTheBoardForEachEvent() {
+        #expect(TrackerRules.suggestedColumn(.start, current: "New", column: "New", states: bugStates, columns: board) == "Active")
+        #expect(TrackerRules.suggestedColumn(.start, current: "In Progress", column: "Active", states: bugStates, columns: board) == nil)
+        #expect(TrackerRules.suggestedColumn(.pr, current: "In Progress", column: "Active", states: bugStates, columns: board) == "In PR")
+        #expect(TrackerRules.suggestedColumn(.pr, current: "In Progress", column: "In PR", states: bugStates, columns: board) == nil)
+        #expect(TrackerRules.suggestedColumn(.pr, current: "In Progress", column: "Active", states: bugStates, columns: []) == nil)
+        #expect(TrackerRules.suggestedColumn(.merged, current: "In Progress", column: "In PR", states: bugStates, columns: board) == nil)
+        #expect(TrackerRules.suggestion(.pr, current: "In Progress", states: bugStates) == nil, "no review state: the column carries it")
+        let codeReview = [TrackerColumn(name: "Doing", state: "In Progress"), TrackerColumn(name: "Code Review", state: "In Progress")]
+        #expect(TrackerRules.suggestedColumn(.pr, current: "In Progress", column: "Doing", states: bugStates, columns: codeReview) == "Code Review")
+
+        #expect(TrackerRules.suggestion(.merged, current: "In Progress", states: bugStates) == "Resolved")
+        #expect(TrackerRules.suggestion(.merged, current: "Resolved", states: bugStates) == nil, "never Done when Resolved exists")
+        #expect(TrackerRules.suggestion(.merged, current: "Resolved", states: agile) == nil)
+
+        // #7311: a pull request for a Bug already in In PR asks nothing.
+        #expect(TrackerRules.decide(.pr, rule: nil, current: "In Progress", states: bugStates, type: "Bug", column: "In PR", columns: board) == .nothing)
+        #expect(TrackerRules.decide(.pr, rule: nil, current: "In Progress", states: bugStates, type: "Bug", column: "Active", columns: board) == .ask(reason: nil))
+        #expect(TrackerRules.decide(.pr, rule: nil, current: "Resolved", states: bugStates, type: "Bug", column: nil, columns: board) == .nothing)
+    }
+
+    @Test func theAskSettlesByColumnAndOffersColumnsFirst() {
+        let ask = TrackerAsk(workItem: 7311, title: "Snackbar disappears", type: "Bug", event: .pr, current: "In Progress",
+                             suggested: nil, states: bugStates, tags: ["Android"], scope: "android", scopeTitle: "Android",
+                             tracker: "Azure DevOps", column: "Active", columns: board, suggestedColumn: "In PR")
+        #expect(ask.headline == "Move #7311 on the board?")
+        #expect(ask.whereItIs == "Bug · In Progress · column Active · Azure DevOps")
+        #expect(ask.happening == "A pull request was made")
+        #expect(ask.primary == .column("In PR", keeps: "In Progress") && ask.primary?.title == "Move to In PR (stays In Progress)")
+        #expect(ask.question.contains("(Bug, In Progress in Azure DevOps, in the Active column)"))
+        #expect(ask.otherColumns.map(\.name) == ["New", "In PR", "Resolved", "Closed"])
+        #expect(!ask.settled(by: "In Progress", column: "Active"))
+        #expect(ask.settled(by: "In Progress", column: "In PR"))
+        #expect(ask.settled(by: "Resolved", column: "Resolved"))
+        #expect(ask.settled(by: "Resolved"), "past it by state alone")
+        #expect(!ask.settled(by: "In Progress"))
+
+        let start = TrackerAsk(workItem: 1, title: "", type: "Bug", event: .start, current: "New", suggested: "In Progress",
+                               states: bugStates, tags: [], scope: "a", scopeTitle: "A", tracker: "Azure DevOps",
+                               column: "New", columns: board, suggestedColumn: "Active")
+        #expect(start.primary?.title == "Move to Active")
+        #expect(TrackerAsk(workItem: 1, title: "", type: "Bug", event: .merged, current: "In Progress", suggested: "Resolved",
+                           states: bugStates, tags: [], scope: "a", scopeTitle: "A", tracker: "Azure DevOps").primary?.title == "Set to Resolved")
+    }
+
+    @Test func columnRulesRoundTripAndReadAsSentences() throws {
+        let rule = TrackerRule(id: "c", event: .pr, scope: "android", type: "Bug", action: .column("In PR"), created: Date(timeIntervalSince1970: 0))
+        #expect(rule.sentence(scopeTitle: "Android", columns: board)
+            == "When **a pull request is made** for a **Bug** in **Android** → **Move to the In PR column** (stays In Progress)")
+        #expect(rule.sentence(scopeTitle: "Android") == "When **a pull request is made** for a **Bug** in **Android** → **Move to the In PR column**")
+        let data = try TrackerRules.encoder.encode(TrackerRules(rules: [rule]))
+        #expect(String(decoding: data, as: UTF8.self).contains(#""column" : "In PR""#))
+        #expect(try TrackerRules.decoder.decode(TrackerRules.self, from: data).rules == [rule])
+
+        let old = #"{"workItem": 1, "title": "", "type": "Bug", "event": "pr", "current": "Active", "states": [], "tags": [], "scope": "a", "scopeTitle": "A", "tracker": "Azure DevOps"}"#
+        let decoded = try JSONDecoder().decode(TrackerAsk.self, from: Data(old.utf8))
+        #expect(decoded.columns.isEmpty && decoded.column == nil && decoded.suggestedColumn == nil, "asks saved before columns still load")
+    }
 }

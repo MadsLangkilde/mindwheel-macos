@@ -173,6 +173,7 @@ public enum ClaudeModes {
         AskUserQuestion is not available here. When you need the user to choose, ask one question per message: a bold heading, at most one line of context, then a fenced block whose info string is `choices` (or `choices multi` for several answers) with one option per line, the recommended one first and marked "(Recommended)". Don't add an "Other" option; the user can always type their own answer. Skills that say to use AskUserQuestion mean this here.
         \(askingRule)
         \(previewRule)
+        \(foregroundRule)
         A message that starts with `/<name>` asks you to run that skill or command with the Skill tool; the rest of the line is its arguments.
         Never commit, push, or create work items or anything else outside this machine without the user's explicit yes in this conversation.
         \(sync)
@@ -222,6 +223,8 @@ public enum ClaudeModes {
     public static let askingRule = "**A question for the user always comes with options.** The app shows a session as needing input only when your reply ends with a `choices` block, so every question for the user gets one, even a yes/no (`Yes (Recommended)` / `No`) or an open one (your best guesses as options; the user can still type). Never end a reply with a question that isn't for the user: a question for a colleague, the PR author or yourself goes in the text as a suggestion (\"worth asking the author where this comes from\"), not as the last line."
 
     /// Every session: amounts against a whole are drawn as bars.
+    public static let foregroundRule = "**Run tests and builds in the foreground.** Run a test suite, build or any command whose result you need with Bash in the foreground and a long enough `timeout` (up to 600000 ms), and wait for it in the same turn. Never end your turn saying you are waiting for something to finish: nothing wakes you when a command started with `&` ends. Use `run_in_background` only for work you don't wait on (a dev server), or when you go on with other work meanwhile."
+
     public static let meterRule = "**Show amounts as bars.** For how much of something is used, done or left (usage against a limit, progress through steps, coverage, a budget), use a fenced block whose info string is `meters`, one bar per line as `Label | 42% | detail` (or `3/10`, `32.5k/200k`); the detail is optional. The app draws each as a labelled bar. Use **bold** labels and indented lists for the rest, not code blocks."
 
     /// Every session: options the user has to see to choose come with something to look at.

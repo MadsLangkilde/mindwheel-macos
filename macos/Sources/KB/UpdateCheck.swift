@@ -1,5 +1,6 @@
 import AppKit
 import KBCore
+import KBEngine
 import Observation
 import SwiftUI
 
@@ -23,6 +24,12 @@ final class UpdateChecker {
     /// After the download, while the new app is unpacked and checked.
     private(set) var preparing = false
     @ObservationIgnored private var downloadTask: Task<Void, Never>?
+    /// Where an install started here (the sheet) reports its steps: the engine, which tells the phones.
+    @ObservationIgnored var onProgress: ((AppUpdateProgress) -> Void)?
+    /// The running install's reporter and version, until it restarts or fails.
+    @ObservationIgnored private var reporting: (version: String, report: (AppUpdateProgress) -> Void)?
+    /// Versions whose signature didn't check out, with why: not offered as installable again.
+    @ObservationIgnored private(set) var refused: [String: String] = [:]
     @ObservationIgnored private var launchCheckStarted = false
     /// No cookies or cache kept between checks.
     nonisolated private static let session = URLSession(configuration: .ephemeral)
@@ -90,9 +97,11 @@ final class UpdateChecker {
     }
 
     /// Downloads and checks the DMG, puts its app beside this one and checks that too, then quits; once MindWheel has
-    /// gone, the new app takes this one's place and opens. `restart` quits (asking first when sessions are working)
-    /// and returns only when the quit was called off.
-    func install(_ offer: UpdateOffer, restart: @escaping @MainActor () -> Void) {
+    /// gone, the new app takes this one's place and opens. Each step goes to `progress` (a phone's install) or else
+    /// `onProgress`. `restart` quits (asking first when sessions are working) and returns only when the quit was
+    /// called off, with why when it knows.
+    func install(_ offer: UpdateOffer, progress: ((AppUpdateProgress) -> Void)? = nil,
+                 restart: @escaping @MainActor () async -> String?) {
         guard let url = offer.downloadURL, let sha256 = offer.sha256, cannotUpdateInPlace == nil else { return download(offer) }
         downloadError = nil
         downloading = .some(nil)
@@ -100,30 +109,67 @@ final class UpdateChecker {
             .appendingPathComponent("MindWheel/Updates")
         let app = Bundle.main.bundleURL
         let version = offer.newest.version
+        let report = progress ?? { [weak self] in self?.onProgress?($0) }
+        reporting = (version, report)
+        report(AppUpdateProgress(version: version, phase: .downloading, message: "Downloading MindWheel \(version)…"))
         downloadTask = Task {
             let outcome = await Self.fetch(url, sha256: sha256, name: offer.fileName, into: caches) { fraction in
-                Task { @MainActor [weak self] in if self?.downloading != nil { self?.downloading = .some(fraction) } }
+                Task { @MainActor [weak self] in
+                    guard let self, self.downloading != nil else { return }
+                    self.downloading = .some(fraction)
+                    self.reporting?.report(AppUpdateProgress(version: version, phase: .downloading, fraction: fraction,
+                                                             message: "Downloading MindWheel \(version)…"))
+                }
             }
             downloading = nil
             guard case .success(let dmg) = outcome else {
-                if case .failure(let why) = outcome, !Task.isCancelled, !why.message.isEmpty { downloadError = why.message }
+                if case .failure(let why) = outcome, !Task.isCancelled, !why.message.isEmpty {
+                    downloadError = why.message
+                    failed(why.message)
+                }
                 return
             }
             preparing = true
+            report(AppUpdateProgress(version: version, phase: .verifying, message: "Checking that MindWheel \(version) is intact and signed…"))
             let staged = await Task.detached { Self.stage(dmg: dmg, beside: app, version: version) }.value
             preparing = false
             try? FileManager.default.removeItem(at: dmg)
             if let problem = staged {
+                if Self.signatureProblems.contains(problem) { refused[version] = problem }
                 downloadError = problem
+                failed(problem)
                 return
             }
+            report(AppUpdateProgress(version: version, phase: .installing, message: "Installing MindWheel \(version)…"))
             pendingInstall = true
-            restart()
+            report(AppUpdateProgress(version: version, phase: .restarting, message: "Restarting MindWheel to finish the update…"))
+            let why = await restart()
             // Still running: the quit was called off.
             pendingInstall = false
             try? FileManager.default.removeItem(at: AppUpdate.stagedURL(for: app))
-            downloadError = "The update is called off because MindWheel didn't quit. Press Update and Restart again when you're ready."
+            downloadError = why ?? "The update is called off because MindWheel didn't quit. Press Update and Restart again when you're ready."
+            failed(downloadError ?? "")
         }
+    }
+
+    /// The running install ended without restarting: says why, once.
+    private func failed(_ message: String) {
+        guard let r = reporting else { return }
+        reporting = nil
+        r.report(AppUpdateProgress(version: r.version, phase: .failed, message: message))
+    }
+
+    /// The running version's update can't go ahead, as a phone's check says it: nil when it can.
+    func cannotInstall(_ offer: UpdateOffer?) -> String? {
+        if Self.runningVersion == nil || Bundle.main.bundleURL.pathExtension != "app" {
+            return "This MindWheel is a development build, so it doesn't update itself. Build it again instead."
+        }
+        if let why = cannotUpdateInPlace { return why }
+        guard let offer else { return nil }
+        if offer.sha256 == nil {
+            return "MindWheel \(offer.newest.version) has no download for macOS that MindWheel can check, so it can't install it by itself. Get it from the product page on the Mac."
+        }
+        return refused[offer.newest.version]
     }
 
     /// Set while MindWheel quits to install an update: at quit the swap script starts instead of a plain relaunch.
@@ -154,14 +200,19 @@ final class UpdateChecker {
         let info = NSDictionary(contentsOf: staged.appendingPathComponent("Contents/Info.plist")) as? [String: Any] ?? [:]
         var problem = AppUpdate.problem(info: info, bundleID: Bundle.main.bundleIdentifier ?? "", version: version)
         if problem == nil, tool("/usr/bin/codesign", ["--verify", "--deep", "--strict", staged.path]).status != 0 {
-            problem = "The new version's signature doesn't check out, so it wasn't installed."
+            problem = signatureProblems[0]
         }
         if problem == nil, let mine = signingTeam(app), mine != signingTeam(staged) {
-            problem = "The new version is signed by someone else than this one, so it wasn't installed."
+            problem = signatureProblems[1]
         }
         if problem != nil { try? fm.removeItem(at: staged) }
         return problem
     }
+
+    nonisolated static let signatureProblems = [
+        "The new version's signature doesn't check out, so it wasn't installed.",
+        "The new version is signed by someone else than this one, so it wasn't installed.",
+    ]
 
     /// The signing team, or nil for an ad-hoc signed app.
     nonisolated private static func signingTeam(_ app: URL) -> String? {
@@ -209,6 +260,7 @@ final class UpdateChecker {
         downloadTask?.cancel()
         downloadTask = nil
         downloading = nil
+        failed("The update was cancelled on the Mac.")
     }
 
     /// Streams the file to a temporary place, checks its SHA-256, then moves it to Downloads. A file that doesn't match
@@ -418,7 +470,7 @@ struct UpdateSheet: View {
                     if offer.sha256 != nil, updates.cannotUpdateInPlace == nil {
                         Button("Download Only") { updates.download(offer) }
                             .help("Downloads it to your Downloads folder, checks it is the right file, and opens it")
-                        Button("Update and Restart") { updates.install(offer) { model.restartApp() } }
+                        Button("Update and Restart") { updates.install(offer) { model.restartApp(); return nil } }
                             .keyboardShortcut(.defaultAction)
                             .help("Downloads it, checks it is the right file, replaces this MindWheel with it and opens it again")
                     } else {

@@ -14,10 +14,18 @@ extension SessionHub {
             while !Task.isCancelled {
                 guard self != nil else { return }
                 self?.loadIfNeeded()
+                self?.refreshPullRequestsWhileWaiting()
                 self?.refreshLandings()
                 try? await Task.sleep(nanoseconds: nanos)
             }
         }
+    }
+
+    /// Azure DevOps pull requests are only known from `kb pr list`: while a session's pull request is open, the
+    /// list is read again (at most every two minutes) so its merge is seen without the Mac's window in front.
+    func refreshPullRequestsWhileWaiting() {
+        guard buildSessions.contains(where: { !isArchived($0) && engine.landings.waitsOnPR($0.id) }) else { return }
+        engine.tracker.refreshPullRequests()
     }
 
     public func stopWatchingPRs() {

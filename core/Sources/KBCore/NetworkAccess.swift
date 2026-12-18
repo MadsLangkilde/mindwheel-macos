@@ -257,6 +257,7 @@ public enum FactoryEditable {
         ("openPRs", "Open pull requests"),
         ("completePRs", "Complete pull requests"),
         ("mergeToMain", "Merge into main"),
+        ("askBeforeDone", "Ask before moving merged work to Done"),
     ]
 }
 

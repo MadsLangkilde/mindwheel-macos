@@ -17,6 +17,26 @@ extension FactoryLoop {
         return nil
     }
 
+    /// The user wrote in a session the factory had a question from: it is answered there, so the factory's copy
+    /// closes and no board or count keeps asking it.
+    public func answeredInSession(_ sessionID: String, _ text: String) {
+        loadIfNeeded()
+        for f in list where f.run?.openQuestions.contains(where: { $0.sessionID == sessionID }) == true {
+            let open = f.run?.openQuestions.filter { $0.sessionID == sessionID } ?? []
+            for q in open { endAside(q.id) }
+            change(f.id) { f in
+                guard var run = f.run else { return }
+                for i in run.questions.indices where run.questions[i].isOpen && run.questions[i].sessionID == sessionID {
+                    run.questions[i].answer = text
+                    run.questions[i].answered = Date()
+                    run.log("You answered #\(run.questions[i].workItem.map(String.init) ?? "–") in its session: \(text)", kind: .answer,
+                            workItem: run.questions[i].workItem)
+                }
+                f.run = run
+            }
+        }
+    }
+
     // MARK: Where the code is
 
     /// Asks git and the pull requests where each task's code is: at most once a minute unless `force`, which also
@@ -51,25 +71,36 @@ extension FactoryLoop {
                     "options": .array(FactoryDecisions.reviewOptions.map(JSONValue.string)),
                     "pr": ["number": .number(Double(pr.number)), "url": .string(pr.url), "title": .string(pr.title)]]
         }
-        guard t.isActive, let s, !sessions.isArchived(s) else { return review() }
-        switch s.crewState {
-        case .blocked:
+        guard t.isActive, let s, !sessions.isArchived(s), s.needsYou else { return review() }
+        if s.crewState == .blocked {
+            if let p = s.backgroundPrompt, s.background != nil {
+                return ["kind": "blocked", "text": .string("It waits in Claude Code: \(p.title). Open the session to answer it."), "options": []]
+            }
             let tools = s.chat.denials.prefix(3).joined(separator: ", ")
             return ["kind": "blocked", "text": .string("It was refused something it needs (\(tools)). Open the session to allow it, or tell it what to do instead."),
-                    "options": []]
-        case .waiting where s.openQuestion == nil && s.trackerAsk != nil:
-            return ["kind": "session", "text": .string(s.trackerAsk!.question), "options": []]
-        case .waiting:
-            let item = s.chat.items.last { $0.role == .assistant }
-            let options = MarkdownBlocks.trailingChoices(item?.text ?? "")?.options ?? []
-            var o: [String: JSONValue] = ["kind": "session", "text": .string(s.lastReply), "options": .array(options.map(JSONValue.string))]
-            if let item, let p = engine.choicePreviews(s, item) {
+                    "options": [], "denials": .array(s.chat.denials.map(JSONValue.string))]
+        }
+        // The same item the session's own list entry asks (`sessions.list` `question`), with its options.
+        if let q = s.openQuestion {
+            let choices = s.waitingChoices
+            let text = OpenQuestion.proseChoices(q.text)?.question ?? s.replyLine(q)
+            var o: [String: JSONValue] = ["kind": "session", "text": .string(text), "options": .array((choices?.options ?? []).map(JSONValue.string))]
+            if choices?.multi == true { o["multi"] = true }
+            if let p = engine.choicePreviews(s, q) {
                 o["previews"] = ["id": .string(p.id), "titles": .array(p.titles.map(JSONValue.string))]
             }
             return .object(o)
-        default:
-            return review()
         }
+        if let a = s.overviewAsk {
+            return ["kind": "session", "text": .string(a.question), "options": .array(a.options.map(JSONValue.string))]
+        }
+        if let t = s.trackerAsk {
+            return ["kind": "session", "text": .string(t.question), "options": [], "trackerAsk": MindWheelEngine.trackerAskJSON(t)]
+        }
+        if s.trustAsk != nil {
+            return ["kind": "blocked", "text": "It asks whether it may work in a folder outside the project. Open the session to answer it.", "options": []]
+        }
+        return review()
     }
 
     func nowLine(_ t: FactoryTask, in f: Factory) -> String? {
@@ -132,8 +163,12 @@ extension FactoryLoop {
                 if n > 0 { o["helpers"] = .number(Double(n)) }
             }
             if !t.strategy.isEmpty { o["strategy"] = .string(t.strategy) }
-            if let w = waits(t, in: f) { o["waits"] = w }
-            if let l = landing(t) { o["landing"] = Self.landingJSON(l) }
+            let w = waits(t, in: f)
+            if let w { o["waits"] = w }
+            let state = cardState(t, lane: lane, in: f, session: s, waits: w)
+            o["state"] = .string(state.kind.rawValue)
+            o["stateText"] = .string(state.text)
+            if let l = landing(t), Self.showsLanding(l, lane: lane) { o["landing"] = Self.landingJSON(l) }
             if FactoryLane.canFinish(t, lane: lane, busy: s?.isWorkingNow ?? false) { o["canFinish"] = true }
             return .object(o)
         }
@@ -184,6 +219,26 @@ extension FactoryLoop {
     }
 
     static func landingJSON(_ l: WorkLanding) -> JSONValue { LandingTracker.json(l) }
+
+    /// Where a card's code is goes on it only once that is known, and while it is being worked on only when it has
+    /// reached a pull request or a branch it merges into: not "Not pushed" or "No commits yet" for work in progress.
+    public static func showsLanding(_ l: WorkLanding, lane: FactoryLane) -> Bool {
+        guard l.state != .unknown else { return false }
+        guard lane == .working else { return true }
+        return [.main, .mergedElsewhere, .pullRequest, .closed].contains(l.state)
+    }
+
+    /// What a card's session is doing, in a word and a few (`FactoryCardState`).
+    public func cardState(_ t: FactoryTask, lane: FactoryLane, in f: Factory, session s: WorkSession?, waits: JSONValue?) -> FactoryCardState {
+        let view = s.map { s in
+            FactoryCardState.Session(busy: s.isWorkingNow, limitStopped: s.limitStopped,
+                                     running: s.background != nil ? s.backgroundState != .stopped : s.chat.isRunning,
+                                     needsYou: s.needsYou, activity: s.liveActivity)
+        }
+        let pr = landing(t)?.pr
+        return FactoryCardState.of(active: t.isActive, lane: lane, session: view, paused: f.run?.isPaused == true,
+                                   waits: waits?["text"]?.string, prOpen: pr.map { $0.state == .open || $0.state == .draft } ?? false)
+    }
 
     /// What it does now, in a sentence.
     func summary(_ f: Factory, working: Int, cards: [FactoryLane: [JSONValue]]) -> String {
@@ -237,6 +292,43 @@ struct RepoGit: Sendable {
 
     static func git(_ dir: String, _ args: String, environment: [String: String], timeout: TimeInterval = 20) async -> String? {
         await TestShell.output("git -C \(q(dir)) \(args)", environment: environment, timeout: timeout)
+    }
+
+    /// Whether `commit`'s changes since it left the default branch are in the default branch as one commit of the
+    /// same patch: a squash merge. It makes a throwaway commit object of the branch's whole change and asks
+    /// `git cherry` whether the default branch has it; no branch or ref is touched. Remembered per pair of commits.
+    func squashedIntoMain(_ commit: String, environment env: [String: String]) async -> Bool {
+        guard let tip = await Self.git(root, "rev-parse --verify --quiet \(Self.q(commit + "^{commit}")) 2>/dev/null", environment: env),
+              let mainTip = await Self.git(root, "rev-parse --verify --quiet \(Self.q(mainRef + "^{commit}")) 2>/dev/null", environment: env)
+        else { return false }
+        let key = tip + " " + mainTip
+        if let known = Self.squashes.value(key) { return known }
+        var found = false
+        if let base = await Self.git(root, "merge-base \(Self.q(mainTip)) \(Self.q(tip)) 2>/dev/null", environment: env), base != tip,
+           let tree = await Self.git(root, "rev-parse \(Self.q(tip + "^{tree}")) 2>/dev/null", environment: env),
+           let whole = await Self.git(root, "-c user.name=MindWheel -c user.email=mindwheel@localhost commit-tree \(Self.q(tree)) -p \(Self.q(base)) -m squash 2>/dev/null",
+                                      environment: env),
+           let cherry = await Self.git(root, "cherry \(Self.q(mainTip)) \(Self.q(whole)) 2>/dev/null", environment: env) {
+            found = cherry.hasPrefix("-")
+        }
+        Self.squashes.set(key, found)
+        return found
+    }
+
+    /// What `squashedIntoMain` found, by branch tip and default-branch tip.
+    static let squashes = SquashMemory()
+
+    final class SquashMemory: @unchecked Sendable {
+        private let lock = NSLock()
+        private var known: [String: Bool] = [:]
+
+        func value(_ key: String) -> Bool? { lock.withLock { known[key] } }
+        func set(_ key: String, _ value: Bool) {
+            lock.withLock {
+                if known.count > 2000 { known = [:] }
+                known[key] = value
+            }
+        }
     }
 
     static func read(_ folder: String, fetch: Bool, environment env: [String: String]) async -> RepoGit? {
@@ -308,6 +400,13 @@ struct RepoGit: Sendable {
                     }
                     if f.ahead == 0, let r = t.remembered, !r.tip.isEmpty, r.branch == branch {
                         f.tipInMain = await Self.git(root, "merge-base --is-ancestor \(Self.q(r.tip)) \(Self.q(mainRef)) && echo yes", environment: env) == "yes"
+                        // Its branch gone after a squash merge: the remembered commit's changes are in main.
+                        if !f.tipInMain { f.squashedIntoMain = await squashedIntoMain(r.tip, environment: env) }
+                    } else if f.ahead > 0, let tip = f.tip, !f.prs.contains(where: \.isOpen) {
+                        // Squash-merged without a pull request this computer knows of (or one that dropped off the list).
+                        f.squashedIntoMain = await squashedIntoMain(tip, environment: env)
+                        // Its commits are only "not pushed" because the merged branch is gone from the remote.
+                        if f.squashedIntoMain { f.unpushed = 0 }
                     }
                     if let copy {
                         f.uncommitted = await Self.git(copy.path, "status --porcelain --untracked-files=no", environment: env) != nil

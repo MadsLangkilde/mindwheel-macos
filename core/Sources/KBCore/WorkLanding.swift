@@ -98,7 +98,8 @@ public struct WorkLanding: Codable, Equatable, Sendable {
     /// The default branch, e.g. `main`.
     public var main: String
     public var pr: WorkPR?
-    /// The pull request whose branch this one's pull request targets: it reaches main after that one.
+    /// The open pull request whose branch this one's pull request targets (or was merged into): it reaches main after
+    /// that one.
     public var after: WorkPR?
     public var unpushed: Int = 0
     public var uncommitted = false
@@ -139,6 +140,9 @@ public struct WorkLanding: Codable, Equatable, Sendable {
         /// A commit the branch had (remembered from before) is in the default branch now: it was merged there, by a
         /// merge commit or a fast-forward, even if the branch is gone since.
         public var tipInMain = false
+        /// The branch's changes are in the default branch as one squashed commit (a squash merge), though its own
+        /// commits aren't.
+        public var squashedIntoMain = false
         /// The session works on the default branch itself, not on a branch of its own.
         public var onMain = false
         /// `branch` is the session's own (its copy's, or one it named), not taken from its work item's pull requests.
@@ -180,11 +184,12 @@ public struct WorkLanding: Codable, Equatable, Sendable {
             l.state = f.uncommitted ? .nothing : f.ahead > 0 ? .local : .main
             return l
         }
-        let mergedIntoMain = (f.branch != nil && f.ahead == 0 && f.mergedByGit) || f.tipInMain
+        let mergedIntoMain = (f.branch != nil && f.ahead == 0 && f.mergedByGit) || f.tipInMain || f.squashedIntoMain
         if let pr {
             switch pr.state {
             case .merged:
                 l.state = pr.base == f.main || pr.base.isEmpty || mergedIntoMain || reachesMain(pr.base, f) ? .main : .mergedElsewhere
+                if l.state == .mergedElsewhere { l.after = f.all.filter { $0.head == pr.base && $0.isOpen }.max { $0.number < $1.number } }
             case .open, .draft:
                 l.state = .pullRequest
                 if pr.base != f.main { l.after = f.all.filter { $0.head == pr.base && $0.isOpen }.max { $0.number < $1.number } }
@@ -240,7 +245,9 @@ public struct WorkLanding: Codable, Equatable, Sendable {
         case .main:
             return "In \(main)" + (pr.map { ": pull request #\($0.number) was merged" } ?? "") + ". Testing \(main) includes it."
         case .mergedElsewhere:
-            return "Merged into \(pr?.base ?? "another branch"), which isn't in \(main) yet, so testing \(main) doesn't include it."
+            var s = "Merged into \(pr?.base ?? "another branch"), which isn't in \(main) yet, so testing \(main) doesn't include it."
+            if let after { s += " It reaches \(main) with pull request #\(after.number)." }
+            return s
         case .pullRequest:
             var s = "Pull request #\(pr?.number ?? 0)\(onBranch) waits to be merged, so \(main) doesn't have it yet. To try it, test this item's own version."
             if let after { s += " It builds on pull request #\(after.number) (\(after.head)): it reaches \(main) once both are merged." }

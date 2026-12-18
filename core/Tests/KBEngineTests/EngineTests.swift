@@ -55,6 +55,12 @@ final class FakeConnection: CompanionConnection, @unchecked Sendable {
         self.onClose = onClose
     }
 
+    /// How many messages were sent, without decoding them.
+    var sentCount: Int { lock.withLock { _sent.count } }
+
+    /// The raw messages sent, from `from` on.
+    func sentTexts(from: Int = 0) -> [String] { lock.withLock { Array(_sent.dropFirst(from)) } }
+
     func sendText(_ text: String) { lock.withLock { _sent.append(text) } }
     func sendBinary(_ data: Data) {}
     func close() { closed = true }

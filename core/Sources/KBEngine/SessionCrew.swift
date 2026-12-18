@@ -87,6 +87,7 @@ extension SessionHub {
         watchReviews()
         noteDoneSessions()
         settleStaleQuestions()
+        nudgeWaitingSessions()
         followProgress()
         refreshLandings()
         if buildStatusKnown, Date().timeIntervalSince(archiveCleaned) > 3_600 {

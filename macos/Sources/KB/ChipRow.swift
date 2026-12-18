@@ -89,6 +89,9 @@ struct AdaptiveCardLayout: Layout {
     var stackedSpacing: CGFloat = 10
     /// The least width the text gets beside the button before the button moves under it.
     var minInfoWidth: CGFloat = 220
+    /// Side by side, the lead and the action sit at the top beside the text (a header with a close button) rather
+    /// than centred on it.
+    var topAligned = false
 
     private struct Parts {
         var lead: LayoutSubview?
@@ -140,10 +143,11 @@ struct AdaptiveCardLayout: Layout {
         if sideBySide(b.width, p) {
             let infoW = max(0, b.width - lead.width - leadGap - action.width - (action.width > 0 ? spacing : 0))
             let info = p.info?.sizeThatFits(ProposedViewSize(width: infoW, height: nil)) ?? .zero
-            p.lead?.place(at: CGPoint(x: b.minX, y: b.midY), anchor: .leading, proposal: ProposedViewSize(lead))
-            p.info?.place(at: CGPoint(x: b.minX + lead.width + leadGap, y: b.midY), anchor: .leading,
+            let y = topAligned ? b.minY : b.midY
+            p.lead?.place(at: CGPoint(x: b.minX, y: y), anchor: topAligned ? .topLeading : .leading, proposal: ProposedViewSize(lead))
+            p.info?.place(at: CGPoint(x: b.minX + lead.width + leadGap, y: y), anchor: topAligned ? .topLeading : .leading,
                           proposal: ProposedViewSize(width: infoW, height: info.height))
-            p.action?.place(at: CGPoint(x: b.maxX, y: b.midY), anchor: .trailing, proposal: ProposedViewSize(action))
+            p.action?.place(at: CGPoint(x: b.maxX, y: y), anchor: topAligned ? .topTrailing : .trailing, proposal: ProposedViewSize(action))
         } else {
             let infoW = max(0, b.width - lead.width - leadGap)
             let info = p.info?.sizeThatFits(ProposedViewSize(width: infoW, height: nil)) ?? .zero

@@ -49,7 +49,8 @@ public enum FactoryConfig {
         let keys = ["scopes": "scopes", "assigned_to_me": "assignedToMe", "unassigned": "unassigned", "pbis": "pbis",
                     "bugs": "bugs", "sprint": "sprint", "resume_started": "resumeStarted", "new_work_items": "newWorkItems",
                     "questions": "questions", "strategy": "defaultStrategy", "checkpoints": "checkpoints",
-                    "open_prs": "openPRs", "complete_prs": "completePRs", "merge_to_main": "mergeToMain", "max_parallel": "maxParallel"]
+                    "open_prs": "openPRs", "complete_prs": "completePRs", "merge_to_main": "mergeToMain", "ask_before_done": "askBeforeDone",
+                    "max_parallel": "maxParallel"]
         var out: [String: JSONValue] = [:]
         for (from, to) in keys {
             guard var v = p[from], v != .null else { continue }

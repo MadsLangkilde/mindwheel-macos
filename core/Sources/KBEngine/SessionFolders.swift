@@ -11,11 +11,14 @@ extension SessionHub {
         let declined = Set(defaults.stringArray(forKey: Self.foldersDeclinedKey) ?? [])
         let projectPaths = engine.index.projects.flatMap(\.paths)
         for p in paths {
-            guard let repo = ForeignFolders.repository(of: p), !s.foldersSeen.contains(repo) else { continue }
+            // A worktree or numbered copy is its repository: one question, and one answer, for all of them.
+            guard let found = ForeignFolders.repository(of: p) else { continue }
+            let repo = ForeignFolders.mainRepository(of: found, projectPaths: projectPaths)
+            guard !s.foldersSeen.contains(repo) else { continue }
             s.foldersSeen.insert(repo)
-            guard ForeignFolders.isNew(repo, projectPaths: projectPaths, sessionFolder: s.workingDirectory.path,
+            guard ForeignFolders.isNew(found, projectPaths: projectPaths, sessionFolder: s.workingDirectory.path,
                                        kbRoot: engine.rootURL.path, declined: declined) else { continue }
-            s.foreignFolder = repo
+            s.foreignFolder = repo == ForeignFolders.real(found) ? found : repo
             crewChanged()
             remoteChanged(s)
             return
@@ -23,7 +26,8 @@ extension SessionHub {
     }
 
     /// The user's answer to the offer. `add`: as a project, in the group of `includeIn` (else of the session's
-    /// scope), and shown in `includeIn` too when that is a scope of its own. `never`: not offered again for it.
+    /// scope), and shown in `includeIn` too when that is a scope of its own. `never`: not offered again for it or
+    /// any worktree or copy of it (the offer names the main checkout already).
     public func answerFolder(in s: WorkSession, add: Bool, includeIn: String? = nil, never: Bool = false) async throws {
         guard let repo = s.foreignFolder else { return }
         s.foreignFolder = nil

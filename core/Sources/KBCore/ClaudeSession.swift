@@ -152,6 +152,8 @@ public final class ClaudeSession: @unchecked Sendable {
                 continuation.yield(.denied(list))
             case .usage(let u):
                 continuation.yield(.usage(u))
+            case .backgroundTasks(let n):
+                continuation.yield(.backgroundTasks(n))
             case .result(let text, let isError):
                 let tag = lock.withLock { () -> String? in
                     defer { inFlight = nil }

@@ -444,6 +444,8 @@ final class AppModel {
         instances = list
         engine.onSwitchInstance = { [weak self] in self?.switchInstance(to: $0, askFirst: false) }
         engine.onRestart = { [weak self] force in self?.restartForPhone(force: force) }
+        engine.platform.updater = MacAppUpdater(model: self)
+        updates.onProgress = { [weak self] in self?.engine.appUpdates.report($0) }
         loadAskHistory()
         engine.platform.presenter = self
         MacNotifier.shared.presenter = self

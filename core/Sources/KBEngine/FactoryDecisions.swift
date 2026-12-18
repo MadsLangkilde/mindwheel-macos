@@ -30,8 +30,8 @@ public enum FactoryDecisions {
     public static func occupiesSlot(_ t: FactoryTask, session: SessionView, hasOpenQuestion: Bool) -> Bool {
         guard t.isActive, session.exists else { return false }
         if session.busy || hasOpenQuestion { return true }
-        // It logged its part done (a pushed branch when PRs are off).
-        if t.outcome != nil { return false }
+        // It logged its part done (a pushed branch when PRs are off), or its work is merged and kept in review.
+        if t.outcome != nil || t.keptInReview == true { return false }
         guard let work = session.work else { return true }
         return !releasesSlot.contains(work)
     }
@@ -46,12 +46,16 @@ public enum FactoryDecisions {
         return nil
     }
 
-    /// Why an active task is finished by where its code is: merged into the default branch with nothing of it left
-    /// on this computer, while its session has nothing to do or answer.
+    /// Why an active task is finished by where its code is: its pull request merged (into the default branch, or into
+    /// the branch it targets when that isn't waiting in a pull request of its own), or its code in the default branch
+    /// with nothing of it left on this computer while its session has nothing to do or answer.
     public static func merged(session: SessionView, landing: WorkLanding?, hasOpenQuestion: Bool) -> String? {
         guard session.exists, !session.busy, let l = landing else { return nil }
         // Its pull request merged into the default branch: done, whatever is left in its copy or asked meanwhile.
         if prMergedIntoMain(l) { return "Merged into \(l.main)" }
+        // Merged into the branch the team merges to (a develop or release branch): its part is done. Merged into
+        // another task's branch, it waits for that one's pull request.
+        if l.state == .mergedElsewhere, l.after == nil, let base = l.pr?.base, !base.isEmpty { return "Merged into \(base)" }
         guard !hasOpenQuestion, l.inMain, l.unpushed == 0, !l.uncommitted else { return nil }
         return "Merged into \(l.main)"
     }
@@ -66,6 +70,17 @@ public enum FactoryDecisions {
     public static func mergedNote(item: Int, main: String) -> String {
         "Your work on #\(item) is merged into \(main) and nothing of it is left open, so the factory marked it done. Close it out the way this project does (the work item's state, its tasks, the branch), without asking, and reply in one line. If something is still left, say what and carry on with it."
     }
+
+    /// With `askBeforeDone`: the factory's question whether a merged task moves to Done, with buttons and room for
+    /// the user's own answer.
+    public static func mergedQuestion(item: Int, title: String, reason: String) -> (text: String, options: [String]) {
+        ("#\(item) “\(title)” is \(reason.prefix(1).lowercased() + reason.dropFirst()). Move it to Done?",
+         [FactoryQuestion.moveToDone, FactoryQuestion.keepInReview])
+    }
+
+    /// Whether a question keeps a task's place or holds back its finishing: all but the factory's own question
+    /// about moving merged work to Done.
+    public static func holdsTask(_ q: FactoryQuestion) -> Bool { q.isOpen && !q.asksAboutMerged }
 
     /// Whether the factory asks the user to review a task's pull request: it opens them but leaves completing them to
     /// the user, the pull request is open and not a draft, and the user hasn't left it to someone else.

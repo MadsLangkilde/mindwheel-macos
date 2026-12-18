@@ -41,6 +41,7 @@ public enum ActionCatalog {
         ActionParam("open_prs", .boolean, "Open pull requests"),
         ActionParam("complete_prs", .boolean, "Also complete (merge) them"),
         ActionParam("merge_to_main", .boolean, "Without pull requests (open_prs false): merge each finished item into the default branch"),
+        ActionParam("ask_before_done", .boolean, "Ask the user before moving an item whose work is merged to Done (off: it moves by itself)"),
         ActionParam("max_parallel", .integer, "How many work items at once (1–10)"),
         ActionParam("hours", .number, "Run for this many hours from when it starts; 0 runs until stopped"),
         ActionParam("until", "Run until this time (ISO 8601, e.g. 2026-11-23T18:00:00+01:00)"),
@@ -62,6 +63,8 @@ public enum ActionCatalog {
                 ActionParam("id", "An entry, factory, session or meeting id, or a settings tab (general, ai, meetings, voice, remote, connections…)"),
             ]),
             ActionSpec("sync.all", "Sync everything: knowledge base, tracker, pull requests and calendar.", risk: .write),
+            ActionSpec("stats.summary", "What happened each day lately: sessions started, messages sent, questions answered, factory items done, pull requests merged, builds that worked and failed.",
+                       params: [ActionParam("days", .integer, "How many days back, today included (default 14, at most 90)")]),
         ]),
         ActionArea("Knowledge", [
             ActionSpec("knowledge.search", "Search facts, decisions, meetings, follow-ups and notes.",
@@ -320,7 +323,7 @@ public enum ActionCatalog {
                        params: [ActionParam("id", .integer, "The work item number", required: true), scope],
                        confirm: "Write the tags of {id} to the tracker?"),
             ActionSpec("tracker.rules", "The user's rules for moving work items on the board as work starts, gets a pull request and is merged; with set, adds or changes one, with remove, deletes one.", risk: .write, params: [
-                ActionParam("set", .object, "A rule: {id? (to change one), event: start|pr|merged, scope?, type?, tag?, action: set|ask|leave, state? (with set)}"),
+                ActionParam("set", .object, "A rule: {id? (to change one), event: start|pr|merged, scope?, type?, tag?, action: set|column|ask|leave, state? (with set), column? (with column: a column of the board, which keeps or sets the state it maps to)}"),
                 ActionParam("remove", "The id of a rule to delete"),
                 ActionParam("scope", "Also fetch this project's work item types and states"),
             ]),
@@ -505,7 +508,9 @@ public enum ActionCatalog {
             ]),
             ActionSpec("session.tracker", "Answer a session's question about moving its work item on the board.", risk: .write, params: [
                 session, ActionParam("state", "The state to move it to"),
+                ActionParam("column", "The board column to move it to (the state follows the column's mapping)"),
                 ActionParam("leave", .boolean, "true leaves it where it is"),
+                ActionParam("dismiss", .boolean, "true closes the question without moving it or saving a rule"),
                 ActionParam("remember", "once, or always to save a rule for its type in its project", choices: ["once", "always"]),
                 ActionParam("tag", "With always: the rule is only for items with this tag"),
             ]),
@@ -600,6 +605,10 @@ public enum ActionCatalog {
             ]),
             ActionSpec("app.mode", "Switch the Mac app to Plan or Build.", risk: .write,
                        params: [ActionParam("mode", "plan or build", required: true, choices: ["plan", "build"])]),
+            ActionSpec("app.update.check", "Look for a newer MindWheel on the release feed now: the running version, the newest one with its notes, and whether this MindWheel can update itself."),
+            ActionSpec("app.update.install", "Update MindWheel to the newest version (the one app.update.check found): it downloads, checks and installs it, then restarts. Working sessions stop, as when MindWheel quits.",
+                       risk: .destructive, params: [ActionParam("version", "The version app.update.check found", required: true)],
+                       confirm: "Update MindWheel to {version} and restart it? Working sessions stop."),
         ]),
     ]
 

@@ -119,7 +119,8 @@ extension FactoryLoop {
             let task = run.tasks.last { $0.sessionID == q.sessionID }
                 ?? s?.parentID.flatMap { lead in run.tasks.last { $0.sessionID == lead } }
                 ?? q.workItem.flatMap { w in run.tasks.last { $0.workItem == w } }
-            let moved = s.map { s in
+            // The factory's own question about merged work isn't one the session moves on from.
+            let moved = !q.asksAboutMerged && s.map { s in
                 StaleQuestion.movedOn(after: q.asked, Self.messages(s), sessionsAnswer: s.role == .member)
             } ?? false
             guard let why = StaleQuestion.factoryReason(taskActive: task?.isActive ?? false,

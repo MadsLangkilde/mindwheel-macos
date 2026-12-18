@@ -24,6 +24,9 @@ public final class RemoteClient: @unchecked Sendable {
     public var guestTokens: Set<String> = []
     /// The engine's own requests to this client (`platform.*`), waiting for their answers. Main actor only.
     var waiting: [String: CheckedContinuation<JSONValue, Error>] = [:]
+    /// Its requests being answered now, and those waiting for a place (`RemoteServer.maxInFlight`). Main actor only.
+    var inFlight = 0
+    var waitingRequests: [() -> Void] = []
 
     public init(_ connection: CompanionConnection) {
         self.connection = connection
@@ -68,6 +71,15 @@ public final class RemoteServer {
     public static let defaultPort = 7878
     /// Wrong codes a pairing code takes before it stops working.
     public static let maxPairingAttempts = 5
+    /// Requests one phone has answered at a time; more wait their turn, so a burst from one phone doesn't hold up
+    /// the others. `hello`, `state` and `ping` never wait.
+    public static let maxInFlight = 6
+    static let urgentMethods: Set<String> = ["hello", "state", "ping"]
+    /// Change events a burst sends many of (a session streaming its reply): the first goes out at once, then at
+    /// most one more per `coalesceInterval` for the same id, carrying the latest data.
+    public static let coalescedEvents: Set<String> = ["session.changed", "factory.changed", "index.changed", "projects.changed",
+                                                      "usage.changed", "outside.changed", "meeting.changed", "network.changed",
+                                                      "skills.changed", "structure.changed"]
 
     public enum PairingOutcome: Equatable {
         case paired(name: String)
@@ -134,6 +146,10 @@ public final class RemoteServer {
     /// An event a desktop shell sent (`platform.speech.partial`, `platform.notify.clicked`…).
     @ObservationIgnored public var onClientEvent: ((RemoteClient, String, JSONValue) -> Void)?
     @ObservationIgnored private var nextRequest = 0
+    /// How long change events for the same thing are held back after one went out (0: never).
+    @ObservationIgnored public var coalesceInterval: TimeInterval = 0.3
+    @ObservationIgnored private var lastEventSent: [String: Date] = [:]
+    @ObservationIgnored private var heldEvents: [String: (name: String, data: JSONValue, platform: String?)] = [:]
 
     public var isRunning: Bool { status.isRunning }
     public var error: String? { status.reason }
@@ -306,6 +322,11 @@ public final class RemoteServer {
         clients[ObjectIdentifier(client)] = client
         conn.start(
             onText: { [weak self, weak client] text in
+                // Answered where it arrives, whatever the engine is busy with: phones check the link is alive with it.
+                if let pong = RemoteServer.pong(text) {
+                    conn.sendText(pong)
+                    return
+                }
                 Task { @MainActor in
                     guard let self, let client else { return }
                     self.received(text, from: client)
@@ -323,6 +344,12 @@ public final class RemoteServer {
                     self.closed(client)
                 }
             })
+    }
+
+    /// The answer to a `ping` request, or nil for anything else. `{pong: true, at}` (seconds since 1970).
+    nonisolated static func pong(_ text: String) -> String? {
+        guard text.count < 300, text.contains("\"ping\""), case .request(let id, "ping", _)? = RemoteMessage.decode(text) else { return nil }
+        return RemoteMessage.response(id: id, result: ["pong": true, "at": .number(Date().timeIntervalSince1970.rounded())]).encoded()
     }
 
     private func closed(_ c: RemoteClient) {
@@ -405,18 +432,35 @@ public final class RemoteServer {
             client.send(.response(id: id, result: registerPush(client, params: params)))
             return
         }
-        reply(id, client) { [weak self] in try await self?.handle?(client, method, params) ?? .null }
+        reply(id, client, urgent: Self.urgentMethods.contains(method)) { [weak self] in try await self?.handle?(client, method, params) ?? .null }
     }
 
-    private func reply(_ id: String, _ client: RemoteClient, _ work: @escaping @MainActor () async throws -> JSONValue) {
-        Task {
-            do {
-                client.send(.response(id: id, result: try await work()))
-            } catch let e as RemoteError {
-                client.send(.failure(id: id, code: e.code, message: e.message))
-            } catch {
-                client.send(.failure(id: id, code: "failed", message: error.localizedDescription))
+    /// Answers a request. A slow one never closes the connection: it answers when done, or with an error.
+    private func reply(_ id: String, _ client: RemoteClient, urgent: Bool = false, _ work: @escaping @MainActor () async throws -> JSONValue) {
+        let start = { [weak self] in
+            client.inFlight += 1
+            Task {
+                do {
+                    client.send(.response(id: id, result: try await work()))
+                } catch let e as RemoteError {
+                    client.send(.failure(id: id, code: e.code, message: e.message))
+                } catch {
+                    client.send(.failure(id: id, code: "failed", message: error.localizedDescription))
+                }
+                client.inFlight -= 1
+                self?.startWaiting(client)
             }
+        }
+        if urgent || client.isDesktop || client.inFlight < Self.maxInFlight {
+            start()
+        } else {
+            client.waitingRequests.append(start)
+        }
+    }
+
+    private func startWaiting(_ client: RemoteClient) {
+        while client.inFlight < Self.maxInFlight, !client.waitingRequests.isEmpty {
+            client.waitingRequests.removeFirst()()
         }
     }
 
@@ -494,6 +538,34 @@ public final class RemoteServer {
     /// Sends an event to every signed-in phone, or with `platform` only to phones of that platform (and those that
     /// don't say which they are). The owner's own MindWheels on other computers get the ones for every platform.
     public func broadcast(_ name: String, _ data: JSONValue = .object([:]), platform: String? = nil) {
+        guard Self.coalescedEvents.contains(name), coalesceInterval > 0 else { return deliver(name, data, platform: platform) }
+        let key = "\(name)|\(data["id"]?.string ?? data["meeting"]?.string ?? "")|\(platform ?? "")"
+        if heldEvents[key] != nil {
+            heldEvents[key] = (name, data, platform)
+            return
+        }
+        let now = Date()
+        if let last = lastEventSent[key], now.timeIntervalSince(last) < coalesceInterval {
+            heldEvents[key] = (name, data, platform)
+            let wait = coalesceInterval - now.timeIntervalSince(last)
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(wait))
+                self?.sendHeld(key)
+            }
+            return
+        }
+        lastEventSent[key] = now
+        if lastEventSent.count > 500 { lastEventSent = lastEventSent.filter { now.timeIntervalSince($0.value) < coalesceInterval } }
+        deliver(name, data, platform: platform)
+    }
+
+    private func sendHeld(_ key: String) {
+        guard let e = heldEvents.removeValue(forKey: key) else { return }
+        lastEventSent[key] = Date()
+        deliver(e.name, e.data, platform: e.platform)
+    }
+
+    private func deliver(_ name: String, _ data: JSONValue, platform: String?) {
         for c in clients.values {
             let phone = c.deviceID != nil && RemotePlatform.accepts(phone: c.platform, item: platform)
             let ownMac = platform == nil && c.guest?.isOwner == true

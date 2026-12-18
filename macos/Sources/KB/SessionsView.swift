@@ -536,7 +536,17 @@ struct SessionView: View {
                 follow(proxy, animated: glide)
             }
             .onChange(of: session.chat.items.last?.text.count) { _, _ in if !finding { follow(proxy, animated: false) } }
-            .onChange(of: session.chat.isBusy) { _, _ in if !finding { follow(proxy) } }
+            .onChange(of: session.chat.isBusy) { _, busy in
+                guard !finding else { return }
+                guard busy else { follow(proxy); return }
+                // A turn starting is only the working row: never "new output below" for it. When your answer started
+                // it (a choice button, Approve), the view goes to the end, as it does for a typed message.
+                if session.chat.items.last(where: { $0.role != .status && $0.role != .tool }).map(\.isTheUsers) == true || settledAtEnd {
+                    atEnd = true
+                    newBelow = false
+                    scrollToEnd(proxy)
+                }
+            }
             .onChange(of: jumpToEnd) { _, _ in
                 atEnd = true
                 newBelow = false

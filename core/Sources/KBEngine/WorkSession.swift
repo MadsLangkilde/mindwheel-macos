@@ -137,6 +137,10 @@ public final class WorkSession: Identifiable {
     /// The reply that ended with a bare question the engine already asked the session to put as options.
     @ObservationIgnored var openQuestionAsked: UUID?
     @ObservationIgnored var previewsAsked: UUID?
+    /// Nudges to carry on since the user last wrote, for replies that wait for a run to finish (`BackgroundWait`),
+    /// and the last reply nudged.
+    @ObservationIgnored var backgroundNudges = 0
+    @ObservationIgnored var backgroundNudged: UUID?
 
     public init(record: SessionRecord) {
         id = record.id
@@ -228,9 +232,15 @@ public final class WorkSession: Identifiable {
     /// Claude starts on its own (a helper of its own reports back) doesn't take the question away, so its buttons
     /// stay; a message to Claude or an error (Claude stopped) does, and a later question replaces it.
     public var askingItem: ClaudeChat.Item? {
+        // Read on every list and board: worked out again only when the conversation changed.
+        let revision = chat.itemsRevision
+        if let c = askingCache, c.revision == revision { return c.item }
         let start = chat.items.lastIndex { $0.role == .user || $0.role == .error }.map { $0 + 1 } ?? chat.items.startIndex
-        return chat.items[start...].last { $0.role == .assistant && OpenQuestion.waitsOnUser($0.text) }
+        let item = chat.items[start...].last { $0.role == .assistant && OpenQuestion.waitsOnUser($0.text) }
+        askingCache = (revision, item)
+        return item
     }
+    @ObservationIgnored private var askingCache: (revision: Int, item: ClaudeChat.Item?)?
 
     /// Its question is one the user has left behind in a session of the same work: not one to answer.
     public var questionLeftBehind: Bool {
@@ -247,7 +257,7 @@ public final class WorkSession: Identifiable {
     /// The options of the question it waits on, shown as buttons; while Claude still works (it went on by itself),
     /// an answer waits for its turn to end.
     public var waitingChoices: (itemID: UUID, multi: Bool, options: [String])? {
-        guard let q = openQuestion, let c = MarkdownBlocks.trailingChoices(q.text) else { return nil }
+        guard let q = openQuestion, let c = OpenQuestion.choices(q.text) else { return nil }
         return (q.id, c.multi, c.options)
     }
 
@@ -259,12 +269,23 @@ public final class WorkSession: Identifiable {
         return waitingChoices.map { ArchiveOffer.isOffer($0.options) } ?? false
     }
 
+    /// It waits on the user with something to answer: a question with its options, what it was refused, a work item
+    /// to move, a folder to trust, a question to the overview session, or a prompt in Claude Code. Every list,
+    /// board and count of what needs the user goes by this, so none says "Needs you" with nothing to answer.
+    public var needsYou: Bool {
+        guard crewState.needsUser, !waitsOnlyToArchive else { return false }
+        if background != nil { return backgroundPrompt != nil }
+        return !chat.denials.isEmpty || openQuestion != nil || overviewAsk != nil || trackerAsk != nil || trustAsk != nil
+    }
+
     /// The state in words: "Can be archived" rather than "Needs you" when that is all it waits for.
     public var stateLabel: String { waitsOnlyToArchive ? SessionStatus.canArchive.label : crewState.label }
 
     /// What the overview shows: working, waiting on the user, refused a tool, idle or not running.
     public var crewState: CrewSessionState {
-        if background != nil { return backgroundState }
+        // Claude Code lists a background session as blocked before MindWheel has read what it waits for: until a
+        // prompt is known there is nothing to answer, so it is idle.
+        if background != nil { return backgroundState.needsUser && backgroundPrompt == nil ? .idle : backgroundState }
         if chat.isBusy { return .working }
         if !chat.denials.isEmpty { return .blocked }
         if overviewAsk != nil || archiveAsk || trustAsk != nil || trackerAsk != nil { return .waiting }

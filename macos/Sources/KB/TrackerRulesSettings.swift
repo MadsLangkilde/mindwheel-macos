@@ -12,7 +12,7 @@ struct TrackerRulesSettingsView: View {
         let flow = model.engine.trackerFlow
         Form {
             Section {
-                Text("MindWheel moves work items on your board as work starts, gets a pull request and is merged. When no rule says what to do, it asks, and can remember your answer.")
+                Text("MindWheel moves work items on your board as work starts, gets a pull request and is merged: to a column of the board (In PR keeps the item In Progress) or to a state. When no rule says what to do, it asks, and can remember your answer.")
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Button("Add Rule…") { editing = TrackerRule(event: .start, action: .ask) }
             }
@@ -36,7 +36,7 @@ struct TrackerRulesSettingsView: View {
 
     private func row(_ r: TrackerRule, _ flow: TrackerFlow) -> some View {
         AdaptiveCardLayout(spacing: 10, stackedSpacing: 6, minInfoWidth: 200) {
-            Text(MarkdownDocument.inline(r.sentence(scopeTitle: flow.scopeTitle(r.scope))))
+            Text(MarkdownDocument.inline(flow.sentence(r)))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
@@ -71,8 +71,11 @@ private struct TrackerRuleSheet: View {
     @State private var scope = ""
     @State private var type = ""
     @State private var tag = ""
+    /// "move", "ask" or "leave".
     @State private var action = "ask"
-    @State private var state = ""
+    /// Where a move goes: "column:<name>" or "state:<name>".
+    @State private var target = ""
+    @State private var typed = ""
     @State private var loading = false
 
     static let commonTypes = ["Product Backlog Item", "Bug", "User Story", "Task"]
@@ -94,27 +97,41 @@ private struct TrackerRuleSheet: View {
                 }
                 TextField("Tag", text: $tag, prompt: Text("Optional: only items with this tag"))
                 Picker("Do", selection: $action) {
-                    Text("Move to a state").tag("set")
+                    Text("Move on the board").tag("move")
                     Text("Ask me").tag("ask")
                     Text("Leave it").tag("leave")
                 }
-                if action == "set" {
+                if action == "move" {
                     let states = stateNames(flow)
-                    if states.isEmpty {
-                        TextField("State", text: $state, prompt: Text("Its name on the board, such as Active"))
+                    let columns = columnChoices(flow)
+                    if states.isEmpty && columns.isEmpty {
+                        TextField("State", text: $typed, prompt: Text("Its name on the board, such as Active"))
                         if loading {
                             HStack(spacing: 6) {
                                 ProgressView().controlSize(.small)
-                                Text("Reading the board's states…").font(.caption).foregroundStyle(.secondary)
+                                Text("Reading the board's states and columns…").font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     } else {
-                        Picker("State", selection: $state) {
-                            if !states.contains(state) { Text(state.isEmpty ? "Choose…" : state).tag(state) }
-                            ForEach(states, id: \.self) { Text($0).tag($0) }
+                        Picker("Move to", selection: $target) {
+                            if !known(target, states: states, columns: columns) {
+                                Text(target.isEmpty ? "Choose…" : Self.label(target)).tag(target)
+                            }
+                            if !columns.isEmpty {
+                                Section("Columns") {
+                                    ForEach(columns, id: \.name) { c in
+                                        Text(c.state.isEmpty ? "The \(c.name) column" : "The \(c.name) column (\(c.state))").tag("column:" + c.name)
+                                    }
+                                }
+                            }
+                            if !states.isEmpty {
+                                Section("States") {
+                                    ForEach(states, id: \.self) { Text($0).tag("state:" + $0) }
+                                }
+                            }
                         }
                     }
-                    Text("A rule never moves an item backwards: one already there or further along stays where it is.")
+                    Text("A rule never moves an item backwards: one already there or further along stays where it is. A column keeps the item in the state it maps to, so In PR can keep it In Progress.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -125,7 +142,7 @@ private struct TrackerRuleSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Button(isNew ? "Add Rule" : "Save") { save(flow) }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(action == "set" && state.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(action == "move" && chosen(flow) == nil)
             }
             .padding(12)
         }
@@ -135,8 +152,12 @@ private struct TrackerRuleSheet: View {
             scope = rule.scope ?? ""
             type = rule.type ?? ""
             tag = rule.tag ?? ""
-            action = rule.action.kind
-            if case .set(let s) = rule.action { state = s }
+            switch rule.action {
+            case .set(let s): action = "move"; target = "state:" + s; typed = s
+            case .column(let c): action = "move"; target = "column:" + c
+            case .ask: action = "ask"
+            case .leave: action = "leave"
+            }
             load(flow)
         }
         .onChange(of: scope) { load(flow) }
@@ -162,6 +183,36 @@ private struct TrackerRuleSheet: View {
         return names
     }
 
+    /// The columns of the boards of the chosen type (any type: every one known), first seen first.
+    private func columnChoices(_ flow: TrackerFlow) -> [TrackerColumn] {
+        let types = knownTypes(flow).filter { type.isEmpty || TrackerRules.sameType($0.name, type) }
+        var out: [TrackerColumn] = []
+        for c in types.flatMap(\.columns) where !out.contains(where: { $0.name == c.name }) {
+            out.append(types.count > 1 && type.isEmpty ? TrackerColumn(name: c.name, state: "") : c)
+        }
+        return out
+    }
+
+    private func known(_ target: String, states: [String], columns: [TrackerColumn]) -> Bool {
+        columns.contains { "column:" + $0.name == target } || states.contains { "state:" + $0 == target }
+    }
+
+    /// "The In PR column" or "Active", for a target not among the known ones.
+    static func label(_ target: String) -> String {
+        target.hasPrefix("column:") ? "The \(target.dropFirst(7)) column" : String(target.drop { $0 != ":" }.dropFirst())
+    }
+
+    /// The move the sheet describes, or nil when none is chosen: the typed state while the board isn't known.
+    private func chosen(_ flow: TrackerFlow) -> TrackerAction? {
+        if stateNames(flow).isEmpty && columnChoices(flow).isEmpty {
+            let typedState = typed.trimmingCharacters(in: .whitespaces)
+            return typedState.isEmpty ? nil : .set(typedState)
+        }
+        if target.hasPrefix("column:"), target.count > 7 { return .column(String(target.dropFirst(7))) }
+        if target.hasPrefix("state:"), target.count > 6 { return .set(String(target.dropFirst(6))) }
+        return nil
+    }
+
     private func stateNames(_ flow: TrackerFlow) -> [String] {
         let types = knownTypes(flow).filter { type.isEmpty || TrackerRules.sameType($0.name, type) }
         var names: [String] = []
@@ -171,14 +222,14 @@ private struct TrackerRuleSheet: View {
 
     private func save(_ flow: TrackerFlow) {
         let act: TrackerAction = switch action {
-        case "set": .set(state.trimmingCharacters(in: .whitespaces))
+        case "move": chosen(flow) ?? .ask
         case "leave": .leave
         default: .ask
         }
         let r = TrackerRule(id: rule.id, event: event, scope: scope, type: type, tag: tag.trimmingCharacters(in: .whitespaces),
                             action: act, created: isNew ? Date() : rule.created)
         flow.put(r)
-        model.notice = (isNew ? "Added: " : "Saved: ") + r.sentence(scopeTitle: flow.scopeTitle(r.scope)).replacingOccurrences(of: "**", with: "")
+        model.notice = (isNew ? "Added: " : "Saved: ") + flow.sentence(r).replacingOccurrences(of: "**", with: "")
         dismiss()
     }
 }

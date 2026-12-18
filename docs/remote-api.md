@@ -11,6 +11,15 @@ through the Mac: the knowledge base, the tracker, sessions, meetings and voice. 
   involved, so it works on a LAN and over Tailscale alike.
 - Hosts to try, in order, come in the invite: private LAN addresses, Tailscale addresses (100.64.0.0/10), the Mac's
   Tailscale MagicDNS name and its `.local` name. Try them in order with a short timeout; keep the one that answers.
+- **Under load** (Mac 2026-12-18 and later): the Mac answers WebSocket pings and the `ping` method where they arrive,
+  whatever else it is busy with, so use `ping` (not `state`) to check that a connection is alive, such as after the
+  app comes back from the background or the network changed; an older Mac answers `ping` with `unknown_method`,
+  which also proves it is alive. It works on at most 6 requests from one phone at a time; more wait their turn, in
+  order, and `hello`, `state` and `ping` never wait. A slow request never closes the connection: it is answered
+  when done, or with an error. Change events (`session.changed`, `factory.changed`, `index.changed` and the other
+  `*.changed`) are coalesced: the first goes out at once, then at most one more per 0.3 seconds for the same id,
+  carrying the latest data, so a session streaming its reply can't flood the phone. Don't fetch more on an event than
+  the screen shows, and wait for one answer before asking the same again.
 
 ## Pairing
 
@@ -85,6 +94,42 @@ Test's troubleshooting and wherever the Mac doesn't answer.
 | Method | Params | Result |
 |---|---|---|
 | `app.restart` | `force?` | `restarting` (true: it restarts once this answer is out). False with `reason` when the Mac has unsaved changes (an entry being edited): show `reason` and offer "Restart anyway", which sends `force: true` and loses those changes. Sessions that are working stop, as when MindWheel quits; they carry on when sent a message |
+
+## Updating MindWheel from the phone
+
+The phone can update MindWheel on the Mac to the newest release on its release feed (the same `releases.json` the
+Mac's own MindWheel → Check for Updates… reads) and see it through to the end. Only the owner can (paired phones and
+the owner's own MindWheels); other people's MindWheels get `forbidden`. Offer it where the phone shows the Mac's
+version, when `hello.features` has `update`.
+
+1. `app.update.check` looks at the feed now. Show `running` and, when `available`, `latest.version`, its `title` and
+   `notes[]` (with a Beta mark when `beta`), and "Update and Restart". When `canInstall` is false, show `reason`
+   instead of the button (a development build, no download it can check for this platform, a copy that can't replace
+   itself, a version whose signature was refused). A check that can't reach the feed fails with `failed` and a
+   message to show. When `state` isn't `idle` an update runs already: show its `progress` (as the event below) and
+   no button.
+2. Ask first ("Update MindWheel on <Mac name> to <version>? It restarts when it's done; working sessions stop."),
+   then `app.update.install` with `version` = `latest.version`. It answers `{started: true, version}` at once and
+   works on: download, check, install, restart, as the Mac's own update sheet does (which shows the same progress
+   on the Mac). A second call while one runs answers the same and starts nothing. A version that isn't the newest
+   any more fails with `bad_params` (check again); one it can't install with `unavailable` and the reason.
+3. `app.update.progress` events go to every connected phone, also for an update started on the Mac:
+   `{version, phase, fraction?, message}`. `phase` is `downloading` (with `fraction` 0…1 once the size is known),
+   `verifying`, `installing`, `restarting` or `failed`. Show a progress bar with `message` under it, in the layout.
+   `failed` ends it: show `message` (in plain words, e.g. unsaved changes on the Mac, a download that didn't match its
+   checksum, a refused signature) with "Try Again", which checks again.
+4. After `restarting` the connection drops. Treat it like `app.restart`: "Restarting…", reconnect with the backoff
+   (MindWheel comes back on the same port with the same certificate and paired phones), give up after two minutes.
+   Once `hello` answers, compare `hello.appVersion` with the version being installed: the same → "Updated to
+   <version>"; still the old one → "MindWheel restarted without updating", with "Try Again".
+
+| Method | Params | Result |
+|---|---|---|
+| `app.update.check` | | `running` (MindWheel's version, as `hello.appVersion`), `available` (bool), `latest` (`{version, title?, notes[], beta}` when a newer release is out, else null), `canInstall` (bool), `reason?` (why not, when false), `state` (`idle`/`downloading`/`installing`/`restarting`), `progress?` (the last `app.update.progress` while one runs) |
+| `app.update.install` | `version` | `{started: true, version}`; see above |
+
+The same two are actions (`action.run`, Settings): `app.update.check` (read) and `app.update.install` (destructive,
+so `action.run` asks to confirm first; the method doesn't, the phone asks itself).
 
 ## Pairing over Tailscale without a QR code
 
@@ -256,8 +301,9 @@ payload. Headers:
 
 | Method | Params | Result |
 |---|---|---|
-| `hello` | `token` | `name`, `version`, `brain` (the AI's name: Claude, Codex…), `scope` (the Mac's current scope), `scopes[]` (`id, title, project, projectTitle, wide`, in the Mac's order, grouped by project), `sections[]`, `instance{id, name}` (the MindWheel instance open on the Mac; see [Instances](#instances)), `launcher` (`{port}` or null; see [Starting MindWheel from the phone](#starting-mindwheel-from-the-phone)), `features[]` (what this Mac can do that older ones couldn't: `liveVoiceTranscript` — live voice writes what is said into the session; `queue` — messages sent while a session works wait and go together; `senders` — items say who sent them; `testStop` — `test.stop` and `test.repair`; `restart` — `app.restart`; `dismissQuestion` — `session.dismissQuestion`; `archiveAsk` — `asksArchive` and `session.archiveAnswer`; `cancelMessage` — `canTakeBack` and `session.cancelMessage`; `quickWork` — `work.create`, `factory.queue` and `queued` on Up next cards; `factoryReview` — `waits.kind: review` and `factory.review`; `asking` — `asking` on sessions; `progress` — `progress` on sessions; `retry` — `connectionLost` and `canRetry` on sessions; missing on Macs before 2026-12-03), `owner{name, email, words}` and `you{owner: true}` (see [Other people's MindWheels](#other-peoples-mindwheels)) |
+| `hello` | `token` | `name`, `version` (the protocol's version, 1; not MindWheel's), `appVersion` (MindWheel's own version, such as `0.3.0`; null for a development build without one, and on Macs before 2026-12-18), `brain` (the AI's name: Claude, Codex…), `scope` (the Mac's current scope), `scopes[]` (`id, title, project, projectTitle, wide`, in the Mac's order, grouped by project), `sections[]`, `instance{id, name}` (the MindWheel instance open on the Mac; see [Instances](#instances)), `launcher` (`{port}` or null; see [Starting MindWheel from the phone](#starting-mindwheel-from-the-phone)), `features[]` (what this Mac can do that older ones couldn't: `liveVoiceTranscript` — live voice writes what is said into the session; `queue` — messages sent while a session works wait and go together; `senders` — items say who sent them; `testStop` — `test.stop` and `test.repair`; `restart` — `app.restart`; `dismissQuestion` — `session.dismissQuestion`; `archiveAsk` — `asksArchive` and `session.archiveAnswer`; `cancelMessage` — `canTakeBack` and `session.cancelMessage`; `quickWork` — `work.create`, `factory.queue` and `queued` on Up next cards; `factoryReview` — `waits.kind: review` and `factory.review`; `asking` — `asking` on sessions; `progress` — `progress` on sessions; `retry` — `connectionLost` and `canRetry` on sessions; `ping` — `ping` answered at once, coalesced change events; `listPages` — `sessions.list` `limit`, `before`, `since` and `version`; `stats` — `stats.summary`; `update` — `app.update.check`, `app.update.install` and `app.update.progress` (only where this MindWheel can update itself); missing on Macs before 2026-12-03), `owner{name, email, words}` and `you{owner: true}` (see [Other people's MindWheels](#other-peoples-mindwheels)) |
 | `state` | | same as `hello` |
+| `ping` | | `pong: true`, `at` (seconds since 1970). Answered at once, even before `hello` and while the Mac is busy: a liveness check (Mac 2026-12-18 and later) |
 | `entries.list` | `scope`, `section`, `query?`, `tags?[]`, `limit?` | `entries[]`: `id, section, scope, title, date, summary, tags[], fields{status, kind, owner, due, waiting_on, start, end, work_item, raised_in, proposed_by, reason}` |
 | `entries.search` | `query`, `scope?` | `entries[]` |
 | `entry.get` | `id` | `id`, `frontmatter{}` (strings or string lists), `body` (Markdown), `extra{linked[]}` for facts |
@@ -269,13 +315,14 @@ payload. Headers:
 | `facts.decide` | `id`, `decision` (`approve`/`decline`) | `done`, `message`: a new fact is added or dropped; a change is made to the fact, or the fact is kept as it was |
 | `work.create` | `scope?` (default: the Mac's current scope), `title` or `titles[]` or `text` (one task per non-empty line; `- `, `* `, `• `, `1. ` dropped), `kind?` (`pbi`, the default, or `bug`), `description?` (used when there is one task), `factory?` (a factory id: queue them there), `start?` (with `factory`: start or resume it when it isn't taking work), `sprint?` (current/next/none; default `current` with `factory`, else `none`) | `created[]{id?, title}`, `failed[]{title, error}`, `queuedIn?` (the factory's name), `started`, `text` (what happened, to show as is). Quick tasks without a session: each becomes a work item in the project's tracker, assigned to the user. Queued ones go first in the factory's Up next, whatever its rules pick. Only on Macs with the `quickWork` feature (2026-12-13 and later) |
 | `tracker.items` | `scope`, `mine?` | `me`, `items[]` (as the app's backlog: id, type, title, state, stage, sprint, assignee, tags…) |
-| `sessions.list` | `scope?`, `archived?` (true includes archived ones) | `sessions[]`: `id, title, space (plan/build), role (solo/lead/member/overseer, or assistant for the assistant session), scope, state, busy, updated, count, needsYou, archived, lead? (a member's lead session id: show it under that lead), kind?, kindTitle?, origin?, link?, waitsFor?, factory?{id, name, workItem}, aboutFactory?{id, name}, asks?{question, options[]}` (asks: a question it put to the overview session, answered with `session.send`; aboutFactory: a session the user started about a software factory, `session.new` `factory`: list it under that factory in Build's Software factories section, not with its scope's sessions), `question?{text, options[], previews?{id, titles[]}}` (while it needs the user: the reply it waits on, its choices and things to look at, so a Needs you card needs no `session.get`; Mac 2026-12-17 and later), `limitStopped?` (true: a usage limit stopped it; it carries on by itself), `resumesAt?` (Unix seconds, while the limit holds), `landing?` (Build sessions whose code was looked up: where it is, as on [factory board](#factory-board) cards: `{state, title, detail, main, inMain, branch?, pr?, …}`), `prURL?` (the session's pull request on the web: its own, or the one it reviews; offer "Open Pull Request in Browser" in the session's menu. Mac 2026-12-17 and later), `prOutcome?` (Build: its pull request merged or closed; see [Merged and closed pull requests](#merged-and-closed-pull-requests)), `keeping?` (undecided/saved/incognito; see `session.keeping`), `trackerAsk?` (it asks whether to move its work item on the board; see [Work items on the board](#work-items-on-the-board). Counts as Needs you; Mac 2026-12-17 and later), `foreignFolder?` (it works in a repository that isn't a project in MindWheel: show a card "This session works in <foreignFolder>, which isn't a project in MindWheel" with Add as a Project, Add to <selected scope> (when one is selected), Not Now and Never for This Folder, answered with `session.folder`), `carry?` (together/takeOver: it carries on a session started outside MindWheel), `ask?` (see [Asking and incognito](#asking-and-incognito)), `queued?` (messages waiting for the turn running now), `offersArchive` (Build: its work is done and all it waits for is the user's word to archive it or keep it open, also when its question only offers that; mark the row "Can be archived" (teal), not "Needs you", and don't count it as waiting: `needsYou` is false for it from Mac 2026-12-16. Older Macs send `needsYou` true with it and wanted "Needs you". Missing on older Macs), `activity?` (while `busy`: what it does now in a few words, such as `Reading Login.kt` or `Helper “Android plan”: Searching for “isOnline”`; show it beside the working indicator. Mac 2026-12-12 and later), `asking?` (the index in its items of the reply whose question waits on the user; see below. Macs with the `asking` feature), `progress?` (where it is in its work: `{steps[], current (index into steps), now, next?, done}`, worked out by the Mac as the session goes. Show it as one quiet line at the top of the session, updated in place: a small dot per step with the current one wider, "Step 2 of 6 · <steps[current]>", and under it "Now: <now> · Next: <next>" (`Last:` instead of `Now:` while not `busy`); when `done`, "Done · N steps". A tap shows every step, done ones checked. Never post it into the conversation. Macs with the `progress` feature), `connectionLost?` (true: its turn failed because Claude couldn't be reached, such as a network or DNS error or the API down; `session.retry` carries it on where it was), `canRetry?` (true: its last error can be retried: show a Try Again button under the last error item that calls `session.retry`. Macs with the `retry` feature; see [Plan sessions](#plan-sessions) |
+| `sessions.list` | `scope?`, `archived?` (true includes archived ones), `limit?` (with `archived`: at most this many archived ones, newest first; the others are always all there), `before?` (with `archived`: only archived ones last changed before this, in seconds since 1970: the next page, from the oldest `updated` of the last), `since?` (a `version` from an earlier answer) | `version` (changes whenever anything in the answer would; Mac 2026-12-18 and later), `unchanged?` (true when `since` is the current `version`: `sessions` is left out, keep what you have), `moreArchived?` (true: `limit` left archived ones out; ask for the next page with `before`), `sessions[]`: `id, title, space (plan/build), role (solo/lead/member/overseer, or assistant for the assistant session), scope, state, busy, updated, count, needsYou, archived, lead? (a member's lead session id: show it under that lead), kind?, kindTitle?, origin?, link?, waitsFor?, factory?{id, name, workItem}, aboutFactory?{id, name}, asks?{question, options[]}` (asks: a question it put to the overview session, answered with `session.send`; aboutFactory: a session the user started about a software factory, `session.new` `factory`: list it under that factory in Build's Software factories section, not with its scope's sessions), `question?{text, options[], multi?, ask?, previews?{id, titles[]}}` (while it needs the user: the reply it waits on, its choices and things to look at, so a Needs you card needs no `session.get`; Mac 2026-12-17 and later. Show `options` as buttons and a field for an answer in the user's own words; `multi`: several may be picked. A reply that asks the user to pick from a plain list instead of a choices block ("Which should I take?" and a numbered list) is a question too, with the list as `options` and `ask` the question in a line (Mac 2026-12-18 and later). A question it put to the overview session comes here as well, with its options), `denials?[]` (while it needs the user because it was refused tools: what was refused, so the card can offer Allow; as `session.get` `denials`. Mac 2026-12-18 and later), `waitsForReply?` (its last reply ends with a question but no options, and nothing else waits: the question in a line. Show it as "Waiting for your reply", quietly, not as Needs you; MindWheel asks the session once to put it as options, and when it does it becomes `question`. Mac 2026-12-18 and later. From then `needsYou` is true only when there is something to answer: a `question` with its options, `denials`, a `trackerAsk`, a `trustAsk`, or a prompt in Claude Code (`background.prompt`); the factory board's `waits` and the overview's waiting sessions name the same item, and answering it anywhere clears it everywhere), `limitStopped?` (true: a usage limit stopped it; it carries on by itself), `resumesAt?` (Unix seconds, while the limit holds), `landing?` (Build sessions whose code was looked up: where it is, as on [factory board](#factory-board) cards: `{state, title, detail, main, inMain, branch?, pr?, …}`), `prURL?` (the session's pull request on the web: its own, or the one it reviews; offer "Open Pull Request in Browser" in the session's menu. Mac 2026-12-17 and later), `prOutcome?` (Build: its pull request merged or closed; see [Merged and closed pull requests](#merged-and-closed-pull-requests)), `keeping?` (undecided/saved/incognito; see `session.keeping`), `trackerAsk?` (it asks whether to move its work item on the board; see [Work items on the board](#work-items-on-the-board). Counts as Needs you; Mac 2026-12-17 and later), `foreignFolder?` (it works in a repository that isn't a project in MindWheel: show a card "This session works in <foreignFolder>, which isn't a project in MindWheel" with Add as a Project, Add to <selected scope> (when one is selected), Not Now and Never for This Folder, answered with `session.folder`), `carry?` (together/takeOver: it carries on a session started outside MindWheel), `ask?` (see [Asking and incognito](#asking-and-incognito)), `queued?` (messages waiting for the turn running now), `offersArchive` (Build: its work is done and all it waits for is the user's word to archive it or keep it open, also when its question only offers that; mark the row "Can be archived" (teal), not "Needs you", and don't count it as waiting: `needsYou` is false for it from Mac 2026-12-16. Older Macs send `needsYou` true with it and wanted "Needs you". Missing on older Macs), `activity?` (while `busy`: what it does now in a few words, such as `Reading Login.kt` or `Helper “Android plan”: Searching for “isOnline”`; show it beside the working indicator. Mac 2026-12-12 and later), `asking?` (the index in its items of the reply whose question waits on the user; see below. Macs with the `asking` feature), `progress?` (where it is in its work: `{steps[], current (index into steps), now, next?, done}`, worked out by the Mac as the session goes. Show it as one quiet line at the top of the session, updated in place: a small dot per step with the current one wider, "Step 2 of 6 · <steps[current]>", and under it "Now: <now> · Next: <next>" (`Last:` instead of `Now:` while not `busy`); when `done`, "Done · N steps". A tap shows every step, done ones checked. Never post it into the conversation. Macs with the `progress` feature), `connectionLost?` (true: its turn failed because Claude couldn't be reached, such as a network or DNS error or the API down; `session.retry` carries it on where it was), `canRetry?` (true: its last error can be retried: show a Try Again button under the last error item that calls `session.retry`. Macs with the `retry` feature; see [Plan sessions](#plan-sessions) |
 | `session.get` | `id`, `since?` (items already seen) | `session` (with `queued`: messages that wait for the turn running now; see [Session replies on the phone](#session-replies-on-the-phone)), `items[]` (`role`: user/assistant/error/status/tool/limit, `limit` being where a usage limit stopped it, once, with when it carries on; `text`, `at?`: ISO 8601 time it was sent or arrived, missing for items from before times were kept; `from?`, `body?` and `spoken?`: who sent it when it wasn't the user, see [Who a message is from](#who-a-message-is-from); `previews?{id, titles[]}`: an assistant reply with things to look at, see [Session replies on the phone](#session-replies-on-the-phone)), `count`, `denials[]` (what Claude was refused in its last turn, such as `Bash(npm run build)`; empty unless `session.state` is `blocked`), `fileGuess?` (an `ask` session: where it most likely belongs if kept, see `session.file`) |
 | `session.cancelMessage` | `id` | `taken` (false when nothing could be taken back), `text`, `attachments` (how many went with it): takes back the user's last message while it waits for the turn to end or Claude hasn't started on it (the session's `canTakeBack: true`); if Claude had started, it stops. Put `text` back in the message box. Desktop: Esc does this, as Cancel and Edit. Only on Macs with the `cancelMessage` feature |
 | `session.archiveAnswer` | `id`, `archive` (true: archive it; false: keep it open) | `answered` (false when it didn't ask), `archived`: the user's answer to a session with `asksArchive: true`. A session never archives itself on its own word: when it tries without the user saying so, it gets `asksArchive: true` and `state` `waiting`; show "Archive this session?" with Archive and Keep It Open. Only on Macs with the `archiveAsk` feature |
 | `session.dismissQuestion` | `id` | `dismissed` (false when nothing waited): the user dismisses what the session asks, stuck or no longer worth an answer. It stops waiting (`questionLeftBehind` turns true, or `asks` goes and the overview session drops its copy); a later question waits again. Only on Macs with the `dismissQuestion` feature |
 | `session.send` | `id`, `text`, `spoken?` (true: said out loud and the reply will be read aloud), `display?` (what the conversation shows instead of `text`, such as "📋 Pasted text · 42 lines" for a long paste; Mac 2026-12-11 and later, older Macs show `text`) | `sent`. While the session has `asks` (a question it put to the overview session, which the overview may also answer), the text answers that question: the session and the overview are both told, and `asks` goes away (Mac 2026-12-08 and later; show `asks.question` with its `options` as buttons above the box, the session's `state` is `waiting`). While a usage limit is reached it fails with `limited`, whose `message` says until when: keep the text in the box and let the user send it later |
 | `usage.get` | | How much of the plan's usage limits is used, as Claude Code reported it with its last turn: `brain`, `limited` (a limit is reached: nothing can be sent until it resets), `limit?{title, text, resetsAt?, resumeAt, since}` (`text` is a sentence to show as is; sessions it stopped carry on at `resumeAt`, Unix seconds), `checked?` (when it was reported), `windows[]{id (five_hour/seven_day/…), title (5-hour, Weekly…), percent?, resetsAt?, status (allowed/allowed_warning/rejected)}`. Show `limit.text` across every screen while `limited`, and lock every message box |
+| `stats.summary` | `days?` (default 14, at most 90; today included) | What happened each day, for charts: `days[]{date, sessions, messages, questionsAnswered, factoryDone, prsMerged, buildsOk, buildsFailed}`, oldest first and today last, every day present (zeros too); `totals{sessions, messages, questionsAnswered, factoryDone, prsMerged, buildsOk, buildsFailed}` over those days; `generated` (Unix seconds). `date` is `YYYY-MM-DD` in the Mac's time zone. Counted from what the Mac keeps, so older days can show less than happened: `sessions` — sessions started that day that are still kept (deleted sessions and incognito ones gone at quit are not counted; archived ones are); `messages` — the user's own messages in them (typed, spoken, or written in the terminal of a shared session; not those from other sessions, the factory or the app; messages saved before times were kept have no day and aren't counted); `questionsAnswered` — the user's messages that answered a reply ending with choices to pick from, plus factory questions answered or left to the session on the board (answered for them, or closed by a merge, don't count; one answered in its session counts once); only the factories' current runs are kept; `factoryDone` — factory items that finished on that day and are in Done now (not those whose pull request still waits to be merged), in the factories' current runs; `prsMerged` — the user's own pull requests merged: by their closing time for the tracker's last 7 days, before that by when a session noticed its pull request merged; `buildsOk`/`buildsFailed` — test deliveries by when they started (`wentWrong` failed; ones still building aren't counted); the Mac keeps the last 40, and a build that replaces an earlier one drops it. The Mac counts at most once a minute per `days` and answers from that in between, so it is cheap to ask whenever the tile shows. Only on Macs with the `stats` feature; an older one answers `unknown_method` |
 | `session.new` | `space`, `title?`, `scope?`, `message?`, `spoken?` (as for `session.send`), `assistant?` (Plan only: an assistant session, as `assistant.open` makes), `ask?` (started from Ask MindWheel: listed under Questions, apart from the work sessions), `incognito?` (nothing of it is kept; see [Asking and incognito](#asking-and-incognito)), `factory?` (a factory id: a Build session about that factory, told what it is doing, in its scope unless `scope` is given; listed with `aboutFactory`. Mac 2026-12-08 and later) | `id` |
 | `session.keeping` | `id`, `keeping` (`saved`/`incognito`) | `keeping`. Sessions are saved by their first message (Mac 2026-12-08 and later): show no Save or Abandon. `keeping: undecided` only means nothing is written in it yet; the Mac drops such a session when the user leaves it. Offer an Incognito switch when starting a session, before anything is written (`session.new` `incognito`), and show a quiet line on an incognito session. An incognito session is never written to disk, the AI is told to keep nothing from it, `session.get` gives it no `suggestions`, archiving it deletes it, and it is gone (its transcript too) when MindWheel closes. Sessions without `keeping` are saved |
 | `session.capture` | `id`, `url`, `text`, `title?`, `browser?` (where it was opened, as Claude is told: "the MindWheel app's browser" from Windows; default "the MindWheel app on my phone") | `shared`, `words`. A page the user opened on the phone, where they are signed in, for a reply's `capture` block: the Mac saves its text and tells the session where it is, and the conversation shows "🌐 Shared “title” (N words)" (Mac 2026-12-11 and later). A reply ending with a fenced `capture` block (one URL per line) asks for this: show a button per URL that opens it in the app's own browser with a Share with MindWheel button, which sends the page's visible text here. On an older Mac (`unknown method`) say it can't take pages yet |
@@ -481,34 +528,58 @@ state the type doesn't have) the item's Build session asks. Azure DevOps and Min
 Mac; for Jira, GitHub and Linear the session is told to do it with its connector. Each move adds a `status` item to
 the session ("Moved #4211 to Active in Azure DevOps (your rule for PBIs in Shop).").
 
+An Azure DevOps board also has columns, separate from the state: each column keeps an item of a type in one state,
+and several columns can share one (Active and In PR both In Progress). When the item's board is known (Mac
+2026-12-18 and later), the Mac knows its column and the board's columns, and can move it to a column, which keeps the
+state or changes it to the column's ("Moved #7311 to the In PR column in Azure DevOps, still In Progress."). As work
+starts it offers the first column of the in-progress state; for a pull request, a column named like In PR, In Review,
+Code Review, PR or Review, which keeps the state (else a review state, as before, else nothing); once merged, the
+Resolved state when the type has one (never Done then: testers move it to Done), else Done or Closed. An item already
+in that column or past it isn't asked about.
+
 The ask is the session's `trackerAsk` (in `sessions.list` and `session.get`'s `session`):
 `{workItem, title, type, event (start/pr/merged), current, suggested?, states[]{name, category}, tags[], scope,
-scopeTitle, tracker, question, remember[]{title, tag?}, reason?}`. `type` is the tracker's name for it (Product Backlog
-Item, Bug, User Story…); `states` are the type's states in workflow order with their categories (Proposed,
-InProgress, Resolved, Completed, Removed), empty when the tracker is reached only through Claude; `reason` says why it
-asks although a rule matched. It is not a chat message: show it as a card in the session, in the layout (like the
-`foreignFolder` card), and in Needs you:
+scopeTitle, tracker, question, remember[]{title, tag?}, reason?, column?, columns[]{name, state}, suggestedColumn?}`.
+`type` is the tracker's name for it (Product Backlog Item, Bug, User Story…); `states` are the type's states in
+workflow order with their categories (Proposed, InProgress, Resolved, Completed, Removed), empty when the tracker is
+reached only through Claude; `reason` says why it asks although a rule matched. `column` is the item's board column
+when asked; `columns` are its board's columns in order, each with the state it keeps this type in (empty without a
+board, and on older Macs); `suggestedColumn`, when set, is what the primary action does (move the column), and
+`suggested` stays the state suggestion, if any. It is not a chat message: show it as a card in the session, in the
+layout (like the `foreignFolder` card), and in Needs you, laid out calmly and left-aligned:
 
-- `question`, e.g. "Implementation started on #4211 “Apple Pay in checkout” (Product Backlog Item, New in Azure
-  DevOps). Move it on the board?", and `reason` under it when there is one;
-- a primary "Move to <suggested>" button when `suggested` is there; "Another state…" listing `states` (all but
-  `current` and Removed; a text field when `states` is empty); "Leave It";
-- under them, the choice of "Just this once" (the default) or one of `remember[].title` ("Every time for PBIs in
-  Shop", "Every time for PBIs tagged web in Shop"), as buttons.
+- a header with a small board icon and "Move #<workItem> on the board?", and a close X at the top right ("Close
+  without moving": `session.tracker` with `dismiss: true`);
+- under it the item's `title` (one or two lines), a quiet line "<type> · <current> · column <column> · <tracker>",
+  what happened (start: "Implementation started", pr: "A pull request was made", merged: "The pull request was
+  merged"), and `reason` when there is one. (`question` says all of it in one sentence, for a screen reader or an
+  older card.);
+- buttons, wrapping whole: the primary "Move to <suggestedColumn>" (with "(stays <state>)" when that column's
+  `state` is `current`) when `suggestedColumn` is there, else "Set to <suggested>" when `suggested` is there;
+  "Another column or state…" listing `columns` (all but `column`) and `states` (all but `current` and Removed) in
+  two sections (a text field when both are empty); "Leave It";
+- under them a small "Remember:" row: "Just this once" (the default) or one of `remember[].title` ("Every time for
+  PBIs in Shop", "Every time for PBIs tagged web in Shop"), as buttons.
 
-Answer with `session.tracker` (`id`, `state` or `leave: true`, `remember: once|always`, and the chosen `remember[].tag`
-as `tag`). `always` saves a rule for the item's type in its project. The ask goes away by itself when the item reaches
-`suggested` or a later state on the board, and a later event replaces it. Factories don't wait for it.
+Answer with `session.tracker` (`id`, `column` or `state` or `leave: true`, `remember: once|always`, and the chosen
+`remember[].tag` as `tag`); `dismiss: true` closes it without moving anything and without a rule, the same as Leave
+It just this once. `always` saves a rule for the item's type in its project. The ask goes away by itself when the
+item reaches `suggestedColumn` or `suggested` or goes past them on the board (the Mac reads the item again soon after
+asking and on each refresh), and a later event replaces it. Factories don't wait for it.
 
 `tracker.rules` lists the rules for a settings screen: `rules[]{id, event, scope (null: all projects), type (null:
-any), tag (null: any), action (set/ask/leave), state? (with set), sentence, created}` (`sentence` is Markdown, such as
-"When **work starts** on a **Bug** in **Shop** → **Move to Active**"), `events[]{id, title}`, and
-`projects[]{scope, title, tracker, types[]{name, states[]{name, category}}}` (the types and states known so far; pass
-`scope` to fetch that project's first). `set` (an object, or the same as JSON text) adds a rule, or changes the one
-with its `id` (fields left out keep their value); `remove` (an id) deletes one. The most specific rule wins: a tag
-counts most, then the type, then the project; a tie goes to the newest. Group the rules by project with All projects
-first, each row its `sentence`, and edit one with pickers for event, project, type, tag (optional) and action (Move
-to <state> / Ask me / Leave it), the states coming from `types[].states` (free text when there are none).
+any), tag (null: any), action (set/column/ask/leave), state? (with set), column? (with column), sentence, created}`
+(`sentence` is Markdown, such as "When **work starts** on a **Bug** in **Shop** → **Move to Active**", or "When **a
+pull request is made** for a **Bug** in **Android** → **Move to the In PR column** (stays In Progress)"),
+`events[]{id, title}`, and `projects[]{scope, title, tracker, types[]{name, states[]{name, category}, columns?[]{name,
+state}}}` (the types, states and board columns known so far; pass `scope` to fetch that project's first). `set` (an
+object, or the same as JSON text) adds a rule, or changes the one with its `id` (fields left out keep their value);
+`remove` (an id) deletes one. The most specific rule wins: a tag counts most, then the type, then the project; a tie
+goes to the newest. A column rule moves forward by the board's column order and never to a state the item is past;
+only as work starts may it go back to an earlier column of the same state. A column the board doesn't have asks
+instead. Group the rules by project with All projects first, each row its `sentence`, and edit one with pickers for
+event, project, type, tag (optional) and action (Move to <column or state> / Ask me / Leave it), the targets coming
+from `types[].columns` and `types[].states` in two sections, Columns and States (free text when there are none).
 
 ### App structure
 
@@ -668,6 +739,7 @@ A factory's whole configuration, for a full editor on the phone. `rules` uses th
 | `askTexts` | {string: string} | Changed wording per ask point: `unsure`, a checkpoint id, or `custom:<id>`; leave a key out for the default text |
 | `openPRs`, `completePRs` | bool | Open pull requests; also complete (merge) them |
 | `mergeToMain` | bool | Without pull requests (`openPRs` false): merge each finished item into the default branch and push it. Offer the four ways as one choice, from `options.delivery[]{id, title, summary, openPRs, completePRs, mergeToMain}`: picking one sets the three keys as it has them |
+| `askBeforeDone` | bool | Default false: an item whose work is merged moves to Done by itself. True: the factory asks first, with a `factory.answer` question (see [Factory board](#factory-board)). Mac 2026-12-18 and later; missing on older Macs (treat as false) |
 | `maxParallel` | int | Work items at once (`options.maxParallel`) |
 | `duration` | string | `untilStopped`, `hours`, `until` (`options.duration`) |
 | `hours` | number | For `duration: hours` |
@@ -747,12 +819,25 @@ code is. Later calls reuse that for a minute; `refresh: true` asks again now and
     "Move to Done", calling `action.run` `factory.item.done` `{factory, work_item}`; its data `text` says what
     happened. The task finishes, its open questions close, its session is told to close the work out, and the card
     stays in Done. A `question` wait whose text names images or web pages has `previews{id, titles[]}` too.
-  - `landing?`: where its code is. `state` is one of `main` (merged into the default branch), `mergedElsewhere`,
+  - `state` and `stateText` (Mac 2026-12-18 and later): what its session does, the same for every card. `state` is
+    `working` (its session runs a turn now: pulse its dot, and show `stateText`, "Working" or "Working: <what>"),
+    `needsYou`, `limit` (a usage limit stopped it; it carries on by itself), `paused` (the factory is paused),
+    `idle` (its session is open but nothing runs and nothing asks), `stopped` (its session isn't running) or `done`
+    (the task finished). Only `working` is working: show the others' `stateText` ("Idle: nothing runs and nothing
+    waits for you", "Waits for its pull request to be merged") instead of a working indicator.
+  - A `session` wait has `options` whenever its question has some (also a plain list it asks to pick from), `multi?`
+    when several may be picked, and, when it asks whether to move its work item, `trackerAsk` (as on `sessions.list`:
+    answer it with `session.tracker`). A `blocked` wait has `denials[]`. A factory question answered in the session
+    itself (`session.send`) is answered: it leaves the board (Mac 2026-12-18 and later).
+  - `landing?`: where its code is. Left out while it isn't known, and in Working unless it has reached a pull
+    request or the default branch (Mac 2026-12-18 and later; older Macs sent `unknown`, shown as "Not known": show
+    nothing for it). `state` is one of `main` (merged into the default branch), `mergedElsewhere`,
     `pullRequest`, `closed` (closed without merging), `pushed` (a branch, no pull request), `local` (not pushed),
     `nothing` or `unknown` (no copy of the repository on the computer). With `title` (a few words for a chip),
     `detail` (a sentence: where it is and what testing the default branch gives), `main`, `inMain`, `branch?`,
     `pr?{number, url, state (open/draft/merged/closed), base}`, `after?{number, branch}` (its pull request
-    targets that one's branch, so it reaches main after that one), `unpushed?`, `uncommitted?`.
+    targets that one's branch, so it reaches main after that one; from 2026-12-18 also on `mergedElsewhere` when
+    it was merged into the branch of a pull request that is still open), `unpushed?`, `uncommitted?`.
 
 A finished item whose pull request is still open is in In review, not Done; Done is what is merged or closed.
 Put an item back with `factory.item.requeue`, and skip one in Up next with `factory.item.skip`.
@@ -760,7 +845,19 @@ Put an item back with `factory.item.requeue`, and skip one in Up next with `fact
 A task finishes by itself once its code is merged into the default branch with nothing of it left on the Mac
 (`outcome` "Merged into main") while its session has nothing to do or answer; the session is told to close the work
 item out. Since 2026-12-17 a pull request merged into the default branch finishes it even when its copy still has
-leftovers or it asked something meanwhile (the question closes, quietly). **Reviews** (Macs with the `factoryReview` feature): when the factory's rules open pull requests but don't
+leftovers or it asked something meanwhile (the question closes, quietly). Since 2026-12-18 it also finishes when its
+pull request merged into the branch it targets (a develop or release branch: `outcome` "Merged into develop"),
+unless that branch waits in an open pull request of its own (`landing.after`); when its branch was squash-merged
+without a pull request the Mac knows of; and when its worktree was removed after the merge (the Mac looks in the
+scope's repository). The Mac reads Azure DevOps pull requests again every two minutes while work waits on one, so a
+merge is seen without its window in front. **Asking first** (`rules.askBeforeDone`, Mac 2026-12-18 and later): a
+merged task doesn't finish but asks, once, with an ordinary factory question: the card is in Needs you with `waits`
+`{kind: "question", question, text ("#7 “Login” is merged into main. Move it to Done?"), options: ["Move to Done",
+"Keep in review"]}`. Show the options as buttons and the usual field for an answer in the user's own words; answer
+with `factory.answer`. "Move to Done" finishes it; "Keep in review" keeps it in In review (with `canFinish`, so Move
+to Done stays offered) and it isn't asked again; the user's own words go to its session and keep it in review too.
+Dismissing the question moves it to Done. Factory questions a session asks without options that are answered with a
+yes or a no ("Should I…?") get `options: ["Yes", "No"]` from 2026-12-18. **Reviews** (Macs with the `factoryReview` feature): when the factory's rules open pull requests but don't
 complete them, an open (not draft) pull request puts its card in Needs you with `waits.kind: review` until it is
 merged. Answer with `action.run` `factory.review` `{factory, work_item, decision, note?}`: `approve` (completes it as
 soon as its checks pass), `changes` (with `note`: sent to its session, which pushes to the same pull request),
@@ -982,7 +1079,7 @@ modes' titles ("Go Through Them with Me", "Handle Simple Ones, Ask Me the Rest",
 
 | Event | Data | What to do |
 |---|---|---|
-| `session.changed` | `id, count, busy, state` | If that session is open, `session.get` with `since` |
+| `session.changed` | `id, count, busy, state` | If that session is open, `session.get` with `since`. Coalesced per session (see [Connection](#connection)): the last one always carries the latest `count`. Refresh a list with `sessions.list` `since` (its last `version`) at most once a second |
 | `index.changed` | | Refresh lists on screen |
 | `projects.changed` | | Projects, locations or scopes changed: `hello` again for `scopes[]`, and refresh an open project editor with `projects.config.get` |
 | `factory.changed` | `id, status` | Refresh factory status (`action.run` `factories.status`) |
@@ -994,6 +1091,7 @@ modes' titles ("Go Through Them with Me", "Handle Simple Ones, Ask Me the Rest",
 | `factories.changed` | | Guests: what they may see or do changed; `factories.shared` again |
 | `join.decided` | as the `join` answer | Guests: the owner let them in or not |
 | `outside.changed` | | The sessions found outside MindWheel changed (found, carried on, ignored or shown again): `outside.list` again |
+| `app.update.progress` | `version, phase, fraction?, message` | An update of MindWheel runs: see [Updating MindWheel from the phone](#updating-mindwheel-from-the-phone) |
 
 ## Action areas
 
@@ -1012,6 +1110,7 @@ described after the tables.
 | `project.select` | write | `scope` | Make a project the current one on the Mac. |
 | `app.show` | read | `screen`, `id?` | Bring the Mac app to the front on a screen, an entry, a factory or a session (`ready`: Build's Ready to Start). |
 | `sync.all` | write |  | Sync everything: knowledge base, tracker, pull requests and calendar. |
+| `stats.summary` | read | `days?` | What happened each day lately: sessions started, messages sent, questions answered, factory items done, pull requests merged, builds that worked and failed. `data` is as the `stats.summary` method's answer. |
 
 ### Knowledge
 
@@ -1148,7 +1247,7 @@ described after the tables.
 | `workitem.implement` | external | `id` (integer), `mode?` (ask/guided/fast), `strategy?`, `scope?` | Start implementing a work item in a Build session (it moves on the board as the user's rules say, else its session asks; see [Work items on the board](#work-items-on-the-board)). `ask`: the session reads the project's instructions, skills and commands first and asks the user how to start, with a choices block. Left out, the project decides: `ask` when its repository has ways of its own to start work (skills or commands but no `implement` skill, or instructions that start sessions of their own), else `guided`. Sessions it starts show under it, and it leads them. |
 | `workitem.session` | write | `id` (integer), `scope?` | Open a Build session for a work item without a first message: the one already on it, else a new one. Data `session` (its id). |
 | `workitem.tags.align` | external | `id` (integer), `scope?` | Write a work item's aligned MindWheel tags to the tracker. |
-| `tracker.rules` | write | `set?` (a rule object), `remove?` (an id), `scope?` | The rules for moving work items on the board: `rules[]`, `events[]`, `projects[]`; see [Work items on the board](#work-items-on-the-board). |
+| `tracker.rules` | write | `set?` (a rule object; `action: column` with `column`), `remove?` (an id), `scope?` | The rules for moving work items on the board: `rules[]`, `events[]`, `projects[]`; see [Work items on the board](#work-items-on-the-board). |
 | `backlog.proposed` | read | `scope?` | Backlog items proposed in the knowledge base, not yet in the tracker. |
 | `backlog.propose` | write | `title`, `details?`, `bug?` (boolean), `source?`, `scope?` | Propose a PBI or bug in the knowledge base (not yet in the tracker). |
 | `backlog.create` | external | `id`, `sprint?` (current/next/none), `parent?` (number or none), `related?` (strings), `not_duplicate?` (boolean) | Create a proposed backlog item in the tracker, linked to its parent (the entry's, else the one its text or source names) and as Related to its `related` items. Refused while it may duplicate an existing item, unless `not_duplicate` (which records it). |
@@ -1239,7 +1338,7 @@ Mac offers a Plan session that reviews the sprint with Claude's connector instea
 | `session.allow_always` | write | `id` | Allow it for that session and every session from now on. |
 | `tools.always_allowed` | write | `set?` | The always-allowed tools (`tools[]`); `set` replaces them. |
 | `session.dismiss_denials` | write | `id` | Leave what a session was refused as it is: it no longer waits on the user. |
-| `session.tracker` | write | `id`, `state?` or `leave?` (true), `remember?` (once/always), `tag?` | Answer a session's `trackerAsk`: move its work item to `state` or leave it; `always` saves a rule (with `tag`: only for items with that tag). |
+| `session.tracker` | write | `id`, `column?` or `state?` or `leave?` (true), `remember?` (once/always), `tag?`, `dismiss?` (true) | Answer a session's `trackerAsk`: move its work item to a board `column` (the state follows the column's mapping) or to `state`, or leave it; `always` saves a rule (with `tag`: only for items with that tag). `dismiss: true` closes the ask without moving anything or saving a rule. |
 | `session.folder` | write | `id`, `add?`, `include_in?`, `never?` | Answer a session's `foreignFolder` offer (it works in a repository that isn't a project). `add` true adds it as a project of its own in the group of `include_in` (else the session's scope's); `include_in` (the selected scope) also shows it there when that is a scope of its own; `never` true never offers that folder again; `add` false alone is Not Now. |
 | `outside.list` | read | | `sessions[]{id, title, origin (terminal/desktop/other), originTitle, scope, cwd, updated, activeNow, ignored}`, `sources[]` (the origins turned on in the Mac's Settings): Claude Code sessions started outside MindWheel in the projects' folders in the last two weeks. List the ones not `ignored` with their scope's sessions ("Started in Terminal"), the ignored ones under an "Ignored · n" section with Show Again. |
 | `outside.get` | read | `id` | `session` (as in `outside.list`), `items[]{role (user/assistant/tool), text, at?}` (the last 200): what was said in it, to read before carrying it on. |
@@ -1287,6 +1386,8 @@ Mac offers a Plan session that reviews the sprint with Claude's connector instea
 | `settings.general` | write | `appearance?` (system/light/dark), `open_in?` (""/plan/build), `morning?` (boolean), `calendar_minutes?` (integer) | Change general settings. |
 | `notifications.rules` | write | `set?` (an object of the fields to change), `test?` (boolean) | When MindWheel shows notifications: kinds, only while it isn't in front, the per-session limit, quiet hours and muted projects; see [Notifications](#notifications). |
 | `app.mode` | write | `mode` (plan/build) | Switch the Mac app to Plan or Build. |
+| `app.update.check` | read |  | Look for a newer MindWheel on the release feed now; see [Updating MindWheel from the phone](#updating-mindwheel-from-the-phone). |
+| `app.update.install` | destructive | `version` | Update MindWheel to the newest version, then restart it. |
 
 ### Data the screens need
 

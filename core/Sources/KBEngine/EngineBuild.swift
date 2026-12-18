@@ -134,7 +134,7 @@ extension MindWheelEngine {
             "scope": s.project.map(JSONValue.string) ?? .null, "state": .string(s.crewState.rawValue),
             "busy": .bool(s.isWorkingNow), "updated": .number(s.updated.timeIntervalSince1970),
             "count": .number(Double(s.chat.items.count)), "archived": .bool(archived),
-            "needsYou": .bool(!archived && s.crewState.needsUser && !s.waitsOnlyToArchive),
+            "needsYou": .bool(!archived && s.needsYou),
             "questionLeftBehind": .bool(s.questionLeftBehind),
             "asksArchive": .bool(s.archiveAsk),
             "offersArchive": .bool(!archived && s.space == .build && (s.waitsOnlyToArchive || (!s.archiveAsk && sessions.asksToArchive(s)))),
@@ -184,13 +184,24 @@ extension MindWheelEngine {
             o["aboutFactory"] = ["id": .string(f.id), "name": .string(f.name)]
         }
         if !archived, let why = waitsFor(s) { o["waitsFor"] = .string(why) }
-        // What it asks, for a Needs you card without a session.get per card.
-        if !archived, s.crewState.needsUser, !s.waitsOnlyToArchive, s.trackerAsk == nil || s.openQuestion != nil,
-           let q = s.openQuestion ?? s.chat.items.last(where: { $0.role == .assistant }) {
-            var question: [String: JSONValue] = ["text": .string(q.text),
-                                                 "options": .array((s.waitingChoices.map { $0.itemID == q.id ? $0.options : [] } ?? []).map(JSONValue.string))]
-            if let p = choicePreviews(s, q) { question["previews"] = ["id": .string(p.id), "titles": .array(p.titles.map(JSONValue.string))] }
-            o["question"] = .object(question)
+        // What it asks, for a Needs you card without a session.get per card: always the item to answer, with its
+        // options, never a reply that asks nothing.
+        if !archived, s.needsYou {
+            if let q = s.openQuestion {
+                let choices = s.waitingChoices
+                var question: [String: JSONValue] = ["text": .string(q.text), "options": .array((choices?.options ?? []).map(JSONValue.string))]
+                if choices?.multi == true { question["multi"] = true }
+                if let prose = OpenQuestion.proseChoices(q.text), MarkdownBlocks.trailingChoices(q.text) == nil {
+                    question["ask"] = .string(prose.question)
+                }
+                if let p = choicePreviews(s, q) { question["previews"] = ["id": .string(p.id), "titles": .array(p.titles.map(JSONValue.string))] }
+                o["question"] = .object(question)
+            } else if let a = s.overviewAsk {
+                o["question"] = ["text": .string(a.question), "options": .array(a.options.map(JSONValue.string))]
+            }
+            if !s.chat.denials.isEmpty { o["denials"] = .array(s.chat.denials.map(JSONValue.string)) }
+        } else if !archived, !s.isWorkingNow, s.crewState != .waiting, let wants = waitsForReply(s) {
+            o["waitsForReply"] = .string(wants)
         }
         if let url = sessions.pullRequestWebURL(s) { o["prURL"] = .string(url) }
         if s.space == .build, let l = sessions.landing(s) { o["landing"] = LandingTracker.json(l) }
@@ -216,20 +227,26 @@ extension MindWheelEngine {
         ]
         if let s = t.suggested { o["suggested"] = .string(s) }
         if let r = t.reason { o["reason"] = .string(r) }
+        o["columns"] = .array(t.columns.map(Self.trackerColumnJSON))
+        if let c = t.column { o["column"] = .string(c) }
+        if let c = t.suggestedColumn { o["suggestedColumn"] = .string(c) }
         return .object(o)
     }
 
     static func trackerStateJSON(_ s: TrackerState) -> JSONValue { ["name": .string(s.name), "category": .string(s.category)] }
 
+    static func trackerColumnJSON(_ c: TrackerColumn) -> JSONValue { ["name": .string(c.name), "state": .string(c.state)] }
+
     /// A rule as `tracker.rules` gives it.
     func trackerRuleJSON(_ r: TrackerRule) -> JSONValue {
         var o: [String: JSONValue] = ["id": .string(r.id), "event": .string(r.event.rawValue), "action": .string(r.action.kind),
-                                      "sentence": .string(r.sentence(scopeTitle: trackerFlow.scopeTitle(r.scope))),
+                                      "sentence": .string(trackerFlow.sentence(r)),
                                       "created": .number(r.created.timeIntervalSince1970)]
         o["scope"] = r.scope.map(JSONValue.string) ?? .null
         o["type"] = r.type.map(JSONValue.string) ?? .null
         o["tag"] = r.tag.map(JSONValue.string) ?? .null
         if case .set(let state) = r.action { o["state"] = .string(state) }
+        if case .column(let column) = r.action { o["column"] = .string(column) }
         return .object(o)
     }
 
@@ -247,9 +264,14 @@ extension MindWheelEngine {
                 throw ActionError("Move to which state? Give state with action set.")
             }
             action = .set(state)
+        case "column"?:
+            guard let column = v["column"]?.string?.trimmingCharacters(in: .whitespaces), !column.isEmpty else {
+                throw ActionError("Move to which column? Give column with action column.")
+            }
+            action = .column(column)
         case "leave"?: action = .leave
         case "ask"?: action = .ask
-        default: throw ActionError("A rule's action is set, ask or leave.")
+        default: throw ActionError("A rule's action is set, column, ask or leave.")
         }
         func field(_ k: String, _ old: String?) -> String? {
             guard let x = v[k] else { return old }
@@ -275,16 +297,29 @@ extension MindWheelEngine {
         return .object(o)
     }
 
+    /// The question a session's last reply ends with when it gives no options and nothing else waits: it waits for
+    /// the user's reply, though not as Needs you (MindWheel asks it once to put the question as options).
+    func waitsForReply(_ s: WorkSession) -> String? {
+        guard let last = s.chat.items.last(where: { $0.role != .status && $0.role != .tool }), last.role == .assistant,
+              !s.isDismissed(last), !s.isSettled(last) else { return nil }
+        return OpenQuestion.of(last.text)
+    }
+
     /// Why a session needs the user, in a line: a tool it was refused, or the question it ended with.
     func waitsFor(_ s: WorkSession) -> String? {
         switch s.crewState {
         case .blocked:
             let tools = s.chat.denials.prefix(2).joined(separator: ", ")
             return "Needs your OK for something it was refused" + (tools.isEmpty ? "" : " (\(tools))")
-        case .waiting:
-            if s.openQuestion == nil, let t = s.trackerAsk { return "Asks whether to move #\(t.workItem) on the board" }
-            let q = s.openQuestion.map(s.replyLine) ?? s.lastReply
-            return q.isEmpty ? "Asks you something" : "Asks: \(q)"
+        case .waiting where s.needsYou:
+            if let q = s.openQuestion {
+                let line = OpenQuestion.proseChoices(q.text)?.question ?? s.replyLine(q)
+                return line.isEmpty ? "Asks you something" : "Asks: \(line)"
+            }
+            if let a = s.overviewAsk { return "Asks: \(a.question)" }
+            if let t = s.trackerAsk { return "Asks whether to move #\(t.workItem) on the board" }
+            if s.trustAsk != nil { return "Asks whether it may work in a folder outside the project" }
+            return nil
         default:
             return nil
         }
@@ -292,23 +327,55 @@ extension MindWheelEngine {
 
     /// `sessions.list`: Plan sessions with the host's linked conversations, and Build sessions, newest first.
     public func sessionItems(scope: String?, archived withArchived: Bool) -> [JSONValue] {
+        sessionList(scope: scope, archived: withArchived).items
+    }
+
+    /// `sessions.list`: with `archived`, the archived sessions too, at most `archivedLimit` of them (newest first),
+    /// only those last changed before `archivedBefore` (seconds since 1970) when given; `moreArchived` when more are
+    /// left. Each item is kept until its session changes (`SessionListCache`).
+    public func sessionList(scope: String?, archived withArchived: Bool, archivedLimit: Int? = nil,
+                            archivedBefore: Double? = nil) -> (items: [JSONValue], moreArchived: Bool) {
         sessions.loadIfNeeded()
         let index = index
         let shows: (String?, String?) -> Bool = { project, about in
             scope.map { PlanSessions.shows(project: project, about: about, in: $0, index: index) } ?? true
         }
-        let plan = sessions.planSessions.filter { shows($0.project, $0.about) }
-            .map { ($0.updated, $0.archived == true, sessionJSON($0)) }
-        let linked = sessions.linkedItems(scope).map { ($0.updated, $0.archived, $0.json) }
+        func item(_ s: WorkSession, archived: Bool) -> JSONValue {
+            sessions.listCache.item(s.id, stamp: SessionListCache.stamp(s, archived: archived)) { sessionJSON(s) }
+        }
+        var all: [(updated: Date, archived: Bool, make: () -> JSONValue)] = []
+        for s in sessions.planSessions where shows(s.project, s.about) {
+            let a = s.archived == true
+            all.append((s.updated, a, { item(s, archived: a) }))
+        }
+        for l in sessions.linkedItems(scope) { all.append((l.updated, l.archived, { l.json })) }
         let overview = sessions.overviewScope(scope)
-        let build = sessions.buildSessions.filter { $0.role == .overseer ? $0.project == overview : shows($0.project, $0.about) }
-            .map { ($0.updated, sessions.sessionArchived($0), sessionJSON($0)) }
-        return (plan + linked + build).filter { withArchived || !$0.1 }.sorted { $0.0 > $1.0 }.map(\.2)
+        for s in sessions.buildSessions where s.role == .overseer ? s.project == overview : shows(s.project, s.about) {
+            let a = sessions.sessionArchived(s)
+            all.append((s.updated, a, { item(s, archived: a) }))
+        }
+        all.sort { $0.updated > $1.updated }
+        var out: [JSONValue] = []
+        var archivedTaken = 0
+        var more = false
+        for e in all {
+            if e.archived {
+                guard withArchived else { continue }
+                if let before = archivedBefore, e.updated.timeIntervalSince1970 >= before { continue }
+                if let limit = archivedLimit, archivedTaken >= limit {
+                    more = true
+                    continue
+                }
+                archivedTaken += 1
+            }
+            out.append(e.make())
+        }
+        return (out, more)
     }
 
     /// What waits for the user now: sessions that need them, as `sessions.list` items.
     public func waitingSessionItems() -> [JSONValue] {
-        sessions.list.filter { !sessions.sessionArchived($0) && $0.crewState.needsUser && !$0.waitsOnlyToArchive }
+        sessions.list.filter { !sessions.sessionArchived($0) && $0.needsYou }
             .sorted { $0.updated > $1.updated }.map(sessionJSON)
     }
 
@@ -330,7 +397,7 @@ extension MindWheelEngine {
         x.factoryQuestions = factories.questionCount
         for section in ScopeSections.split(sessions.topLevelBuildSessions, order: index.projects.map(\.id), scope: { $0.project }) {
             let all = section.items + section.items.flatMap { sessions.members(of: $0) }
-            x.buildScopes.append((section.scope, section.items.count, all.filter { $0.crewState.needsUser && !$0.waitsOnlyToArchive }.count))
+            x.buildScopes.append((section.scope, section.items.count, all.filter { $0.needsYou }.count))
         }
         x.archivedBuild = sessions.archivedBuildSessions.count
         return x
@@ -349,7 +416,17 @@ extension MindWheelEngine {
         }
 
         m.register("sessions.list") { [unowned self] _, p in
-            ["sessions": .array(sessionItems(scope: p["scope"]?.string, archived: p["archived"]?.bool == true))]
+            let list = sessionList(scope: p["scope"]?.string, archived: p["archived"]?.bool == true,
+                                   archivedLimit: p["limit"]?.int.map { max(0, $0) }, archivedBefore: p["before"]?.double)
+            let version = String(UInt64(bitPattern: Int64(list.items.hashValue)), radix: 36)
+            var out: [String: JSONValue] = ["version": .string(version)]
+            if p["since"]?.string == version {
+                out["unchanged"] = true
+            } else {
+                out["sessions"] = .array(list.items)
+            }
+            if list.moreArchived { out["moreArchived"] = true }
+            return .object(out)
         }
 
         m.register("session.get") { [unowned self] _, p in
@@ -580,7 +657,7 @@ extension MindWheelEngine {
         a.register("sessions.list") { [unowned self] _ in
             sessions.loadIfNeeded()
             let list = sessions.list.filter { !sessions.sessionArchived($0) }.sorted { $0.updated > $1.updated }
-            let waiting = list.filter { $0.crewState.needsUser && !$0.waitsOnlyToArchive }
+            let waiting = list.filter { $0.needsYou }
             let speech = waiting.isEmpty ? "\(ActionText.count(list.count, "session")), none waiting for you."
                 : "\(ActionText.count(waiting.count, "session")) waiting for you: " + ActionText.list(waiting.prefix(3).map(\.title)) + "."
             return ActionResult(speech, data: ["sessions": .array(list.prefix(40).map(sessionJSON))])
@@ -652,10 +729,15 @@ extension MindWheelEngine {
         a.register("session.tracker") { [unowned self] p in
             let s = try sessionParam(p)
             guard s.trackerAsk != nil else { return ActionResult("It doesn't ask about the board now.") }
+            if p["dismiss"]?.bool == true { return ActionResult(trackerFlow.dismiss(s)) }
             let leave = p["leave"]?.bool == true
-            guard leave || !(p["state"]?.string ?? "").isEmpty else { throw ActionError("Give state, or leave: true.") }
+            let column = (p["column"]?.string).flatMap { $0.isEmpty ? nil : $0 }
+            guard leave || column != nil || !(p["state"]?.string ?? "").isEmpty else {
+                throw ActionError("Give column or state, or leave: true, or dismiss: true.")
+            }
             let remember = p["remember"]?.string.flatMap(TrackerFlow.Remember.init(rawValue:)) ?? .once
-            let text = await trackerFlow.answer(s, state: leave ? nil : p["state"]?.string, remember: remember, tag: p["tag"]?.string)
+            let text = await trackerFlow.answer(s, state: leave ? nil : p["state"]?.string, column: leave ? nil : column,
+                                                remember: remember, tag: p["tag"]?.string)
             return ActionResult(text)
         }
         a.register("tracker.rules") { [unowned self] p in
@@ -672,7 +754,9 @@ extension MindWheelEngine {
             let projects: [JSONValue] = tracked.map { sc in
                 ["scope": .string(sc.id), "title": .string(sc.title), "tracker": .string(flow.trackerName(sc.id)),
                  "types": .array((flow.known[sc.id] ?? []).map { t in
-                     ["name": .string(t.name), "states": .array(t.states.map(Self.trackerStateJSON))]
+                     var o: [String: JSONValue] = ["name": .string(t.name), "states": .array(t.states.map(Self.trackerStateJSON))]
+                     if !t.columns.isEmpty { o["columns"] = .array(t.columns.map(Self.trackerColumnJSON)) }
+                     return .object(o)
                  })]
             }
             let rules = flow.rules.rules

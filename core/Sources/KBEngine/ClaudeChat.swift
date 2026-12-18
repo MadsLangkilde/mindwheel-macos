@@ -42,7 +42,11 @@ public final class ClaudeChat {
         }
     }
 
-    public var items: [Item] = []
+    public var items: [Item] = [] {
+        didSet { itemsRevision &+= 1 }
+    }
+    /// Changes with every change of `items`, for what is worked out from them and kept (`WorkSession.askingItem`).
+    public private(set) var itemsRevision = 0
     /// Messages sent and not yet answered, including the one running.
     public private(set) var pending = 0
     public private(set) var activity: String?
@@ -109,6 +113,10 @@ public final class ClaudeChat {
 
     public var isBusy: Bool { pending > 0 || selfStarted }
 
+    /// Background tasks (`run_in_background` commands, background helpers) its process runs now. Claude Code starts
+    /// a turn by itself when one ends, as long as the process lives.
+    public private(set) var backgroundTasks = 0
+
     public init() {}
 
     public func start(_ launch: ClaudeLaunch, mode: String) throws {
@@ -125,6 +133,7 @@ public final class ClaudeChat {
         sessionID = nil
         pending = 0
         selfStarted = false
+        backgroundTasks = 0
         activity = nil
         lastError = nil
         listener = Task { [weak self] in
@@ -226,6 +235,7 @@ public final class ClaudeChat {
         isRunning = false
         pending = 0
         selfStarted = false
+        backgroundTasks = 0
         pendingTags = []
         activity = nil
         mode = nil
@@ -289,6 +299,8 @@ public final class ClaudeChat {
             Self.onCommandInfos?(list)
         case .denied(let list):
             refusedThisTurn += list
+        case .backgroundTasks(let n):
+            backgroundTasks = n
         case .turnResult(let text, let isError, let tag):
             denials = PendingDenials.after(pending: denials, refused: refusedThisTurn, ran: ranThisTurn)
             refusedThisTurn = []
@@ -333,6 +345,7 @@ public final class ClaudeChat {
             isRunning = false
             pending = 0
             selfStarted = false
+            backgroundTasks = 0
             pendingTags = []
             activity = nil
         }

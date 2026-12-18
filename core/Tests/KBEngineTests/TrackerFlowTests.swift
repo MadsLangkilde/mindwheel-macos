@@ -13,11 +13,18 @@ import Testing
     final class Calls {
         var list: [[String]] = []
         var states: [String] { list.filter { $0.starts(with: ["tracker", "state"]) }.map { "\($0[4]):\($0[3])" } }
+        var columns: [String] { list.filter { $0.starts(with: ["tracker", "column"]) }.map { "\($0[4]):\($0[3])" } }
+        var reads: Int { list.filter { $0.starts(with: ["tracker", "states"]) && $0.count > 2 && Int($0[2]) != nil }.count }
     }
 
     static let states = #"[{"name": "New", "category": "Proposed"}, {"name": "Active", "category": "InProgress"}, {"name": "In Review", "category": "InProgress"}, {"name": "Resolved", "category": "Resolved"}, {"name": "Closed", "category": "Completed"}]"#
 
-    func makeEngine(itemState: @escaping (String) -> String = { _ in "New" }) throws -> (MindWheelEngine, Calls) {
+    /// A Bug's states with no review state, and its board where Active and In PR both keep it In Progress.
+    static let bugStates = #"[{"name": "New", "category": "Proposed"}, {"name": "In Progress", "category": "InProgress"}, {"name": "Resolved", "category": "Resolved"}, {"name": "Done", "category": "Completed"}]"#
+    static let board = #"[{"name": "New", "state": "New"}, {"name": "Active", "state": "In Progress"}, {"name": "In PR", "state": "In Progress"}, {"name": "Resolved", "state": "Resolved"}, {"name": "Closed", "state": "Done"}]"#
+
+    func makeEngine(itemState: @escaping (String) -> String = { _ in "New" }, type: String = "Product Backlog Item",
+                    states: String = Self.states, column: ((Int) -> String)? = nil) throws -> (MindWheelEngine, Calls) {
         let url = root.appendingPathComponent("kb.json")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try #"{"version": 1, "projects": [{"id": "alpha", "title": "Alpha", "paths": []}]}"#.write(to: url, atomically: true, encoding: .utf8)
@@ -31,7 +38,8 @@ import Testing
         engine.trackerFlow.run = { args in
             calls.list.append(args)
             if args.starts(with: ["tracker", "states"]), args.count > 2, let id = Int(args[2]) {
-                return #"{"kind": "azure-devops", "id": \#(id), "title": "Item \#(id)", "type": "Product Backlog Item", "state": "\#(itemState(args[2]))", "tags": ["web"], "states": \#(Self.states)}"#
+                let board = column.map { c in #", "column": "\#(c(calls.reads))", "columns": \#(Self.board)"# } ?? ""
+                return #"{"kind": "azure-devops", "id": \#(id), "title": "Item \#(id)", "type": "\#(type)", "state": "\#(itemState(args[2]))", "tags": ["web"], "states": \#(states)\#(board)}"#
             }
             return ""
         }
@@ -156,5 +164,75 @@ import Testing
         let removed = try await engine.actions.run("tracker.rules", ["remove": .string(id)], channel: .ui)
         guard case .done(let x) = removed else { Issue.record("not removed"); return }
         #expect(x.data["rules"]?.array?.isEmpty == true)
+    }
+
+    // MARK: Board columns
+
+    @Test func aPullRequestForAnItemAlreadyInTheReviewColumnNeverAsks() async throws {
+        let (engine, calls) = try makeEngine(itemState: { _ in "In Progress" }, type: "Bug", states: Self.bugStates, column: { _ in "In PR" })
+        let s = session(engine, 7311)
+        engine.trackerFlow.pullRequestMade(.init(id: 7311, scope: "alpha"), pr: 31)
+        _ = await engine.waitUntil(seconds: 5) { calls.reads > 0 }
+        try await Task.sleep(nanoseconds: 200_000_000)
+        #expect(s.trackerAsk == nil)
+        #expect(calls.states.isEmpty && calls.columns.isEmpty)
+    }
+
+    @Test func aPullRequestAsksForTheReviewColumnAndSettlesWhenTheBoardGetsThereFirst() async throws {
+        // The first read finds it in Active; by the next one a teammate moved it to In PR.
+        let (engine, calls) = try makeEngine(itemState: { _ in "In Progress" }, type: "Bug", states: Self.bugStates,
+                                             column: { reads in reads <= 1 ? "Active" : "In PR" })
+        engine.trackerFlow.recheckDelay = .milliseconds(800)
+        let s = session(engine, 7311)
+        engine.trackerFlow.pullRequestMade(.init(id: 7311, scope: "alpha"), pr: 31)
+        _ = await engine.waitUntil(seconds: 5) { s.trackerAsk != nil }
+        let ask = try #require(s.trackerAsk)
+        #expect(ask.suggestedColumn == "In PR" && ask.suggested == nil && ask.column == "Active" && ask.columns.count == 5)
+        let json = engine.sessionJSON(s)
+        #expect(json["trackerAsk"]?["suggestedColumn"] == "In PR" && json["trackerAsk"]?["column"] == "Active")
+        #expect(json["trackerAsk"]?["columns"]?.array?.first?["state"] == "New")
+        _ = await engine.waitUntil(seconds: 5) { s.trackerAsk == nil }
+        #expect(s.trackerAsk == nil, "settled by a fresh read soon after asking")
+        #expect(s.chat.items.last?.text == "#7311 is in the In PR column (In Progress) on the board now, so it no longer asks.")
+        #expect(calls.columns.isEmpty)
+    }
+
+    @Test func aColumnRuleRunsKbTrackerColumnAndAnAnswerCanSaveOne() async throws {
+        let (engine, calls) = try makeEngine(itemState: { _ in "In Progress" }, type: "Bug", states: Self.bugStates, column: { _ in "Active" })
+        engine.trackerFlow.recheckDelay = .seconds(60)
+        engine.trackerFlow.put(TrackerRule(event: .pr, scope: "alpha", type: "Bug", action: .column("In PR")))
+        let s = session(engine, 7)
+        engine.trackerFlow.pullRequestMade(.init(id: 7, scope: "alpha"), pr: 31)
+        _ = await engine.waitUntil(seconds: 5) { !calls.columns.isEmpty }
+        #expect(calls.list.contains(["tracker", "column", "--column", "In PR", "7", "--project", "alpha"]))
+        #expect(s.trackerAsk == nil)
+        #expect(s.chat.items.last?.text == "Moved #7 to the In PR column in Azure DevOps, still In Progress (your rule for Bugs in Alpha).")
+
+        engine.trackerFlow.remove(engine.trackerFlow.rules.rules[0].id)
+        engine.trackerFlow.pullRequestMade(.init(id: 7, scope: "alpha"), pr: 32)
+        _ = await engine.waitUntil(seconds: 5) { s.trackerAsk != nil }
+        let answered = try await engine.actions.run("session.tracker", ["id": .string(s.id), "column": "In PR", "remember": "always"], channel: .ui)
+        guard case .done(let r) = answered else { Issue.record("not answered: \(answered)"); return }
+        #expect(r.speech.hasPrefix("Moved #7 to the In PR column. From now on: When a pull request is made for a Bug in Alpha → Move to the In PR column (stays In Progress)."))
+        #expect(calls.columns == ["7:In PR", "7:In PR"])
+        let listed = try await engine.actions.run("tracker.rules", [:], channel: .ui)
+        guard case .done(let l) = listed else { Issue.record("not listed"); return }
+        #expect(l.data["rules"]?.array?.first?["action"] == "column" && l.data["rules"]?.array?.first?["column"] == "In PR")
+        let set = try await engine.actions.run("tracker.rules", ["set": ["event": "start", "action": "column", "column": "Active"]], channel: .ui)
+        guard case .done(let x) = set else { Issue.record("not set: \(set)"); return }
+        #expect(x.data["rules"]?.array?.contains { $0["column"] == "Active" && $0["event"] == "start" } == true)
+    }
+
+    @Test func dismissClosesTheAskWithoutMovingOrARule() async throws {
+        let (engine, calls) = try makeEngine()
+        engine.trackerFlow.recheckDelay = .seconds(60)
+        engine.tracker.markWorkStarted(7, scope: "alpha", ref: "work item #7", type: "pbi", state: "New")
+        let s = session(engine, 7)
+        _ = await engine.waitUntil(seconds: 5) { s.trackerAsk != nil }
+        let dismissed = try await engine.actions.run("session.tracker", ["id": .string(s.id), "dismiss": true], channel: .ui)
+        guard case .done(let r) = dismissed else { Issue.record("not dismissed: \(dismissed)"); return }
+        #expect(r.speech == "Closed the question about #7 without moving it.")
+        #expect(s.trackerAsk == nil && calls.states.isEmpty && calls.columns.isEmpty)
+        #expect(engine.trackerFlow.rules.rules.isEmpty)
     }
 }

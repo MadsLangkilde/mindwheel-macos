@@ -160,6 +160,7 @@ extension MindWheelEngine {
         }
 
         registerDesktopMethods()
+        registerStats()
     }
 
     /// `hello` and `state`: the machine, the brain and the scopes in the user's order.
@@ -178,7 +179,8 @@ extension MindWheelEngine {
             "sections": .array(KBSection.allCases.map { .string($0.rawValue) }),
             "instance": instance.map { ["id": .string($0.id), "name": .string($0.name)] } ?? .null,
             "launcher": launcherPort.map { ["port": .number(Double($0))] } ?? .null,
-            "features": .array(RemoteMessage.features.map(JSONValue.string)),
+            "appVersion": platform.updater?.runningVersion.map(JSONValue.string) ?? .null,
+            "features": .array((RemoteMessage.features + (platform.updater != nil ? ["update"] : [])).map(JSONValue.string)),
             "owner": network.ownerJSON,
             "you": ["owner": true],
         ]

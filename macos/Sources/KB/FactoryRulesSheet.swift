@@ -23,7 +23,7 @@ private enum FactoryTopic {
         case .pick: return "Which work items it may take. It only ever takes yours, or unassigned ones that it assigns to you first."
         case .strategy: return "A strategy decides how a session works: alone, or as a lead with builders and reviewers. The default strategy is used for every item, unless an exception fits it."
         case .exceptions: return "Exceptions give some items another strategy than the default, for example bugs or items with a certain tag. The first exception that fits an item decides."
-        case .delivery: return "What happens when the code is done: open a pull request (and complete it once it's approved), merge it straight into main without one, or only push the branch."
+        case .delivery: return "What happens when the code is done: open a pull request (and complete it once it's approved), merge it straight into main without one, or only push the branch. Once the work is merged, the item moves to Done by itself, unless you want to be asked first."
         case .newWork: return "While it builds, a session may find work that should be its own item: a bug, a missing piece. It can create those for you, and the factory picks them up."
         case .asks: return "Where a session may stop to ask you. Asking never stops the work: the session carries on with what doesn't depend on the answer, and the question waits in the Factory view."
         case .run: return "How long the factory keeps taking new work. When it stops, sessions finish the step they're on and push their work."
@@ -192,6 +192,11 @@ struct FactoryRulesSheet: View {
             .onHover { if $0 { topic = .strategy } }
             Picker("When the code is done", selection: $rules.delivery) {
                 ForEach(FactoryRules.Delivery.allCases) { Text($0.title).tag($0) }
+            }
+            .onHover { if $0 { topic = .delivery } }
+            Toggle(isOn: $rules.askBeforeDone) {
+                Text("Ask me before moving merged work to Done")
+                Text("Off, an item moves to Done by itself once its work is merged.").foregroundStyle(.secondary)
             }
             .onHover { if $0 { topic = .delivery } }
         } header: {

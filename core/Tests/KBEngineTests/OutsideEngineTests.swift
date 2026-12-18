@@ -173,6 +173,50 @@ import Testing
         #expect(t.foreignFolder == nil)
     }
 
+    @Test func worktreesAndCopiesOfARepositoryAskOnceAndANeverCoversThemAll() async throws {
+        let engine = try makeEngine()
+        let hub = engine.sessions
+        let (folder, app) = try ForeignFoldersGit.makeRepo()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let first = folder.appendingPathComponent("app-118")
+        let second = folder.appendingPathComponent("app-119")
+        try ForeignFoldersGit.git(app, "worktree", "add", "-q", "-b", "one", first.path)
+        try ForeignFoldersGit.git(app, "worktree", "add", "-q", "-b", "two", second.path)
+        // A worktree is offered as its main checkout, once per session for all its copies.
+        let s = hub.newSession(title: "Work", project: "alpha", show: false, space: .build)
+        hub.noteFolders([first.appendingPathComponent("a.txt").path], in: s)
+        #expect(s.foreignFolder == ForeignFolders.real(app.path))
+        try await hub.answerFolder(in: s, add: false)
+        hub.noteFolders([second.path, app.path], in: s)
+        #expect(s.foreignFolder == nil)
+        // Never covers every worktree of it, in every session.
+        let t = hub.newSession(title: "More", project: "alpha", show: false, space: .build)
+        hub.noteFolders([second.path], in: t)
+        #expect(t.foreignFolder == ForeignFolders.real(app.path))
+        try await hub.answerFolder(in: t, add: false, never: true)
+        let u = hub.newSession(title: "Again", project: "alpha", show: false, space: .build)
+        hub.noteFolders([first.path, second.path, app.path], in: u)
+        #expect(u.foreignFolder == nil)
+    }
+
+    @Test func worktreesOfAProjectAreNeverOffered() async throws {
+        let engine = try makeEngine()
+        let hub = engine.sessions
+        try ForeignFoldersGit.git(URL(fileURLWithPath: repo), "init", "-q")
+        try "x".write(toFile: repo + "/a.txt", atomically: true, encoding: .utf8)
+        try ForeignFoldersGit.git(URL(fileURLWithPath: repo), "add", ".")
+        try ForeignFoldersGit.git(URL(fileURLWithPath: repo), "commit", "-q", "-m", "one")
+        let numbered = root.appendingPathComponent("repo-42")
+        let claude = root.appendingPathComponent("repo/.claude/worktrees/fix")
+        let away = root.appendingPathComponent("trees/feature")
+        for (i, wt) in [numbered, claude, away].enumerated() {
+            try ForeignFoldersGit.git(URL(fileURLWithPath: repo), "worktree", "add", "-q", "-b", "b\(i)", wt.path)
+        }
+        let s = hub.newSession(title: "Work", project: "alpha", show: false, space: .build)
+        hub.noteFolders([numbered.path, claude.appendingPathComponent("a.txt").path, away.path], in: s)
+        #expect(s.foreignFolder == nil)
+    }
+
     @Test func phonesListReadIgnoreAndCarryOnOutsideSessions() async throws {
         let engine = try makeEngine()
         let hub = engine.sessions
@@ -196,5 +240,30 @@ import Testing
         let s = try #require(hub.session(carried.data["session"]?.string))
         #expect(s.carry == .takeOver)
         #expect(engine.sessionJSON(s)["carry"]?.string == "takeOver")
+    }
+}
+
+/// Temporary git repositories for the folder tests; never the user's.
+enum ForeignFoldersGit {
+    static func git(_ dir: URL, _ args: String...) throws {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        p.arguments = ["git", "-C", dir.path, "-c", "user.name=Test", "-c", "user.email=test@example.com"] + args
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        try p.run()
+        p.waitUntilExit()
+        #expect(p.terminationStatus == 0, "git \(args.joined(separator: " "))")
+    }
+
+    static func makeRepo() throws -> (root: URL, app: URL) {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("kb-foreign-\(UUID().uuidString)")
+        let app = root.appendingPathComponent("app")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        try git(app, "init", "-q")
+        try "x".write(to: app.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)
+        try git(app, "add", ".")
+        try git(app, "commit", "-q", "-m", "one")
+        return (root, app)
     }
 }

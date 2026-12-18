@@ -7,6 +7,7 @@ import shutil
 import tempfile
 import time
 import unittest
+import urllib.error
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -32,8 +33,10 @@ class KbTestCase(unittest.TestCase):
         for p in ("app-a", "app-b", "shared"):
             for s in kb.SECTIONS:
                 (self.root / "projects" / p / s).mkdir(parents=True)
-        self.env = {**os.environ, "KB_ROOT": str(self.root), "CLAUDE_PLUGIN_DATA": str(self.tmp / "data")}
-        os.environ.update({"KB_ROOT": str(self.root), "CLAUDE_PLUGIN_DATA": str(self.tmp / "data")})
+        self.env = {**os.environ, "KB_ROOT": str(self.root), "CLAUDE_PLUGIN_DATA": str(self.tmp / "data"),
+                    "KB_BOARD_CACHE": str(self.tmp / "boards.json")}
+        os.environ.update({"KB_ROOT": str(self.root), "CLAUDE_PLUGIN_DATA": str(self.tmp / "data"),
+                           "KB_BOARD_CACHE": str(self.tmp / "boards.json")})
 
     def cli(self, *args, cwd=None, stdin=""):
         return subprocess.run([sys.executable, str(PLUGIN / "scripts" / "kb.py"), *args],
@@ -1420,6 +1423,8 @@ class WorkTrackerTest(KbTestCase):
                 self.assertIn("System.Tags", url)
                 return {"fields": {"System.State": "New", "System.WorkItemType": "User Story", "System.Title": "Apple Pay",
                                    "System.Tags": "web; checkout"}}
+            if "/_apis/projects/" in url or "/_apis/work/" in url:
+                raise urllib.error.HTTPError(url, 403, "no access to boards", {}, None)
             raise AssertionError(url)
         orig = (kb.ado_request, kb.ado_pat)
         kb.ado_request, kb.ado_pat = fake, (lambda: "pat")
@@ -1429,10 +1434,113 @@ class WorkTrackerTest(KbTestCase):
         finally:
             kb.ado_request, kb.ado_pat = orig
         self.assertEqual((one["type"], one["state"], one["title"], one["tags"]), ("User Story", "New", "Apple Pay", ["web", "checkout"]))
+        self.assertEqual(one["columns"], [])
+        self.assertNotIn("column", one)
+        self.assertNotIn("columns", every["types"][0])
         self.assertEqual([(x["name"], x["category"]) for x in one["states"]],
                          [("New", "Proposed"), ("Active", "InProgress"), ("Resolved", "Resolved"), ("Closed", "Completed")])
         self.assertEqual([t["name"] for t in every["types"]], ["Bug"])
         self.assertEqual([x["name"] for x in every["types"][0]["states"]], ["New", "Done"])
+
+    def board_fake(self, urls, patches, item=None):
+        """Azure DevOps with a default team on the project's root area, an Android team on its own area, and the
+        Android team's board where Bugs go New → Active → In PR → Resolved → Closed."""
+        item = item or {"System.State": "In Progress", "System.WorkItemType": "Bug", "System.Title": "Snackbar",
+                        "System.AreaPath": "P\\Android", "System.BoardColumn": "Active"}
+
+        def fake(method, url, pat, body=None, content_type=None):
+            urls.append(url)
+            if method == "PATCH":
+                patches.append(body)
+                return {}
+            if "/workitems/7?" in url:
+                return {"fields": dict(item)}
+            if "/workitemtypes/Bug/states" in url:
+                return {"value": [{"name": "New", "category": "Proposed"}, {"name": "In Progress", "category": "InProgress"},
+                                  {"name": "Resolved", "category": "Resolved"}, {"name": "Done", "category": "Completed"}]}
+            if "/workitemtypes?" in url:
+                return {"value": [{"name": "Bug", "states": [{"name": "New", "category": "Proposed"}]},
+                                  {"name": "Task", "states": [{"name": "To Do", "category": "Proposed"}]}]}
+            if url.startswith("https://dev.azure.com/O/_apis/projects/P?"):
+                return {"defaultTeam": {"name": "P Team"}}
+            if "/_apis/projects/P/teams?" in url:
+                return {"value": [{"name": "P Team"}, {"name": "Android"}]}
+            if "/P%20Team/_apis/work/teamsettings/teamfieldvalues" in url:
+                return {"values": [{"value": "P", "includeChildren": True}]}
+            if "/Android/_apis/work/teamsettings/teamfieldvalues" in url:
+                return {"values": [{"value": "P\\Android", "includeChildren": True}]}
+            if url.startswith("https://dev.azure.com/O/P/Android/_apis/work/boards?"):
+                return {"value": [{"id": "b1", "name": "Stories"}]}
+            if url.startswith("https://dev.azure.com/O/P/P%20Team/_apis/work/boards?"):
+                return {"value": []}
+            if "/Android/_apis/work/boards/b1?" in url:
+                def col(name, state, split=False):
+                    return {"name": name, "stateMappings": {"Bug": state, "User Story": state}, "isSplit": split}
+                return {"name": "Stories", "fields": {"columnField": {"referenceName": "WEF_1_Kanban.Column"},
+                                                      "doneField": {"referenceName": "WEF_1_Kanban.Column.Done"}},
+                        "columns": [col("New", "New"), col("Active", "In Progress"), col("In PR", "In Progress", True),
+                                    col("Resolved", "Resolved"), col("Closed", "Done")]}
+            raise AssertionError(url)
+        orig = (kb.ado_request, kb.ado_pat)
+        kb.ado_request, kb.ado_pat = fake, (lambda: "pat")
+        self.addCleanup(lambda: setattr(kb, "ado_request", orig[0]) or setattr(kb, "ado_pat", orig[1]))
+
+    def test_tracker_states_gives_the_items_column_and_its_boards_columns_cached_per_team(self):
+        self.cli("settings", "set", "tracker", json.dumps({"kind": "azure-devops", "organization": "O", "project": "P"}))
+        urls, patches = [], []
+        self.board_fake(urls, patches)
+        one = kb.tracker_states(self.root, "app-a", 7)
+        self.assertEqual(one["column"], "Active")
+        self.assertEqual(one["columns"], [{"name": "New", "state": "New"}, {"name": "Active", "state": "In Progress"},
+                                          {"name": "In PR", "state": "In Progress"}, {"name": "Resolved", "state": "Resolved"},
+                                          {"name": "Closed", "state": "Done"}])
+        self.assertTrue(any("/Android/_apis/work/boards/b1?" in u for u in urls), "the Android team's board: its area is closest")
+        urls.clear()
+        again = kb.tracker_states(self.root, "app-a", 7)
+        self.assertEqual(again["columns"], one["columns"])
+        self.assertFalse([u for u in urls if "/_apis/work/" in u or "/_apis/projects/" in u], "teams and boards come from the cache")
+
+    def test_tracker_states_without_an_id_gives_columns_for_types_on_the_teams_board(self):
+        self.cli("settings", "set", "tracker", json.dumps({"kind": "azure-devops", "organization": "O", "project": "P",
+                                                           "team": "Android"}))
+        urls, patches = [], []
+        self.board_fake(urls, patches)
+        every = kb.tracker_states(self.root, "app-a")
+        bug = next(t for t in every["types"] if t["name"] == "Bug")
+        self.assertEqual([c["name"] for c in bug["columns"]], ["New", "Active", "In PR", "Resolved", "Closed"])
+        self.assertNotIn("columns", next(t for t in every["types"] if t["name"] == "Task"))
+        self.assertFalse([u for u in urls if "/teams?" in u], "tracker.team names the team")
+
+    def test_tracker_column_sets_the_boards_column_field_and_keeps_or_changes_the_state(self):
+        self.cli("settings", "set", "tracker", json.dumps({"kind": "azure-devops", "organization": "O", "project": "P"}))
+        urls, patches = [], []
+        self.board_fake(urls, patches)
+        self.assertEqual(kb.set_board_column(self.root, "app-a", 7, "in pr"), "#7 is now in In PR (In Progress)")
+        self.assertEqual(patches[-1], [{"op": "add", "path": "/fields/WEF_1_Kanban.Column", "value": "In PR"},
+                                       {"op": "add", "path": "/fields/WEF_1_Kanban.Column.Done", "value": False}])
+        self.assertEqual(kb.set_board_column(self.root, "app-a", 7, "Resolved"), "#7 is now in Resolved (Resolved)")
+        self.assertEqual(patches[-1], [{"op": "add", "path": "/fields/WEF_1_Kanban.Column", "value": "Resolved"},
+                                       {"op": "add", "path": "/fields/System.State", "value": "Resolved"}])
+        self.assertEqual(kb.set_board_column(self.root, "app-a", 7, "Active"), "#7 is already in Active")
+        with self.assertRaises(kb.WorkError) as e:
+            kb.set_board_column(self.root, "app-a", 7, "Testing")
+        self.assertIn("no column Testing", str(e.exception))
+        self.assertEqual(len(patches), 2)
+
+    def test_tracker_column_without_a_board_says_so(self):
+        self.cli("settings", "set", "tracker", json.dumps({"kind": "azure-devops", "organization": "O", "project": "P",
+                                                           "team": "P Team"}))
+        urls, patches = [], []
+        self.board_fake(urls, patches)
+        self.assertEqual(kb.tracker_states(self.root, "app-a", 7)["columns"], [])
+        with self.assertRaises(kb.WorkError) as e:
+            kb.set_board_column(self.root, "app-a", 7, "In PR")
+        self.assertIn("no board", str(e.exception))
+        self.assertEqual(patches, [])
+        self.cli("settings", "set", "tracker", json.dumps({"kind": "local"}))
+        r = self.cli("tracker", "column", "1", "--column", "In PR", "--project", "app-a")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("only Azure DevOps boards have columns", r.stderr)
 
     def test_tracker_states_json_for_the_local_tracker_and_refusal_for_jira(self):
         self.cli("settings", "set", "tracker", json.dumps({"kind": "local"}))

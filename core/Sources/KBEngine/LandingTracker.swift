@@ -33,6 +33,9 @@ public final class LandingTracker {
         public var workItem: Int
         public var folders: [String]
         public var texts: [String]
+        /// The session's scope, whose repository is looked in when its own folder is gone (a worktree removed after
+        /// its pull request merged).
+        public var scope: String?
     }
 
     public private(set) var bySession: [String: WorkLanding] = [:]
@@ -71,7 +74,16 @@ public final class LandingTracker {
         let before = memory
         var found: [String: WorkLanding] = [:]
         var follows: [String: PRFollow] = [:]
-        for (folder, list) in Dictionary(grouping: inputs, by: \.folder) {
+        let fm = FileManager.default
+        let placed = inputs.map { t -> Input in
+            guard !fm.fileExists(atPath: t.folder), let scope = t.scope else { return t }
+            let home = engine.sessions.directory(scope: scope).path
+            guard home != engine.rootURL.path, fm.fileExists(atPath: home) else { return t }
+            var moved = t
+            moved.folder = home
+            return moved
+        }
+        for (folder, list) in Dictionary(grouping: placed, by: \.folder) {
             let due = force || fetched[folder].map { Date().timeIntervalSince($0) > 120 } ?? true
             if due { fetched[folder] = Date() }
             guard let repo = await RepoGit.read(folder, fetch: due, environment: env) else {
@@ -142,7 +154,7 @@ public final class LandingTracker {
     /// The session's input, from what it said and the folders it reported.
     static func input(_ s: WorkSession, workItem: Int) -> Input {
         let texts = s.chat.items.filter { $0.role == .tool || $0.role == .assistant }.suffix(400).map(\.text)
-        return Input(sessionID: s.id, folder: s.workingDirectory.path, workItem: workItem, folders: s.folders, texts: texts)
+        return Input(sessionID: s.id, folder: s.workingDirectory.path, workItem: workItem, folders: s.folders, texts: texts, scope: s.project)
     }
 
     /// The `landing` object of `factory.board` cards and `sessions.list` items, per docs/remote-api.md.

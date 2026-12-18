@@ -46,6 +46,11 @@ struct MarkdownDocument: View {
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 view(for: block)
             }
+            // A plain list it asks the user to pick from gets the same buttons as a choices block.
+            if choices != nil, MarkdownBlocks.trailingChoices(text) == nil,
+               let prose = OpenQuestion.proseChoices(text) {
+                ChoicesView(multi: false, options: prose.options, handler: choices, answered: answered)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .textSelection(.enabled)

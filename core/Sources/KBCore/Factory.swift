@@ -253,6 +253,8 @@ public struct FactoryRules: Codable, Equatable, Sendable {
     public var completePRs = false
     /// Without pull requests: merge the finished branch into the default branch and push it.
     public var mergeToMain = false
+    /// Ask the user before a task whose work is merged moves to Done; off, it moves by itself.
+    public var askBeforeDone = false
     public var maxParallel = 3
     public var duration: Duration = .untilStopped
     public var hours: Double = 4
@@ -288,6 +290,7 @@ public struct FactoryRules: Codable, Equatable, Sendable {
         openPRs = try c.decodeIfPresent(Bool.self, forKey: .openPRs) ?? d.openPRs
         completePRs = try c.decodeIfPresent(Bool.self, forKey: .completePRs) ?? d.completePRs
         mergeToMain = try c.decodeIfPresent(Bool.self, forKey: .mergeToMain) ?? d.mergeToMain
+        askBeforeDone = try c.decodeIfPresent(Bool.self, forKey: .askBeforeDone) ?? d.askBeforeDone
         maxParallel = try c.decodeIfPresent(Int.self, forKey: .maxParallel) ?? d.maxParallel
         duration = (try? c.decodeIfPresent(Duration.self, forKey: .duration)) ?? d.duration
         hours = try c.decodeIfPresent(Double.self, forKey: .hours) ?? d.hours
@@ -313,6 +316,7 @@ public struct FactoryRules: Codable, Equatable, Sendable {
         try c.encode(openPRs, forKey: .openPRs)
         try c.encode(completePRs, forKey: .completePRs)
         try c.encode(mergeToMain, forKey: .mergeToMain)
+        try c.encode(askBeforeDone, forKey: .askBeforeDone)
         try c.encode(maxParallel, forKey: .maxParallel)
         try c.encode(duration, forKey: .duration)
         try c.encode(hours, forKey: .hours)
@@ -322,7 +326,7 @@ public struct FactoryRules: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey, CaseIterable {
         case scopes, assignedToMe, unassigned, pbis, bugs, sprint, resumeStarted, newWorkItems, questions
         case defaultStrategy, strategyRules, checkpoints, customCheckpoints, askTexts, openPRs, completePRs, maxParallel
-        case duration, hours, until, mergeToMain
+        case duration, hours, until, mergeToMain, askBeforeDone
     }
 
     /// The checkpoints that apply, in the order the work meets them.
@@ -582,6 +586,9 @@ public struct FactoryTask: Codable, Equatable, Sendable, Identifiable {
     public var reviewLeft: Bool?
     /// The user moved it to Done themselves: it stays there whatever its pull request does.
     public var doneByUser: Bool?
+    /// Its work is merged, and the user chose to keep it in review when asked (`askBeforeDone`): it stays there
+    /// until they move it to Done.
+    public var keptInReview: Bool?
 
     public var id: Int { workItem }
     public var isActive: Bool { finished == nil }
@@ -641,6 +648,7 @@ public enum FactoryLane: String, CaseIterable, Sendable, Identifiable {
     /// session finished; work already in the default branch is done.
     public static func of(_ task: FactoryTask, occupiesSlot: Bool, waitsOnUser: Bool, landing: WorkLanding? = nil) -> FactoryLane {
         if task.doneByUser == true { return .done }
+        if task.keptInReview == true, task.isActive, !occupiesSlot, !waitsOnUser { return .review }
         if !task.isActive { return landing?.waitsToMerge == true ? (waitsOnUser ? .needsYou : .review) : .done }
         if waitsOnUser { return .needsYou }
         if occupiesSlot { return .working }
@@ -685,10 +693,42 @@ public struct FactoryQuestion: Codable, Equatable, Sendable, Identifiable {
         self.asked = asked
     }
 
+    /// Buttons for a question that came without options and is answered with a yes or a no ("Should I…?", "OK to
+    /// merge?"), so no screen offers only a text field for it; none for an open question or a choice between things.
+    public static func yesNoOptions(_ text: String) -> [String] {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let last = t.split(whereSeparator: \.isNewline).last.map(String.init)?.trimmingCharacters(in: .whitespaces),
+              last.hasSuffix("?") else { return [] }
+        let sentence = last.split(whereSeparator: { ".!:".contains($0) }).last.map { $0.trimmingCharacters(in: .whitespaces) } ?? last
+        let lower = sentence.lowercased()
+        if lower.contains(" or ") || lower.contains(", or") { return [] }
+        let openers = ["should", "shall", "can", "could", "may", "do", "does", "did", "is", "are", "was", "will", "would",
+                       "want", "ok", "okay", "is it ok", "all right", "have", "has"]
+        let first = lower.split(whereSeparator: { !$0.isLetter }).first.map(String.init) ?? ""
+        return openers.contains(first) ? ["Yes", "No"] : []
+    }
+
     /// "Before opening a pull request", or the user's own checkpoint text.
     public var checkpointTitle: String? {
         guard let checkpoint, !checkpoint.isEmpty else { return nil }
+        if checkpoint == Self.mergedCheckpoint { return "Before moving merged work to Done" }
         return FactoryCheckpoint(rawValue: checkpoint)?.title ?? checkpoint
+    }
+
+    /// The factory's own question whether to move a task whose work is merged to Done (`askBeforeDone`).
+    public static let mergedCheckpoint = "merged"
+    public static let moveToDone = "Move to Done"
+    public static let keepInReview = "Keep in review"
+
+    public var asksAboutMerged: Bool { checkpoint == Self.mergedCheckpoint }
+
+    /// What an answer to the merged question decides: true moves it to Done, false keeps it in review, nil is the
+    /// user's own words, for the session.
+    public static func movesToDone(_ answer: String) -> Bool? {
+        let a = answer.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".!"))
+        if a == moveToDone.lowercased() || ["yes", "y", "ok", "okay", "done", "move it", "move it to done"].contains(a) { return true }
+        if a == keepInReview.lowercased() || ["no", "n", "keep", "keep it", "not yet"].contains(a) { return false }
+        return nil
     }
 }
 

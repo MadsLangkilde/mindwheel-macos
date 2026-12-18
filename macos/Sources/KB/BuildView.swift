@@ -555,8 +555,8 @@ struct ScopeSectionHeader: View {
 
     var body: some View {
         let needs = sessions.reduce(0) { n, s in
-            n + (s.crewState.needsUser && !s.waitsOnlyToArchive ? 1 : 0)
-                + (s.role == .lead ? model.members(of: s).filter { $0.crewState.needsUser && !$0.waitsOnlyToArchive }.count : 0)
+            n + (s.needsYou ? 1 : 0)
+                + (s.role == .lead ? model.members(of: s).filter { $0.needsYou }.count : 0)
         }
         HStack(spacing: 6) {
             Image(systemName: scope == nil ? "questionmark.folder" : "folder")

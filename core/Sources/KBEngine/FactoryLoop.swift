@@ -459,7 +459,11 @@ public final class FactoryLoop {
         guard Date().timeIntervalSince(lastTick) > 15 else { return }
         lastTick = Date()
         for f in list where f.isRunning { tick(f.id) }
-        for f in list where f.run?.tasks.contains(where: { $0.isActive || landings[$0.sessionID]?.waitsToMerge == true }) == true {
+        let following = list.filter { f in f.run?.tasks.contains(where: { $0.isActive || landings[$0.sessionID]?.waitsToMerge == true }) == true }
+        // Azure DevOps pull requests are only known from `kb pr list`: look again (at most every two minutes) while
+        // work waits on one, so a merge is seen without the Mac's window coming to the front.
+        if !following.isEmpty { tracker.refreshPullRequests() }
+        for f in following {
             if !f.isRunning, var run = f.run {
                 let before = run
                 followTasks(f, &run)
@@ -515,7 +519,7 @@ public final class FactoryLoop {
     public func occupiesSlot(_ t: FactoryTask, in f: Factory) -> Bool {
         guard t.isActive, let s = sessions.session(t.sessionID) else { return false }
         return FactoryDecisions.occupiesSlot(t, session: view(s),
-                                             hasOpenQuestion: f.run?.openQuestions.contains { $0.sessionID == s.id } == true)
+                                             hasOpenQuestion: f.run?.questions.contains { $0.sessionID == s.id && FactoryDecisions.holdsTask($0) } == true)
     }
 
     /// What the factory loop needs to know about a session.
@@ -537,24 +541,73 @@ public final class FactoryLoop {
                 run.log("#\(t.workItem) finished: \(outcome.lowercased()).", kind: .done, workItem: t.workItem)
                 engine.notify(.factoryDone, title: f.name, body: "#\(t.workItem) finished: \(outcome.lowercased()).", action: "factory:\(f.id)",
                               session: t.sessionID)
-            } else if let s, let merged = FactoryDecisions.merged(session: v, landing: landing(t),
-                                                                hasOpenQuestion: run.openQuestions.contains { $0.sessionID == s.id }) {
-                run.tasks[i].finished = Date()
-                run.tasks[i].outcome = merged
-                for q in run.questions.indices where run.questions[q].isOpen && run.questions[q].sessionID == s.id {
-                    run.questions[q].answer = ""
-                    run.questions[q].answered = Date()
-                    run.questions[q].indirect = true
-                    run.questions[q].coveredBy = "its pull request was merged"
-                    run.questions[q].dismissed = true
+            } else if let s, run.tasks[i].keptInReview != true,
+                      let merged = FactoryDecisions.merged(session: v, landing: landing(t),
+                                                           hasOpenQuestion: run.questions.contains { $0.sessionID == s.id && FactoryDecisions.holdsTask($0) }) {
+                if f.rules.askBeforeDone {
+                    askMerged(f, &run, t, session: s, reason: merged)
+                } else {
+                    finishMerged(f, &run, i, session: s, reason: merged)
                 }
-                run.log("#\(t.workItem) finished: \(merged.lowercased()), nothing left on it.", kind: .done, workItem: t.workItem)
-                engine.notify(.factoryDone, title: f.name, body: "#\(t.workItem) finished: \(merged.lowercased()).", action: "factory:\(f.id)",
-                              session: t.sessionID)
-                let note = FactoryDecisions.mergedNote(item: t.workItem, main: landing(t)?.main ?? "main")
-                Task { @MainActor [weak self] in self?.sessions.tell(note, to: s, from: "the factory") }
             }
         }
+    }
+
+    /// Finishes a task whose work is merged: its open questions close quietly and its session is told to close the
+    /// work out.
+    private func finishMerged(_ f: Factory, _ run: inout FactoryRun, _ i: Int, session s: WorkSession, reason merged: String) {
+        let t = run.tasks[i]
+        run.tasks[i].finished = Date()
+        run.tasks[i].outcome = merged
+        for q in run.questions.indices where run.questions[q].isOpen && run.questions[q].sessionID == s.id {
+            run.questions[q].answer = ""
+            run.questions[q].answered = Date()
+            run.questions[q].indirect = true
+            run.questions[q].coveredBy = "its pull request was merged"
+            run.questions[q].dismissed = true
+        }
+        run.log("#\(t.workItem) finished: \(merged.lowercased()), nothing left on it.", kind: .done, workItem: t.workItem)
+        engine.notify(.factoryDone, title: f.name, body: "#\(t.workItem) finished: \(merged.lowercased()).", action: "factory:\(f.id)",
+                      session: t.sessionID)
+        let note = FactoryDecisions.mergedNote(item: t.workItem, main: landing(t)?.main ?? "main")
+        Task { @MainActor [weak self] in self?.sessions.tell(note, to: s, from: "the factory") }
+    }
+
+    /// `askBeforeDone`: asks once whether the merged task moves to Done (answered with `answer`).
+    private func askMerged(_ f: Factory, _ run: inout FactoryRun, _ t: FactoryTask, session s: WorkSession, reason: String) {
+        guard !run.questions.contains(where: { $0.isOpen && $0.sessionID == s.id && $0.asksAboutMerged }) else { return }
+        let ask = FactoryDecisions.mergedQuestion(item: t.workItem, title: t.title, reason: reason)
+        run.questions.append(FactoryQuestion(sessionID: s.id, workItem: t.workItem, checkpoint: FactoryQuestion.mergedCheckpoint,
+                                             text: ask.text, options: ask.options))
+        run.log("#\(t.workItem) is \(reason.lowercased()); asks whether to move it to Done.", kind: .question, workItem: t.workItem)
+        engine.notify(.factoryQuestion, title: f.name, body: ask.text, action: "factory:\(f.id)", session: s.id)
+    }
+
+    /// The answer to the merged question: Move to Done finishes the task, Keep in review keeps it there until the
+    /// user moves it, and the user's own words go to its session (and keep it in review).
+    private func answerMerged(_ fid: String, _ q: FactoryQuestion, _ text: String) {
+        guard let f = factory(fid), let item = q.workItem, var run = f.run,
+              let i = run.tasks.lastIndex(where: { $0.workItem == item && $0.sessionID == q.sessionID }) else { return }
+        let s = sessions.session(q.sessionID)
+        let reason = run.tasks[i].isActive ? (landing(run.tasks[i]).flatMap { l in
+            FactoryDecisions.merged(session: .init(exists: true), landing: l, hasOpenQuestion: false)
+        } ?? "Merged") : nil
+        let decision = FactoryQuestion.movesToDone(text)
+        if let qi = run.questions.firstIndex(where: { $0.id == q.id }) {
+            run.questions[qi].answer = text
+            run.questions[qi].answered = Date()
+        }
+        run.log("You answered #\(item): \(text)", kind: .answer, workItem: item)
+        if decision == true, let reason, let s {
+            finishMerged(f, &run, i, session: s, reason: reason)
+        } else if run.tasks[i].isActive {
+            run.tasks[i].keptInReview = true
+            run.log("#\(item) stays in review until you move it to Done.", workItem: item)
+            if decision == nil, let s {
+                sessions.deliver(FactoryBrief.answer(q.text, text), to: s, from: "the user via the factory")
+            }
+        }
+        change(fid) { $0.run = run }
     }
 
     /// The user moves a task to Done by hand (its code is merged, or it needs nothing more): it finishes, its open
@@ -729,7 +782,8 @@ public final class FactoryLoop {
             }
             return
         }
-        let q = FactoryQuestion(sessionID: from, workItem: task.workItem, checkpoint: checkpoint, text: text, options: options)
+        let q = FactoryQuestion(sessionID: from, workItem: task.workItem, checkpoint: checkpoint, text: text,
+                                options: options.isEmpty ? FactoryQuestion.yesNoOptions(text) : options)
         change(fid) { f in
             f.run?.questions.append(q)
             f.run?.log("#\(task.workItem) asks: \(text)", kind: .question, workItem: task.workItem)
@@ -765,6 +819,10 @@ public final class FactoryLoop {
         let text = answer.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, let q = factory(fid)?.run?.questions.first(where: { $0.id == qid }), q.isOpen else { return }
         endAside(qid)
+        if q.asksAboutMerged {
+            answerMerged(fid, q, text)
+            return
+        }
         if let s = sessions.session(q.sessionID) {
             sessions.deliver(FactoryBrief.answer(q.text, text), to: s, from: "the user via the factory")
         }
@@ -780,6 +838,11 @@ public final class FactoryLoop {
     public func skipQuestion(_ fid: String, _ qid: UUID) {
         endAside(qid)
         guard let q = factory(fid)?.run?.questions.first(where: { $0.id == qid }), q.isOpen else { return }
+        // Left to the factory: merged work moves to Done, as it does without asking.
+        if q.asksAboutMerged {
+            answerMerged(fid, q, FactoryQuestion.moveToDone)
+            return
+        }
         if let s = sessions.session(q.sessionID) {
             sessions.deliver("The user left your question “\(q.text)” to you: make the reasonable choice, note the assumption in your report, and carry on.",
                              to: s, from: "the user via the factory")
@@ -854,7 +917,7 @@ public final class FactoryLoop {
     /// Asks Claude which open questions what the user answered or decided already settles; those are answered for
     /// the user, the sessions are told, and the user sees it.
     public func checkCoverage(known: [FactoryCoverage.Known], open: [FactoryQuestion]) {
-        let open = open.filter { $0.isOpen && !coverageChecking.contains($0.id) }
+        let open = open.filter { $0.isOpen && !$0.asksAboutMerged && !coverageChecking.contains($0.id) }
         guard !known.isEmpty, !open.isEmpty, engine.claudeExecutable != nil else { return }
         let items = open.map { FactoryCoverage.Open(id: $0.id, text: $0.text, workItem: $0.workItem) }
         coverageChecking.formUnion(open.map(\.id))

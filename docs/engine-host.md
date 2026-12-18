@@ -201,7 +201,8 @@ Answered by the engine: `hello`/`state`, `entries.*`, `entry.get/save/new`, `inb
 `actions.*`, the `voice.*` methods (keyless
 and API, with Claude Code installed), the desktop methods above, and Build:
 
-- **Sessions**: `sessions.list`, `session.get/send/new/archive`, `assistant.open`, `session.changed` events, and the
+- **Sessions**: `sessions.list`, `session.get/send/new/archive`, `assistant.open`, `session.changed` events (coalesced
+  per session as for phones: see remote-api.md, Connection; a desktop shell's own requests never wait their turn), and the
   session actions (`session.start/send/read/lead/stop/retry/allow/strategy/to_build/archive/delete`,
   `sessions.list`). The overview session, leads and members, grouping by work item and the crew tick run in the
   engine: Claude Code sessions' `kb crew start|send|stop|archive`, `kb factory ask|log`, `kb sync tracker|prs` and
@@ -242,6 +243,25 @@ phone gets `unavailable`. A host that starts on an instance sets `engine.instanc
 factories, the crew, scans, sprints and testing then live there, while the remote identity and paired phones stay
 in the data folder. `hello` sends `launcherPort` when the host has a launcher that can start it for a phone; the
 Windows shell has none yet, so it stays nil.
+
+### Updating MindWheel
+
+The phones' `app.update.check`, `app.update.install` and `app.update.progress` (remote-api.md, Updating MindWheel from
+the phone) run in the engine (`AppUpdateCenter`: one install at a time, the progress to every phone); the work is the
+host's `AppUpdating` adapter in `EnginePlatform.updater`. Without one, `hello` leaves out the `update` feature and
+`appVersion`, and the methods answer `unavailable`. The Windows host provides, as the Mac's `UpdateChecker` does:
+
+- `runningVersion`: the installed version, sent as `hello.appVersion`; nil for a development build.
+- `checkForUpdate()`: reads the release feed (`ReleaseFeed`, platform `windows`) and gives the newest release newer
+  than the running one, with `canInstall` false and a reason when it can't update itself (a development build, no
+  download with a `sha256` for Windows, a folder it can't write to, a version whose signature it refused).
+- `installUpdate(version:progress:)`: downloads the installer, checks its SHA-256 against the feed, checks its
+  Authenticode signature (same publisher as the running one), installs it and restarts MindWheel, calling `progress`
+  with `downloading` (with `fraction`), `verifying`, `installing`, `restarting`, or one `failed` with a plain-language
+  message. Before it quits, wait a moment so `restarting` reaches the phones. An update the user starts in the shell
+  reports through `engine.appUpdates.report(_:)`, so the phones see it too.
+- After the restart the engine must come back on the same port with the same TLS identity and paired devices (the
+  remote folder and the secret store stay where they are), so the phones reconnect by themselves.
 
 ## Realtime voice
 

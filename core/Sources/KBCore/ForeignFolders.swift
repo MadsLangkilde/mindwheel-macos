@@ -43,16 +43,79 @@ public enum ForeignFolders {
     }
 
     /// Whether a repository is new to MindWheel: not a project's folder or inside one, not the session's own
-    /// folder, not the knowledge base, and not one the user said no to for good.
+    /// folder, not the knowledge base, and not one the user said no to for good. A copy of a known repository (a
+    /// git worktree of it, a `.claude/worktrees` or `.worktrees` folder, or a `<repo>-<number>` copy beside it)
+    /// counts as that repository, and a refusal covers every copy of the repository refused.
     public static func isNew(_ repo: String, projectPaths: [String], sessionFolder: String, kbRoot: String, declined: Set<String>) -> Bool {
-        let r = standard(repo)
+        let main = mainRepository(of: repo, projectPaths: projectPaths)
+        let forms = Set([standard(repo), real(repo), main])
         let inside = { (folder: String) -> Bool in
-            let f = standard(KBConfig.expandTilde(folder))
-            return f.count > 1 && (r == f || r.hasPrefix(f + "/") || f.hasPrefix(r + "/"))
+            let f = real(folder)
+            guard f.count > 1 else { return false }
+            return forms.contains { r in r == f || r.hasPrefix(f + "/") || f.hasPrefix(r + "/") }
         }
-        if declined.contains(r) { return false }
+        if !forms.isDisjoint(with: declined.map(standard)) { return false }
+        if declined.contains(where: { mainRepository(of: $0, projectPaths: projectPaths) == main }) { return false }
         if projectPaths.contains(where: inside) { return false }
-        return !inside(sessionFolder) && !inside(kbRoot)
+        let session = mainRepository(of: sessionFolder, projectPaths: projectPaths)
+        return !inside(sessionFolder) && !inside(session) && !inside(kbRoot)
+    }
+
+    /// The repository a folder is a copy of, or the folder itself: what its `.git` file points at for a git worktree,
+    /// the folder holding `.claude/worktrees/…` or `.worktrees/…`, and `<parent>/<name>` for `<parent>/<name>-<number>`
+    /// when that is a repository or a project's folder. Symbolic links are resolved, so it compares with `real`.
+    public static func mainRepository(of path: String, projectPaths: [String] = [],
+                                      fileManager fm: FileManager = .default) -> String {
+        var p = real(path)
+        for _ in 0..<4 {
+            let before = p
+            for marker in ["/.claude/worktrees/", "/.worktrees/"] {
+                if let r = p.range(of: marker) { p = String(p[..<r.lowerBound]) }
+            }
+            if let main = worktreeMain(p, fileManager: fm) { p = main }
+            if let copy = numberedCopyOf(p, projectPaths: projectPaths, fileManager: fm) { p = copy }
+            if p == before { break }
+        }
+        return p
+    }
+
+    /// A git worktree's main checkout: its `.git` is a file naming `<main>/.git/worktrees/<name>`, or a git dir
+    /// whose `commondir` names the shared one.
+    static func worktreeMain(_ folder: String, fileManager fm: FileManager) -> String? {
+        guard let text = fm.contents(atPath: folder + "/.git").map({ String(decoding: $0, as: UTF8.self) }),
+              text.hasPrefix("gitdir:") else { return nil }
+        var gitdir = text.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespacesAndNewlines)
+        if !gitdir.hasPrefix("/") { gitdir = (folder as NSString).appendingPathComponent(gitdir) }
+        gitdir = (gitdir as NSString).standardizingPath
+        if let r = gitdir.range(of: "/.git/worktrees/") { return real(String(gitdir[..<r.lowerBound])) }
+        if let common = fm.contents(atPath: gitdir + "/commondir").map({ String(decoding: $0, as: UTF8.self) }) {
+            var c = common.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !c.hasPrefix("/") { c = (gitdir as NSString).appendingPathComponent(c) }
+            c = (c as NSString).standardizingPath
+            if c.hasSuffix("/.git") { return real(String(c.dropLast(5))) }
+        }
+        return nil
+    }
+
+    /// `<parent>/<name>` for a folder `<parent>/<name>-<number>`, when that is a repository or a project's folder.
+    static func numberedCopyOf(_ folder: String, projectPaths: [String], fileManager fm: FileManager) -> String? {
+        let name = (folder as NSString).lastPathComponent
+        guard let dash = name.lastIndex(of: "-"), dash > name.startIndex else { return nil }
+        let number = name[name.index(after: dash)...]
+        guard !number.isEmpty, number.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        let original = (folder as NSString).deletingLastPathComponent + "/" + name[..<dash]
+        if fm.fileExists(atPath: original + "/.git") || projectPaths.contains(where: { real($0) == original }) { return original }
+        return nil
+    }
+
+    /// A path with `~` expanded, `.`/`..` and symbolic links resolved, and macOS's `/private` left off, so the same
+    /// folder reached two ways (`/tmp` and `/private/tmp`) compares equal.
+    public static func real(_ path: String) -> String {
+        var s = URL(fileURLWithPath: standard(path)).resolvingSymlinksInPath().path
+        for top in ["/private/var/", "/private/tmp/", "/private/etc/"] where s.hasPrefix(top) { s.removeFirst("/private".count) }
+        if s == "/private/tmp" || s == "/private/var" { s.removeFirst("/private".count) }
+        while s.count > 1, s.hasSuffix("/") { s.removeLast() }
+        return s
     }
 
     /// A title for a repository from its folder: `shop-app` → `Shop-app`.

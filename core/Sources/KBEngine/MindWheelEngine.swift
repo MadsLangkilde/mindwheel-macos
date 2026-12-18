@@ -26,6 +26,8 @@ public struct EnginePlatform {
     public weak var presenter: Presenter?
     public var notifier: Notifier?
     public var speech: SpeechServices?
+    /// Updating MindWheel itself from the release feed; nil where the host can't (`app.update.*` answer `unavailable`).
+    public var updater: AppUpdating?
     /// The MCP endpoint the brain's sessions reach the actions through.
     public weak var actionEndpoint: ActionEndpoint?
 
@@ -222,6 +224,10 @@ public final class MindWheelEngine {
     /// The plan's usage limits, and the limit while one is reached.
     @ObservationIgnored public private(set) lazy var usage = UsageCenter(engine: self, storeURL: dataFile("usage.json"))
     @ObservationIgnored public private(set) lazy var mirror = MirrorCenter(engine: self)
+    /// `stats.summary`: what happened each day, for the phones' charts.
+    @ObservationIgnored public private(set) lazy var stats = StatsCenter(engine: self)
+    /// Updating MindWheel from the phone: the check, the install and its progress.
+    @ObservationIgnored public private(set) lazy var appUpdates = AppUpdateCenter(engine: self)
     /// Where Build mode keeps its files when not in the data folder (`isolate(in:)`).
     @ObservationIgnored var dataFolder: URL?
 
@@ -271,6 +277,7 @@ public final class MindWheelEngine {
         registerBuildMethods()
         registerProjectMethods()
         registerInstanceMethods()
+        registerUpdateMethods()
         registerNetworkMethods()
         TestRunner.register(on: self)
         registerBuildActions()

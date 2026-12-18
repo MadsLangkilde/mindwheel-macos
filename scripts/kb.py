@@ -4562,16 +4562,187 @@ def tracker_states(root: Path, sid: str, iid: int | None = None) -> dict:
         return listed(ado_request("GET", f"{api}/wit/workitemtypes/{urllib.parse.quote(name)}/states?api-version=7.1", pat).get("value", []))
     if iid is None:
         types = []
+        try:
+            team = ado_team(tracker, pat, tracker.get("area_path"))
+            boards = ado_boards(tracker, pat, team) if team else []
+        except (urllib.error.URLError, KeyError, TypeError, ValueError, AttributeError):
+            boards = []
         for t in ado_request("GET", f"{api}/wit/workitemtypes?api-version=7.1", pat).get("value", []):
             if t.get("isDisabled") or t.get("name") in ADO_TOOL_TYPES:
                 continue
-            types.append({"name": t["name"], "states": listed(t["states"]) if t.get("states") else states_of(t["name"])})
+            row = {"name": t["name"], "states": listed(t["states"]) if t.get("states") else states_of(t["name"])}
+            if columns := board_columns(board_for_type(boards, t["name"])):
+                row["columns"] = columns
+            types.append(row)
         return {"kind": kind, "types": types}
-    f = ado_request("GET", f"{api}/wit/workitems/{iid}?fields=System.State,System.WorkItemType,System.Tags,System.Title"
-                           "&api-version=7.1", pat)["fields"]
-    return {"kind": kind, "id": iid, "title": f.get("System.Title", ""), "type": f["System.WorkItemType"], "state": f["System.State"],
-            "tags": [t.strip() for t in (f.get("System.Tags") or "").split(";") if t.strip()],
-            "states": states_of(f["System.WorkItemType"])}
+    f = ado_request("GET", f"{api}/wit/workitems/{iid}?fields=System.State,System.WorkItemType,System.Tags,System.Title,"
+                           "System.AreaPath,System.BoardColumn&api-version=7.1", pat)["fields"]
+    out = {"kind": kind, "id": iid, "title": f.get("System.Title", ""), "type": f["System.WorkItemType"], "state": f["System.State"],
+           "tags": [t.strip() for t in (f.get("System.Tags") or "").split(";") if t.strip()],
+           "states": states_of(f["System.WorkItemType"]),
+           "columns": board_columns(ado_item_board(tracker, pat, f["System.WorkItemType"], f.get("System.AreaPath")))}
+    if f.get("System.BoardColumn"):
+        out["column"] = f["System.BoardColumn"]
+    return out
+
+
+# ---------------------------------------------------------------- board columns
+#
+# An Azure DevOps board has columns of its own beside the state: each column maps to a state per work item type, and
+# several columns can share one (Active and In PR both In Progress). An item's column is System.BoardColumn, which
+# can only be read; it moves by the board's own column field (WEF_<guid>_Kanban.Column), named by the team's board.
+
+BOARD_CACHE_HOURS = 12
+
+
+def board_cache_path() -> Path:
+    """Each project's teams and each team's boards and columns, fetched from Azure DevOps: a cache on this machine."""
+    if os.environ.get("KB_BOARD_CACHE"):
+        return Path(os.environ["KB_BOARD_CACHE"])
+    return people_cache_path().parent / "ado-boards.json"
+
+
+def board_cached(key: str, fetch):
+    """`fetch()`'s answer, kept for BOARD_CACHE_HOURS. Azure DevOps refusing (no access to boards) is kept as None too,
+    so it isn't asked again on every read; anything else that fails is raised and not kept."""
+    path = board_cache_path()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    hit = data.get(key) if isinstance(data, dict) else None
+    if isinstance(hit, dict) and time.time() - float(hit.get("at") or 0) < BOARD_CACHE_HOURS * 3600:
+        return hit.get("value")
+    try:
+        value = fetch()
+    except urllib.error.HTTPError:
+        value = None
+    data = data if isinstance(data, dict) else {}
+    data[key] = {"at": time.time(), "value": value}
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f".{path.name}.tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        pass
+    return value
+
+
+def ado_teams(tracker: dict, pat: str) -> dict:
+    """The project's default team and every team's area paths: `{default, teams[]{name, areas[]{path, children}}}`."""
+    org, project = tracker["organization"], tracker["project"]
+    proj = urllib.parse.quote(project)
+
+    def fetch():
+        default = (ado_request("GET", f"https://dev.azure.com/{org}/_apis/projects/{proj}?api-version=7.1", pat)
+                   .get("defaultTeam") or {}).get("name") or ""
+        names = [t["name"] for t in ado_request("GET", f"https://dev.azure.com/{org}/_apis/projects/{proj}/teams"
+                                                       "?api-version=7.1&$top=300", pat).get("value", []) if t.get("name")]
+        teams = []
+        for name in [default] + [n for n in names if n != default] if default else names:
+            try:
+                got = ado_request("GET", f"https://dev.azure.com/{org}/{proj}/{urllib.parse.quote(name)}/_apis/work/"
+                                         "teamsettings/teamfieldvalues?api-version=7.1", pat)
+            except urllib.error.HTTPError:
+                continue
+            teams.append({"name": name, "areas": [{"path": v.get("value", ""), "children": bool(v.get("includeChildren"))}
+                                                  for v in got.get("values", []) if v.get("value")]})
+        return {"default": default, "teams": teams}
+    return board_cached(f"teams:{org}/{project}", fetch) or {"default": "", "teams": []}
+
+
+def ado_team(tracker: dict, pat: str, area: str | None) -> str | None:
+    """The team whose board shows an item: tracker.team when set, else the team whose area paths hold the item's area
+    most closely, else the project's default team."""
+    if str(tracker.get("team") or "").strip():
+        return tracker["team"].strip()
+    known = ado_teams(tracker, pat)
+    best, length = None, -1
+    low = (area or "").lower()
+    for t in known["teams"]:
+        for a in t["areas"]:
+            p = a["path"].lower()
+            if low and (low == p or (a["children"] and low.startswith(p + "\\"))) and len(p) > length:
+                best, length = t["name"], len(p)
+    return best or known["default"] or None
+
+
+def ado_boards(tracker: dict, pat: str, team: str) -> list[dict]:
+    """A team's boards: `[{name, field, done, columns[]{name, states{type: state}, split}}]`, in the team's order."""
+    org, project = tracker["organization"], tracker["project"]
+    base = f"https://dev.azure.com/{org}/{urllib.parse.quote(project)}/{urllib.parse.quote(team)}/_apis/work/boards"
+
+    def fetch():
+        out = []
+        for b in ado_request("GET", f"{base}?api-version=7.1", pat).get("value", []):
+            got = ado_request("GET", f"{base}/{urllib.parse.quote(str(b.get('id') or b['name']))}?api-version=7.1", pat)
+            fields = got.get("fields") or {}
+            out.append({"name": got.get("name") or b["name"],
+                        "field": (fields.get("columnField") or {}).get("referenceName") or "",
+                        "done": (fields.get("doneField") or {}).get("referenceName") or "",
+                        "columns": [{"name": c["name"], "states": c.get("stateMappings") or {}, "split": bool(c.get("isSplit"))}
+                                    for c in got.get("columns", []) if c.get("name")]})
+        return out
+    return board_cached(f"boards:{org}/{project}/{team}", fetch) or []
+
+
+def board_for_type(boards: list[dict], type_name: str) -> dict | None:
+    """The board that shows `type_name`, with its columns for that type: `{name, field, done, columns[]{name, state,
+    split}}`."""
+    low = type_name.lower()
+    for b in boards:
+        cols = []
+        for c in b["columns"]:
+            state = next((v for k, v in c["states"].items() if k.lower() == low), None)
+            if state:
+                cols.append({"name": c["name"], "state": state, "split": c["split"]})
+        if cols and b.get("field"):
+            return {"name": b["name"], "field": b["field"], "done": b.get("done") or "", "columns": cols}
+    return None
+
+
+def ado_item_board(tracker: dict, pat: str, type_name: str, area: str | None) -> dict | None:
+    """The board an item of `type_name` in `area` is on, or None when none is found or boards can't be read."""
+    try:
+        team = ado_team(tracker, pat, area)
+        return board_for_type(ado_boards(tracker, pat, team), type_name) if team else None
+    except (urllib.error.URLError, KeyError, TypeError, ValueError, AttributeError):
+        return None
+
+
+def board_columns(board: dict | None) -> list[dict]:
+    return [{"name": c["name"], "state": c["state"]} for c in (board or {}).get("columns", [])]
+
+
+def set_board_column(root: Path, sid: str, iid: int, column: str) -> str:
+    """Moves an item to a column of its board: the board's column field, and the state too when the column maps to
+    another one."""
+    tracker = scope_tracker(root, sid)
+    if tracker.get("kind") != "azure-devops":
+        raise WorkError(f"{sid} tracks work in {tracker.get('kind') or 'no tracker'}; only Azure DevOps boards have columns here")
+    if missing := ado_tracker_missing(tracker):
+        raise WorkError(f"{sid}'s azure-devops tracker has no {' or '.join(missing)}")
+    api = f"https://dev.azure.com/{tracker['organization']}/{urllib.parse.quote(tracker['project'])}/_apis"
+    pat = ado_pat()
+    f = ado_request("GET", f"{api}/wit/workitems/{iid}?fields=System.State,System.WorkItemType,System.AreaPath,"
+                           "System.BoardColumn&api-version=7.1", pat)["fields"]
+    board = ado_item_board(tracker, pat, f["System.WorkItemType"], f.get("System.AreaPath"))
+    if not board:
+        raise WorkError(f"#{iid}: no board shows {f['System.WorkItemType']} items; set tracker.team to the team whose board it is")
+    col = next((c for c in board["columns"] if c["name"].lower() == column.strip().lower()), None)
+    if not col:
+        raise WorkError(f"the {board['name']} board has no column {column}; its columns: "
+                        + ", ".join(c["name"] for c in board["columns"]))
+    if str(f.get("System.BoardColumn") or "").lower() == col["name"].lower():
+        return f"#{iid} is already in {col['name']}"
+    ops = [{"op": "add", "path": f"/fields/{board['field']}", "value": col["name"]}]
+    if col["split"] and board["done"]:
+        ops.append({"op": "add", "path": f"/fields/{board['done']}", "value": False})
+    if col["state"].lower() != str(f.get("System.State") or "").lower():
+        ops.append({"op": "add", "path": "/fields/System.State", "value": col["state"]})
+    ado_request("PATCH", f"{api}/wit/workitems/{iid}?api-version=7.1", pat, ops, content_type="application/json-patch+json")
+    return f"#{iid} is now in {col['name']} ({col['state']})"
 
 
 def discussion_section_append(body: str, heading: str, line: str) -> str:
@@ -5083,6 +5254,15 @@ def cmd_tracker(a) -> int:
             return 0
         for t in out.get("types") or [{"name": f"#{out['id']} {out['type']} ({out['state']})", "states": out["states"]}]:
             print(t["name"] + "\t" + ", ".join(f"{x['name']} ({x['category']})" for x in t["states"]))
+        return 0
+    if a.action == "column":
+        sid = a.project or current_project_id(root)
+        try:
+            print(set_board_column(root, sid, int(a.id.lstrip("#")), a.column))
+        except (WorkError, ValueError) as e:
+            sys.exit(f"kb: {e}")
+        except urllib.error.HTTPError as e:
+            sys.exit(f"kb: #{a.id}: Azure DevOps said {e.code}: {ado_error_detail(e, 300)}")
         return 0
     if a.action == "start":
         sid = a.project or current_project_id(root)
@@ -9088,11 +9268,16 @@ def main(argv: list[str]) -> int:
     trtg = trs.add_parser("tag", help="add the item's aligned KB tags (item-tags.json) to its tracker tags; only after the user confirmed")
     trtg.add_argument("id")
     trtg.add_argument("--yes", action="store_true")
-    trss = trs.add_parser("states", help="a work item's type, state and tags, and its type's states with their categories; "
-                                         "without an id, every work item type's states")
+    trss = trs.add_parser("states", help="a work item's type, state, tags and board column, and its type's states with their "
+                                         "categories and its board's columns; without an id, every work item type's")
     trss.add_argument("id", nargs="?")
     trss.add_argument("--project", "--scope", dest="project", help="the scope whose tracker holds it")
     trss.add_argument("--json", action="store_true")
+    trco = trs.add_parser("column", help="move a PBI or bug to a column of its Azure DevOps board (the state follows the "
+                                         "column's mapping); `states --json` lists the columns")
+    trco.add_argument("id")
+    trco.add_argument("--column", required=True)
+    trco.add_argument("--project", "--scope", dest="project", help="the scope whose tracker holds it")
     trsa = trs.add_parser("start", help="move a PBI or bug nobody has started to the tracker's in-progress state")
     trsa.add_argument("id")
     trsa.add_argument("--project", "--scope", dest="project")

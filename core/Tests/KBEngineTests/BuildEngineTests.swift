@@ -1059,4 +1059,79 @@ import Testing
         #expect(engine.factories.waits(f.run!.tasks[1], in: f) == nil)
     }
 
+    @Test func askBeforeDoneAsksWithButtonsAndMovesOrKeepsMergedWork() throws {
+        let (engine, id) = try factoryEngine(items: [
+            TrackerBacklog.Item(id: 7, title: "Moves", scope: "alpha", assignee: "Me", mine: true),
+            TrackerBacklog.Item(id: 8, title: "Stays", scope: "alpha", assignee: "Me", mine: true),
+            TrackerBacklog.Item(id: 9, title: "Own words", scope: "alpha", assignee: "Me", mine: true),
+        ], parallel: 3)
+        let i = try #require(engine.factories.list.firstIndex { $0.id == id })
+        engine.factories.list[i].rules.askBeforeDone = true
+        tick(engine)
+        tick(engine)
+        tick(engine)
+        let tasks = try #require(engine.factories.factory(id)?.run?.tasks)
+        #expect(tasks.map(\.workItem) == [7, 8, 9])
+        engine.factories.landingsChecked[id] = Date()
+        for t in tasks {
+            let pr = WorkPR(number: 40 + t.workItem, state: .merged, head: "wi/\(t.workItem)", base: "main")
+            engine.factories.landings[t.sessionID] = WorkLanding(state: .main, branch: "wi/\(t.workItem)", pr: pr)
+        }
+        tick(engine)
+        tick(engine)
+
+        var f = try #require(engine.factories.factory(id))
+        #expect(f.run?.tasks.allSatisfy(\.isActive) == true)
+        let asked = f.run?.openQuestions ?? []
+        #expect(asked.count == 3, "it asks once per task, not every tick")
+        #expect(asked.allSatisfy { $0.options == [FactoryQuestion.moveToDone, FactoryQuestion.keepInReview] && $0.asksAboutMerged })
+        let lanes = Dictionary(uniqueKeysWithValues: engine.factories.lanes(f).map { ($0.task.workItem, $0.lane) })
+        #expect(lanes.values.allSatisfy { $0 == .needsYou })
+        #expect(engine.factories.waits(f.run!.tasks[0], in: f)?["options"]?.array?.count == 2)
+        #expect(asked.allSatisfy { !FactoryDecisions.holdsTask($0) })
+
+        func question(_ item: Int) throws -> UUID { try #require(asked.first { $0.workItem == item }?.id) }
+        engine.factories.answer(id, try question(7), answer: FactoryQuestion.moveToDone)
+        engine.factories.answer(id, try question(8), answer: FactoryQuestion.keepInReview)
+        engine.factories.answer(id, try question(9), answer: "Wait until the release notes are in")
+        tick(engine)
+
+        f = try #require(engine.factories.factory(id))
+        let run = try #require(f.run)
+        #expect(run.tasks[0].isActive == false && run.tasks[0].outcome == "Merged into main")
+        #expect(run.tasks[1].isActive && run.tasks[1].keptInReview == true)
+        #expect(run.tasks[2].isActive && run.tasks[2].keptInReview == true)
+        #expect(run.openQuestions.isEmpty, "kept items aren't asked again")
+        let after = Dictionary(uniqueKeysWithValues: engine.factories.lanes(f).map { ($0.task.workItem, $0.lane) })
+        #expect(after[7] == .done && after[8] == .review && after[9] == .review)
+        #expect(!engine.factories.occupiesSlot(run.tasks[1], in: f))
+        #expect(FactoryLane.canFinish(run.tasks[1], lane: .review, busy: false))
+    }
+
+    @Test func mergedWorkMovesToDoneByItselfByDefault() throws {
+        let (engine, id) = try factoryEngine(items: [TrackerBacklog.Item(id: 7, title: "Merged", scope: "alpha", assignee: "Me", mine: true)])
+        tick(engine)
+        let t = try #require(engine.factories.factory(id)?.run?.tasks.first)
+        #expect(engine.factories.factory(id)?.rules.askBeforeDone == false)
+        engine.factories.landingsChecked[id] = Date()
+        let pr = WorkPR(number: 3, state: .merged, head: "wi/7", base: "develop")
+        engine.factories.landings[t.sessionID] = WorkLanding(state: .mergedElsewhere, branch: "wi/7", main: "main", pr: pr)
+        tick(engine)
+        let f = try #require(engine.factories.factory(id))
+        #expect(f.run?.tasks.first?.outcome == "Merged into develop")
+        #expect(f.run?.openQuestions.isEmpty == true)
+        #expect(engine.factories.lanes(f).first?.lane == .done)
+    }
+
+    @Test func aYesNoFactoryQuestionWithoutOptionsGetsYesAndNo() throws {
+        let (engine, id) = try factoryEngine(items: [TrackerBacklog.Item(id: 7, title: "Do it", scope: "alpha", assignee: "Me", mine: true)])
+        tick(engine)
+        let s = try #require(engine.factories.factory(id)?.run?.tasks.first?.sessionID)
+        engine.sessions.execute(.factoryAsk(from: s, text: "Should I also update the Android strings?", options: [], checkpoint: nil))
+        engine.sessions.execute(.factoryAsk(from: s, text: "What should the button say?", options: [], checkpoint: nil))
+        let qs = engine.factories.allOpenQuestions()
+        #expect(qs.first { $0.text.hasPrefix("Should") }?.options == ["Yes", "No"])
+        #expect(qs.first { $0.text.hasPrefix("What") }?.options == [])
+    }
+
 }

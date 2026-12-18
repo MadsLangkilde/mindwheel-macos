@@ -307,3 +307,17 @@ public protocol CompanionConnection: AnyObject, Sendable {
     func sendBinary(_ data: Data)
     func close()
 }
+
+/// MindWheel updating itself from the release feed (`releases.json`): checking, then downloading, verifying,
+/// installing and restarting. macOS: `UpdateChecker` (the app's own update sheet); Windows: the engine host
+/// (docs/engine-host.md, Updating MindWheel). The engine's `UpdateCenter` answers the phones' `app.update.*` with it.
+public protocol AppUpdating: AnyObject {
+    /// The running MindWheel's version as it shows it; nil for a development build without one.
+    var runningVersion: String? { get }
+    /// Reads the feed now. Throws a message for the user when it can't (no network, the feed answers an error).
+    @MainActor func checkForUpdate() async throws -> AppUpdateCheck
+    /// Downloads `version`, verifies it, installs it and restarts MindWheel, reporting each step through `progress`.
+    /// It ends either with MindWheel quitting after `restarting`, or with one `failed` that says why in plain words.
+    /// Progress of an update the user started on the computer itself goes through `AppUpdateCenter.report` too.
+    @MainActor func installUpdate(version: String, progress: @escaping @MainActor (AppUpdateProgress) -> Void)
+}
