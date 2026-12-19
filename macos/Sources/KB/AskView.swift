@@ -31,7 +31,7 @@ final class AskConversation {
     let created: Date
     var updated = Date()
     var input = ""
-    /// Long texts pasted into the box, shown as chips and sent after the question.
+    /// Long texts pasted into the box, each a token in `input` where it was pasted (`PastedText`).
     var pasted: [PastedText] = []
     /// Attached by "Ask Claude about this"; its context goes with the next question.
     var subject: AskSubject?
@@ -240,15 +240,6 @@ struct AskView: View {
             Divider()
             AskSubjectChip(conversation: conversation)
             SourceChips(conversation: conversation, project: project)
-            if !conversation.pasted.isEmpty {
-                ChipRow(spacing: 8, alignment: .top) {
-                    ForEach(conversation.pasted) { p in
-                        PastedTextChip(paste: p) { conversation.pasted.removeAll { $0.id == p.id } }
-                    }
-                }
-                .padding(.horizontal, 14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
             HStack(alignment: .bottom, spacing: 8) {
                 TextField(conversation.subject.map { "Ask about “\($0.title)”…" } ?? "Ask about \(project.title)…", text: $conversation.input, axis: .vertical)
                     .textFieldStyle(.plain)
@@ -257,16 +248,19 @@ struct AskView: View {
                     .focused($inputFocused)
                     .onSubmit(ask)
                     .promptKeys($conversation.input)
+                    .onChange(of: conversation.input) { old, new in
+                        if let fixed = PastedTokens.repair(old: old, new: new, pastes: conversation.pasted) { conversation.input = fixed }
+                    }
                     .pastesAttachments(active: inputFocused) { pb in
                         guard let text = pb.string(forType: .string), PastedText.isLong(text) else { return false }
-                        conversation.pasted.append(PastedText(text))
+                        model.insertPaste(text, into: &conversation.input, pastes: &conversation.pasted)
                         return true
                     }
                 Button(action: ask) {
                     Image(systemName: "arrow.up.circle.fill").font(.title2)
                 }
                 .buttonStyle(.borderless)
-                .disabled((conversation.input.trimmingCharacters(in: .whitespaces).isEmpty && conversation.pasted.isEmpty) || !claudeAvailable)
+                .disabled(conversation.input.trimmingCharacters(in: .whitespaces).isEmpty || !claudeAvailable)
                 .keyboardShortcut(.return, modifiers: [.command])
             }
             .padding(.horizontal, 14)
@@ -284,8 +278,7 @@ struct AskView: View {
         if !conversation.incognito { model.recordPrompt(conversation.input) }
         let pastes = conversation.pasted
         conversation.pasted = []
-        conversation.ask(PastedText.message(typed: conversation.input, pastes: pastes), model: model,
-                         shown: pastes.isEmpty ? nil : PastedText.display(typed: conversation.input, pastes: pastes))
+        conversation.ask(PastedText.message(withTokens: conversation.input, pastes: pastes), model: model)
     }
 
     private var claudeAvailable: Bool { if case .found = model.claudeAvailability { return true } else { return false } }
@@ -347,7 +340,7 @@ struct AskTurnView: View {
             HStack(alignment: .top) {
                 Spacer(minLength: 60)
                 VStack(alignment: .trailing, spacing: 3) {
-                    Text(turn.question)
+                    PastedAwareText(text: turn.question)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
                         .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 12))

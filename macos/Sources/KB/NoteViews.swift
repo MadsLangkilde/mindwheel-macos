@@ -291,49 +291,62 @@ struct SuggestionCards: View {
         }
     }
 
+    /// The title line, one line of what it says, and Add and Dismiss under it. A note to work in shows only after
+    /// "Add with a Note…".
     private func card(_ e: KBEntry) -> some View {
-        let note = notes[e.id, default: ""]
+        let note = notes[e.id]
         let adding = model.addingSuggestions.contains(e.id)
-        let hasNote = !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasNote = !(note ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let detail = e.summary.isEmpty ? (e.reason ?? "") : e.summary
+        let more = [e.summary, e.reason ?? ""].filter { !$0.isEmpty }.joined(separator: "\n\n")
         return VStack(alignment: .leading, spacing: 6) {
-            AdaptiveCardLayout(spacing: 10, stackedSpacing: 6, minInfoWidth: 200) {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        if let s = e.proposedSection { SectionChip(section: s) }
-                        Text(e.title).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
-                    }
-                    if !e.summary.isEmpty {
-                        Text(e.summary).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                    if let r = e.reason, !r.isEmpty {
-                        Text(r).font(.caption).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-                .onTapGesture { model.selectEntry(e.id) }
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    if adding { ProgressView().controlSize(.small) }
-                    Button(hasNote ? "Add with Note" : "Add") { add(e) }
-                        .buttonStyle(.borderedProminent).controlSize(.small)
-                        .help(hasNote ? "\(Brain.name) works your note into it, then it is added" : "Add it as it is")
-                    Button("Dismiss") { model.rejectInbox([e.id]) }.controlSize(.small)
+                    if let s = e.proposedSection { SectionChip(section: s) }
+                    Text(e.title).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
                 }
-                .fixedSize()
-                .disabled(adding)
+                if !detail.isEmpty {
+                    Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                }
             }
-            TextField("Note to work in when adding (optional)", text: Binding(
-                get: { notes[e.id, default: ""] }, set: { notes[e.id] = $0 }), axis: .vertical)
-                .textFieldStyle(.roundedBorder)
-                .font(.callout)
-                .lineLimit(1...6)
-                .disabled(adding)
-                .onSubmit { if hasNote { add(e) } }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { model.selectEntry(e.id) }
+            .help(more)
+            if let note {
+                TextField("Note to work in when adding", text: Binding(
+                    get: { note }, set: { notes[e.id] = $0 }), axis: .vertical)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.callout)
+                    .lineLimit(1...6)
+                    .disabled(adding)
+                    .onSubmit { if hasNote { add(e) } }
+            }
+            ChipRow {
+                Button(hasNote ? "Add with Note" : "Add") { add(e) }
+                    .buttonStyle(.borderedProminent)
+                    .help(hasNote ? "\(Brain.name) works your note into it, then it is added" : "Add it as it is")
+                Button("Dismiss") { model.rejectInbox([e.id]) }
+                if note == nil {
+                    Button("Add with a Note…") { notes[e.id] = "" }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                        .font(.caption)
+                } else {
+                    Button("No Note") { notes[e.id] = nil }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                        .font(.caption)
+                }
+                if adding { ProgressView().controlSize(.small) }
+            }
+            .controlSize(.small)
+            .disabled(adding)
         }
     }
 
     private func add(_ e: KBEntry) {
-        let note = notes[e.id, default: ""]
+        let note = notes[e.id] ?? ""
         model.addSuggestion(e, note: note) { added in if added { notes[e.id] = nil } }
     }
 }

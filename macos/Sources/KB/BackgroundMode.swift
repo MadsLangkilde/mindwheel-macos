@@ -166,7 +166,7 @@ struct MenuBarMenu: View {
         Divider()
         SettingsLink { Text("Settings…") }
         Button("Restart MindWheel") { model.restartApp() }
-        Button("Quit MindWheel") { NSApp.terminate(nil) }
+        Button("Quit MindWheel") { Task { await model.quit() } }
             .keyboardShortcut("q")
     }
 }

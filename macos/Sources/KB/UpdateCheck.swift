@@ -143,9 +143,13 @@ final class UpdateChecker {
             report(AppUpdateProgress(version: version, phase: .installing, message: "Installing MindWheel \(version)…"))
             pendingInstall = true
             report(AppUpdateProgress(version: version, phase: .restarting, message: "Restarting MindWheel to finish the update…"))
+            // The sheet closes through its binding first, so it can show again if the quit is called off.
+            let shown = self.offer
+            self.offer = nil
             let why = await restart()
             // Still running: the quit was called off.
             pendingInstall = false
+            self.offer = shown ?? offer
             try? FileManager.default.removeItem(at: AppUpdate.stagedURL(for: app))
             downloadError = why ?? "The update is called off because MindWheel didn't quit. Press Update and Restart again when you're ready."
             failed(downloadError ?? "")
@@ -461,16 +465,15 @@ struct UpdateSheet: View {
                         Button("Open the Product Page") { NSWorkspace.shared.open(UpdateCheck.productPage) }.buttonStyle(.link)
                     }
                 }
-                HStack(spacing: 10) {
+                FlowLayout(spacing: 10, lineSpacing: 8, centered: false) {
                     Button("Skip This Version") { updates.skip(offer) }
                         .help("MindWheel won't bring up \(offer.newest.version) again when it opens. Check for Updates… still shows it.")
-                    Spacer()
                     Button("Later") { updates.offer = nil; updates.downloadError = nil }
                         .keyboardShortcut(.cancelAction)
                     if offer.sha256 != nil, updates.cannotUpdateInPlace == nil {
                         Button("Download Only") { updates.download(offer) }
                             .help("Downloads it to your Downloads folder, checks it is the right file, and opens it")
-                        Button("Update and Restart") { updates.install(offer) { model.restartApp(); return nil } }
+                        Button("Update and Restart") { updates.install(offer) { await model.restart(); return nil } }
                             .keyboardShortcut(.defaultAction)
                             .help("Downloads it, checks it is the right file, replaces this MindWheel with it and opens it again")
                     } else {

@@ -31,6 +31,8 @@ public final class SessionHub {
     public var doneSince: [String: Date]?
     /// Background sessions a session's command started, still to show up in `claude agents` (`SessionBackground`).
     @ObservationIgnored var backgroundSpawns: [BackgroundSpawn] = []
+    /// Where a session's work never offers a folder to add: dependency, build, cache and temporary folders.
+    @ObservationIgnored public var toolingFolders = ForeignFolders.Tooling.standard
     @ObservationIgnored var backgroundChecked = Date.distantPast
     @ObservationIgnored var backgroundChecking = false
     /// How many of each session's conversation lines were looked through for `claude --bg` commands.
@@ -272,7 +274,6 @@ public final class SessionHub {
         }
         if ChatSender.isTheUser(from), !trimmed.hasPrefix("[From ") {
             s.backgroundNudges = 0
-            noteFolders(ForeignFolders.paths(inText: trimmed), in: s)
             settleOverviewAsk(s, answer: display ?? trimmed)
             settleQuestions(around: s)
             engine.factories.answeredInSession(s.id, display ?? trimmed)
@@ -356,7 +357,7 @@ public final class SessionHub {
         if !files.isEmpty, !listed { message = AttachmentPrompt.text(message, attachments: files, inline: inline) }
         if trimmed.isEmpty { trimmed = files.count == 1 ? files[0].name : "\(files.count) files" }
         if s.chat.items.filter({ $0.role == .user }).isEmpty, s.title == "New session" {
-            let first = (display ?? trimmed).components(separatedBy: "\n")[0]
+            let first = PastedText.plain(display ?? trimmed).components(separatedBy: "\n")[0]
             s.title = first.count > 60 ? String(first.prefix(57)) + "…" : first
         }
         if !alreadyShown { onSent?(s, files) }

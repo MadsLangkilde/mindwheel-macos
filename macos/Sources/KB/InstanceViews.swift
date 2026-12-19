@@ -46,12 +46,20 @@ extension AppModel {
         }
         pendingInstance = target
         relaunchInBackground = BackgroundMode.keepsRunning && !BackgroundMode.hasOpenWindow()
-        NSApp.terminate(nil)
+        Task {
+            await quit()
+            pendingInstance = nil
+        }
     }
 
     /// Quits MindWheel and opens it again as it was: with its window, or in the background when none was open. Asks
     /// first when sessions are working, since they stop.
     func restartApp(askFirst: Bool = true) {
+        Task { await restart(askFirst: askFirst) }
+    }
+
+    /// `restartApp`, returning only when MindWheel didn't quit.
+    func restart(askFirst: Bool = true) async {
         if askFirst {
             let busy = engine.sessions.list.filter { $0.chat.isBusy }.count
             if busy > 0 {
@@ -65,6 +73,19 @@ extension AppModel {
         }
         restarting = true
         relaunchInBackground = BackgroundMode.keepsRunning && !BackgroundMode.hasOpenWindow()
+        await quit()
+        restarting = false
+    }
+
+    /// Quits, returning only when the quit was called off. `NSApp.terminate` does nothing at all while a window has a
+    /// sheet open, so open sheets close first.
+    func quit() async {
+        for window in NSApp.windows {
+            if let sheet = window.attachedSheet { window.endSheet(sheet) }
+        }
+        for _ in 0..<40 where NSApp.windows.contains(where: { $0.attachedSheet != nil }) {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
         NSApp.terminate(nil)
     }
 

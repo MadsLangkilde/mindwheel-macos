@@ -934,6 +934,7 @@ struct SessionView: View {
                 .onChange(of: session.input) { old, new in
                     suggestionIndex = 0
                     if new.hasPrefix("/"), !old.hasPrefix("/") { loadSkills() }
+                    if let fixed = PastedTokens.repair(old: old, new: new, pastes: session.pastedTexts) { session.input = fixed }
                 }
                 .onChange(of: model.skillsRevision) { _, _ in loadSkills() }
                 .onChange(of: session.chat.commandInfos) { _, _ in loadSkills() }
@@ -955,8 +956,7 @@ struct SessionView: View {
                 Image(systemName: "arrow.up.circle.fill").font(.title2)
             }
             .buttonStyle(.borderless)
-            .disabled((session.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && session.pendingAttachments.isEmpty
-                       && session.pastedTexts.isEmpty)
+            .disabled((session.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && session.pendingAttachments.isEmpty)
                       || model.engine.usage.limit != nil)
             .keyboardShortcut(.return, modifiers: [.command])
             .padding(.bottom, 10)
@@ -992,7 +992,7 @@ struct SessionView: View {
         let files = session.pendingAttachments
         let pastes = session.pastedTexts
         let typed = session.input
-        let full = PastedText.message(typed: typed, pastes: pastes)
+        let full = PastedText.message(withTokens: typed, pastes: pastes)
         if !session.isIncognito { model.recordPrompt(typed) }
         session.pastedTexts = []
         if session.role == .overseer {
@@ -1006,7 +1006,7 @@ struct SessionView: View {
             session.input = ""
             model.engine.sessions.answerOverviewAsk(session, full)
         } else {
-            model.send(full, in: session, display: pastes.isEmpty ? nil : PastedText.display(typed: typed, pastes: pastes), attachments: files)
+            model.send(full, in: session, attachments: files)
             model.userAnswered(session, full)
         }
     }
@@ -1166,17 +1166,10 @@ struct UserMessageView: View {
                         .help("Said out loud")
                 }
                 Group {
-                    if let c = SlashCommands.leading(text), !c.rest.contains("\n") {
-                        Text((Self.commandPill(c.command) + Self.linked(c.rest)).highlighting(highlight)).textSelection(.enabled)
-                    } else if let c = SlashCommands.leading(text) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(Self.commandPill(c.command).highlighting(highlight)).textSelection(.enabled)
-                            MarkdownDocument(text: c.rest.trimmingCharacters(in: .whitespacesAndNewlines))
-                        }
-                    } else if Self.isPlain(text) {
-                        Text(Self.linked(text).highlighting(highlight)).textSelection(.enabled)
+                    if PastedText.hasBlocks(text) {
+                        PastedSegments(message: text) { part($0) }
                     } else {
-                        MarkdownDocument(text: text)
+                        part(text)
                     }
                 }
                 .padding(.horizontal, 13)
@@ -1184,6 +1177,22 @@ struct UserMessageView: View {
                 .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
                 .fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
+
+    /// Text the user wrote: a slash command marked as one, plain text with its links, or Markdown.
+    @ViewBuilder private func part(_ text: String) -> some View {
+        if let c = SlashCommands.leading(text), !c.rest.contains("\n") {
+            Text((Self.commandPill(c.command) + Self.linked(c.rest)).highlighting(highlight)).textSelection(.enabled)
+        } else if let c = SlashCommands.leading(text) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(Self.commandPill(c.command).highlighting(highlight)).textSelection(.enabled)
+                MarkdownDocument(text: c.rest.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+        } else if Self.isPlain(text) {
+            Text(Self.linked(text).highlighting(highlight)).textSelection(.enabled)
+        } else {
+            MarkdownDocument(text: text)
         }
     }
 

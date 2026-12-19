@@ -12,7 +12,7 @@ final class SessionUIState {
     var input = ""
     /// Files and images waiting in the input box, sent with the next message.
     var pendingAttachments: [Attachment] = []
-    /// Long texts pasted into the input box, shown as chips and sent after what is typed.
+    /// Long texts pasted into the input box, each a token in `input` where it was pasted (`PastedText`).
     var pastedTexts: [PastedText] = []
     /// The research question shows under this Build session until the user answers it or writes again.
     var researchAskShown = false
@@ -194,8 +194,10 @@ extension AppModel {
     func cancelMessage(_ item: ClaudeChat.Item, in s: WorkSession) {
         guard let taken = engine.sessions.cancelMessage(item, in: s) else { return }
         s.pendingAttachments = taken.attachments + s.pendingAttachments.filter { !taken.attachments.contains($0) }
+        let back = PastedText.editable(taken.text, after: s.pastedTexts)
+        s.pastedTexts += back.pastes
         let current = s.input.trimmingCharacters(in: .whitespacesAndNewlines)
-        s.input = current.isEmpty ? taken.text : "\(taken.text)\n\n\(current)"
+        s.input = current.isEmpty ? back.text : "\(back.text)\n\n\(current)"
     }
 
     func retryLast(in s: WorkSession) { engine.sessions.retryLast(in: s) }

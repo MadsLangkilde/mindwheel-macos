@@ -46,7 +46,7 @@ final class MacAppUpdater: AppUpdating {
             if let why = self.unsavedChanges(model) { return why }
             // The restarting event goes out to the phones first.
             try? await Task.sleep(for: .milliseconds(800))
-            model.restartApp(askFirst: false)
+            await model.restart(askFirst: false)
             return nil
         }
     }

@@ -1,8 +1,9 @@
 import Foundation
 import KBCore
 
-/// A session working in a repository that isn't a project in MindWheel: it offers to add it, as a project of its
-/// own and, when a scope is chosen, shown in that scope too.
+/// A session working in a repository that isn't a project in MindWheel (editing, writing, or running git or a build
+/// there; reading isn't working: `ForeignFolders.workPaths`): it offers to add it, as a project of its own and, when
+/// a scope is chosen, shown in that scope too. Dependency, build, cache and temporary folders are never offered.
 extension SessionHub {
     public static let foldersDeclinedKey = "foreignFoldersDeclined"
 
@@ -10,9 +11,9 @@ extension SessionHub {
         guard s.foreignFolder == nil, s.role != .overseer, s.background == nil, !paths.isEmpty else { return }
         let declined = Set(defaults.stringArray(forKey: Self.foldersDeclinedKey) ?? [])
         let projectPaths = engine.index.projects.flatMap(\.paths)
-        for p in paths {
+        for p in paths where !toolingFolders.contains(p) {
             // A worktree or numbered copy is its repository: one question, and one answer, for all of them.
-            guard let found = ForeignFolders.repository(of: p) else { continue }
+            guard let found = ForeignFolders.repository(of: p), !toolingFolders.contains(found) else { continue }
             let repo = ForeignFolders.mainRepository(of: found, projectPaths: projectPaths)
             guard !s.foldersSeen.contains(repo) else { continue }
             s.foldersSeen.insert(repo)

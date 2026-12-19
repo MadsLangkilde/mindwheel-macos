@@ -266,13 +266,13 @@ struct CodeBlock: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             Divider()
-            ScrollView(.horizontal, showsIndicators: false) {
-                Text(AttributedString(code).highlighting(highlight))
-                    .font(.system(.callout, design: .monospaced))
-                    .textSelection(.enabled)
-                    .padding(10)
-                    .fixedSize(horizontal: true, vertical: true)
-            }
+            // Long lines wrap: sideways scrolling cut lines off at the edges.
+            Text(AttributedString(code).highlighting(highlight))
+                .font(.system(.callout, design: .monospaced))
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10)
         }
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.08)))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.secondary.opacity(0.15)))

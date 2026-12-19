@@ -10,9 +10,86 @@ import Testing
         #expect(ForeignFolders.paths(tool: "Bash", input: ["command": "cd /work/other && git status; git -C ~/x log"]) == ["/work/other", "~/x"])
     }
 
-    @Test func messagesNamePaths() {
-        #expect(ForeignFolders.paths(inText: "Please look at ~/projects/other-app, and fix /work/x/y.") == ["~/projects/other-app", "/work/x/y"])
-        #expect(ForeignFolders.paths(inText: "use a/b and / alone").isEmpty)
+    @Test func readingIsNotWorking() {
+        for tool in ["Read", "Grep", "Glob", "LS"] {
+            #expect(ForeignFolders.workPaths(tool: tool, input: ["file_path": "/work/other/a.swift", "path": "/work/other"]).isEmpty)
+        }
+        #expect(ForeignFolders.workPaths(tool: "Edit", input: ["file_path": "/work/other/a.swift"]) == ["/work/other/a.swift"])
+        #expect(ForeignFolders.workPaths(tool: "Write", input: ["file_path": "/work/other/b.swift"]) == ["/work/other/b.swift"])
+        let reading = [
+            "cd /work/other && grep -rn \"login|signIn\" Sources | head -20",
+            "cat /work/other/Package.swift",
+            "ls -la /work/other 2>/dev/null; find /work/other -name '*.swift' | wc -l",
+            "cd /work/other && sed -n 1,40p README.md 2>&1",
+            "cd /work/other",
+        ]
+        for command in reading {
+            #expect(ForeignFolders.isReadOnly(command), "\(command)")
+            #expect(ForeignFolders.workPaths(tool: "Bash", input: ["command": command]).isEmpty, "\(command)")
+        }
+        #expect(ForeignFolders.workPaths(tool: "Bash", input: ["command": "cd /work/other && git status"]) == ["/work/other"])
+        #expect(ForeignFolders.workPaths(tool: "Bash", input: ["command": "git -C /work/other log -1"]) == ["/work/other"])
+        #expect(ForeignFolders.workPaths(tool: "Bash", input: ["command": "cd /work/other && swift build"]) == ["/work/other"])
+        #expect(ForeignFolders.workPaths(tool: "Bash", input: ["command": "echo x > /work/other/notes.txt"]) == ["/work/other/notes.txt"])
+        #expect(!ForeignFolders.isReadOnly("sed -i '' s/a/b/ /work/other/a.swift"))
+        #expect(!ForeignFolders.isReadOnly("find /work/other -name '*.orig' -delete"))
+        #expect(!ForeignFolders.isReadOnly("cd /work/other && xcodebuild -scheme ShopApp build"))
+    }
+
+    @Test func dependencyBuildAndCacheFoldersAreNeverProjects() {
+        let rules = ForeignFolders.Tooling(home: "/Users/someone")
+        let never = [
+            // The exact shape of a Swift package Xcode checked out for a project.
+            "/Users/someone/Library/Developer/Xcode/DerivedData/ShopApp-abcdefghijklmnopqrstuvwxyzab/SourcePackages/checkouts/shop-sdk-ios",
+            "/Users/someone/Library/Developer/Xcode/DerivedData/ShopApp-abcdefghijklmnopqrstuvwxyzab/SourcePackages/checkouts/shop-sdk-ios/Sources/Login.swift",
+            "/Users/someone/Library/Caches/org.example.tool/repo",
+            "/Users/someone/Library/Application Support/Tool/repo",
+            "/tmp/build-1/repo", "/private/var/folders/ab/xyz/T/repo", "/var/folders/ab/xyz/T/repo",
+            "/Users/someone/projects/shop-web/node_modules/left-pad",
+            "/Users/someone/projects/shop-kit/.build/checkouts/swift-log",
+            "/Users/someone/projects/shop-kit/.build/debug",
+            "/Users/someone/projects/shop-app/build/SourcePackages/checkouts/shop-sdk-ios",
+            "/Users/someone/projects/shop-app/Pods/Alamofire",
+            "/Users/someone/projects/shop-app/Carthage/Checkouts/Lottie",
+            "/Users/someone/projects/shop-app/DerivedData/ShopApp-abc/Build",
+            "/Users/someone/.gradle/caches/modules-2/files-2.1/lib", "/Users/someone/.m2/repository/org/lib",
+            "/Users/someone/.cargo/registry/src/index/serde-1.0", "/Users/someone/go/pkg/mod/example.com/lib@v1",
+            "/Users/someone/projects/tool/.venv/lib/python3.12/site-packages/requests",
+            "/Users/someone/projects/tool/venv/bin", "/opt/python/lib/python3.12/site-packages/requests",
+            "/Users/someone/.cache/pre-commit/repo", "/Users/someone/.npm/_cacache", "/Users/someone/.pub-cache/hosted/lib",
+        ]
+        for p in never { #expect(rules.contains(p), "\(p)") }
+        let fine = [
+            "/Users/someone/projects/shop-app", "/Users/someone/projects/venv-tools", "/Users/someone/projects/node_modules_guide",
+            "/Users/someone/Library/CloudStorage/OneDrive-Shop/repos/shop-app",
+            "/Users/someone/Library/Mobile Documents/com~apple~CloudDocs/shop-app", "/work/shop-app",
+        ]
+        for p in fine { #expect(!rules.contains(p), "\(p)") }
+        #expect(!ForeignFolders.Tooling(home: "/Users/someone", temporary: []).contains("/tmp/build-1/repo"))
+    }
+
+    @Test func derivedDataBelongsToTheProjectItWasBuiltFrom() throws {
+        let (root, app) = try Self.makeRepo()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let derived = root.appendingPathComponent("DerivedData/ShopApp-abcdefghijklmnopqrstuvwxyzab")
+        let checkout = derived.appendingPathComponent("SourcePackages/checkouts/shop-sdk-ios")
+        try FileManager.default.createDirectory(at: checkout.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        let plist: [String: Any] = ["WorkspacePath": app.appendingPathComponent("ShopApp/ShopApp.xcodeproj").path]
+        try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+            .write(to: derived.appendingPathComponent("info.plist"))
+        #expect(ForeignFolders.xcodeSource(of: checkout.path) == app.appendingPathComponent("ShopApp/ShopApp.xcodeproj").path)
+        let found = try #require(ForeignFolders.repository(of: checkout.appendingPathComponent("Sources/Login.swift").path))
+        #expect(found == ForeignFolders.standard(checkout.path))
+        #expect(ForeignFolders.mainRepository(of: found) == ForeignFolders.real(app.path))
+        #expect(!ForeignFolders.isNew(found, projectPaths: [app.path], sessionFolder: "/elsewhere", kbRoot: "/kb", declined: []))
+        #expect(ForeignFolders.xcodeSource(of: app.path) == nil)
+    }
+
+    @Test func aFolderIsNamedShortlyWithItsParent() {
+        let p = "/Users/someone/Library/Developer/Xcode/DerivedData/ShopApp-abc/SourcePackages/checkouts/shop-sdk-ios"
+        #expect(ForeignFolders.shortName(p, home: "/Users/someone") == ("shop-sdk-ios", "…/checkouts"))
+        #expect(ForeignFolders.shortName("/Users/someone/projects/shop-app", home: "/Users/someone") == ("shop-app", "~/projects"))
+        #expect(ForeignFolders.shortName("/work/shop-app", home: "/Users/someone") == ("shop-app", "/work"))
     }
 
     @Test func theRepositoryIsTheNearestFolderWithGit() {
@@ -114,9 +191,11 @@ import Testing
         #expect(ForeignFolders.isNew(app.path, projectPaths: [], sessionFolder: "/elsewhere", kbRoot: "/kb", declined: ["/work/other"]))
     }
 
-    @Test func theStreamCarriesToolPaths() {
-        let line = #"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit","input":{"file_path":"/work/other/a.swift"}}]}}"#
-        #expect(ClaudeStreamLine.parse(line).contains(.toolPaths(["/work/other/a.swift"])))
+    @Test func theStreamCarriesToolPathsOnlyForWork() {
+        let edit = #"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit","input":{"file_path":"/work/other/a.swift"}}]}}"#
+        #expect(ClaudeStreamLine.parse(edit).contains(.toolPaths(["/work/other/a.swift"])))
+        let read = #"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"/work/other/a.swift"}}]}}"#
+        #expect(!ClaudeStreamLine.parse(read).contains { if case .toolPaths = $0 { true } else { false } })
     }
 }
 

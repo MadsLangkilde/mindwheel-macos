@@ -26,6 +26,8 @@ import Testing
         engine.isolate(in: root.appendingPathComponent("data"))
         engine.reload()
         engine.sessions.claudeProjects = root.appendingPathComponent("claude-projects")
+        // The tests' repositories are in the temporary folder, which is never offered otherwise.
+        engine.sessions.toolingFolders.temporary = []
         return engine
     }
 
@@ -154,6 +156,60 @@ import Testing
         let added = try #require(engine.index.projects.first { $0.paths.contains { KBConfig.expandTilde($0) == other.path } })
         #expect(added.title == "Other-app")
         // Known now: not offered again.
+        let t = hub.newSession(title: "More", project: "alpha", show: false, space: .build)
+        hub.noteFolders([other.path], in: t)
+        #expect(t.foreignFolder == nil)
+    }
+
+    @Test func readingInAnotherRepositoryDoesNotAskButWorkingThereDoes() async throws {
+        let engine = try makeEngine()
+        let hub = engine.sessions
+        let other = FileManager.default.temporaryDirectory.appendingPathComponent("kb-other-\(UUID().uuidString)/shop-sdk")
+        defer { try? FileManager.default.removeItem(at: other.deletingLastPathComponent()) }
+        try FileManager.default.createDirectory(at: other.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        func toolUse(_ name: String, _ input: [String: String]) throws -> String {
+            let block: [String: Any] = ["type": "tool_use", "name": name, "input": input]
+            let line: [String: Any] = ["type": "assistant", "message": ["content": [block]]]
+            return String(decoding: try JSONSerialization.data(withJSONObject: line), as: UTF8.self)
+        }
+        func run(_ lines: [String], in s: WorkSession) {
+            for line in lines {
+                for case .toolPaths(let paths) in ClaudeStreamLine.parse(line) { hub.noteFolders(paths, in: s) }
+            }
+        }
+        let s = hub.newSession(title: "Question", project: "alpha", show: false, space: .build)
+        run([
+            try toolUse("Read", ["file_path": other.appendingPathComponent("Sources/Login.swift").path]),
+            try toolUse("Grep", ["pattern": "signIn", "path": other.path]),
+            try toolUse("Glob", ["pattern": "**/*.swift", "path": other.path]),
+            try toolUse("Bash", ["command": "cd \(other.path) && grep -rn signIn Sources | head"]),
+            try toolUse("Bash", ["command": "cat \(other.path)/Package.swift"]),
+        ], in: s)
+        #expect(s.foreignFolder == nil)
+        run([try toolUse("Edit", ["file_path": other.appendingPathComponent("Sources/Login.swift").path])], in: s)
+        #expect(s.foreignFolder == other.path)
+        let t = hub.newSession(title: "Build", project: "alpha", show: false, space: .build)
+        run([try toolUse("Bash", ["command": "cd \(other.path) && git status"])], in: t)
+        #expect(t.foreignFolder == other.path)
+    }
+
+    @Test func dependencyCheckoutsAreNeverOffered() async throws {
+        let engine = try makeEngine()
+        let hub = engine.sessions
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("kb-derived-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let checkout = root.appendingPathComponent("DerivedData/ShopApp-abcdefghijklmnop/SourcePackages/checkouts/shop-sdk-ios")
+        let module = root.appendingPathComponent("shop-web/node_modules/left-pad")
+        for dir in [checkout, module] {
+            try FileManager.default.createDirectory(at: dir.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        }
+        let s = hub.newSession(title: "Work", project: "alpha", show: false, space: .build)
+        hub.noteFolders([checkout.appendingPathComponent("Sources/Login.swift").path, module.appendingPathComponent("index.js").path], in: s)
+        #expect(s.foreignFolder == nil)
+        // The temporary folder itself is never offered either.
+        hub.toolingFolders = .standard
+        let other = root.appendingPathComponent("plain-repo")
+        try FileManager.default.createDirectory(at: other.appendingPathComponent(".git"), withIntermediateDirectories: true)
         let t = hub.newSession(title: "More", project: "alpha", show: false, space: .build)
         hub.noteFolders([other.path], in: t)
         #expect(t.foreignFolder == nil)
