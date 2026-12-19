@@ -77,7 +77,7 @@ public struct PastedText: Equatable, Hashable, Sendable, Identifiable {
             while after.hasPrefix(" ") || after.hasPrefix("\t") { after.removeFirst() }
             let lead = before.isEmpty || before.hasSuffix("\n") ? "" : "\n"
             let trail = after.isEmpty || after.hasPrefix("\n") ? "" : "\n"
-            out = before + lead + p.block + trail + after
+            out = String(before) + lead + p.block + trail + String(after)
         }
         return out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
