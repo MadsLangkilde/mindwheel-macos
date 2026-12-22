@@ -110,6 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model?.askConversations.values.forEach { $0.chat.stop() }
         model?.testing.stopServers()
         model?.engine.sessions.forgetIncognito()
+        model?.engine.sessions.flush()
         model?.relaunchIfAsked()
     }
 
@@ -156,6 +157,7 @@ struct KBApp: App {
         Window("MindWheel", id: "main") {
             ContentView()
                 .linkChoices()
+                .calmMotionFromModel()
                 .environment(model)
                 .onAppear { delegate.model = model }
                 .onOpenURL { model.handle(url: $0) }
@@ -185,6 +187,7 @@ struct KBApp: App {
             SessionWindow(id: id ?? "")
                 .modifier(ThemedWindow())
                 .linkChoices()
+                .calmMotionFromModel()
                 .environment(model)
                 .frame(minWidth: 360, minHeight: 360)
         }

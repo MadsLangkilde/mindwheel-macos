@@ -1,19 +1,20 @@
 import Foundation
 import KBCore
 
-/// Keeps each working session's `progress` current: after it has said something new, at most every half minute per
+/// Keeps each working session's `progress` current: after it has said something new, at most every two minutes per
 /// session and one look at a time, Claude reads the task, the skill's procedure and the latest of the conversation.
 extension SessionHub {
-    static let progressInterval: TimeInterval = 30
+    /// Each look runs Claude, so not too often, and less while MindWheel calms down.
+    static let progressInterval: TimeInterval = 120
 
     /// The session whose progress to look at next: the one that has gone longest without a look.
     func progressCandidate(now: Date = Date()) -> WorkSession? {
         list.filter { s in
             s.background == nil && s.role != .overseer && !sessionArchived(s) && !s.isEmptyDraft
                 && now.timeIntervalSince(s.updated) < 1_800
-                && s.chat.items.filter { $0.role == .assistant }.count >= 2
                 && s.chat.items.count > s.progressSeen
-                && now.timeIntervalSince(s.progressAt) > Self.progressInterval
+                && now.timeIntervalSince(s.progressAt) > Self.progressInterval * engine.calmFactor
+                && s.chat.items.lazy.filter { $0.role == .assistant }.prefix(2).count >= 2
                 && (s.chat.isBusy || s.progress == nil || s.progress?.done == false)
         }.min { $0.progressAt < $1.progressAt }
     }

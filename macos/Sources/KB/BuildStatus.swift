@@ -242,10 +242,11 @@ struct SessionTitleBlock: View {
 /// "Working", small and green, in the corner of a session that is working.
 struct WorkingWord: View {
     var body: some View {
-        Pulsing(duration: 1.1) { pulse in
+        HStack(spacing: 4) {
+            PulseDot(color: .systemGreen, size: 5, duration: 1.1, dim: 0.3)
             Text("Working")
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(Color.green.opacity(pulse ? 1 : 0.55))
+                .foregroundStyle(Color.green)
                 .fixedSize()
         }
         .help("\(Brain.name) is working in this session now")
@@ -321,49 +322,24 @@ struct NoSystemSelection: NSViewRepresentable {
     }
 }
 
-/// Waves of green light that start at the left edge and fade as they run across.
+/// Waves of green light that start at the left edge and fade as they run across. Core Animation moves the light, so
+/// a working row costs the main thread nothing per frame; in a list, a SwiftUI animation laid the window out each frame.
 struct RunningShimmer: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.calmMotion) private var calm
     var selected = false
-    private static let period = 2.6
     /// The system's grey for a selected row, solid.
     static let selectedFill = Color(nsColor: .unemphasizedSelectedContentBackgroundColor)
 
     var body: some View {
-        content
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .allowsHitTesting(false)
-    }
-
-    @ViewBuilder private var content: some View {
-        if reduceMotion {
+        ZStack {
             base
-        } else {
-            SwiftUI.TimelineView(.animation) { tl in
-                wave(Self.phase(tl.date))
+            if !reduceMotion && !calm {
+                ShimmerBand(alpha: selected ? 0.34 : 0.26)
             }
         }
-    }
-
-    private static func phase(_ date: Date) -> Double {
-        date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period
-    }
-
-    private func wave(_ t: Double) -> some View {
-        GeometryReader { g in
-            let band = max(g.size.width * 0.55, 80)
-            ZStack(alignment: .leading) {
-                base
-                let light = Color.green.opacity(selected ? 0.34 : 0.26)
-                LinearGradient(stops: [Gradient.Stop(color: light.opacity(0), location: 0),
-                                       Gradient.Stop(color: light, location: 0.5),
-                                       Gradient.Stop(color: light.opacity(0), location: 1)],
-                               startPoint: .leading, endPoint: .trailing)
-                    .frame(width: band)
-                    .offset(x: -band + (g.size.width + band) * t)
-                    .opacity(1 - t * 0.75)
-            }
-        }
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .allowsHitTesting(false)
     }
 
     @ViewBuilder private var base: some View {
@@ -374,6 +350,86 @@ struct RunningShimmer: View {
             }
         } else {
             LinearGradient(colors: [.green.opacity(0.13), .green.opacity(0.03)], startPoint: .leading, endPoint: .trailing)
+        }
+    }
+}
+
+/// The band of light, a gradient layer that Core Animation runs across the view for ever. Every row's band is in the
+/// same phase, so the waves of several working rows move together.
+private struct ShimmerBand: NSViewRepresentable {
+    let alpha: CGFloat
+    static let period: CFTimeInterval = 2.6
+
+    func makeNSView(context: Context) -> BandView { BandView(alpha: alpha) }
+    func updateNSView(_ view: BandView, context: Context) { view.alpha = alpha }
+
+    final class BandView: NSView {
+        private let band = CAGradientLayer()
+        private var laidOut: CGSize = .zero
+        var alpha: CGFloat { didSet { if alpha != oldValue { paint() } } }
+
+        init(alpha: CGFloat) {
+            self.alpha = alpha
+            super.init(frame: .zero)
+            wantsLayer = true
+            layer?.masksToBounds = true
+            layer?.cornerRadius = 10
+            layer?.cornerCurve = .continuous
+            band.startPoint = CGPoint(x: 0, y: 0.5)
+            band.endPoint = CGPoint(x: 1, y: 0.5)
+            band.locations = [0, 0.5, 1]
+            layer?.addSublayer(band)
+            paint()
+        }
+
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidChangeEffectiveAppearance() {
+            super.viewDidChangeEffectiveAppearance()
+            paint()
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            laidOut = .zero
+            needsLayout = true
+        }
+
+        override func layout() {
+            super.layout()
+            guard window != nil, bounds.width > 0, bounds.size != laidOut else { return }
+            laidOut = bounds.size
+            run()
+        }
+
+        private func paint() {
+            let green = NSColor.systemGreen
+            band.colors = [green.withAlphaComponent(0).cgColor, green.withAlphaComponent(alpha).cgColor, green.withAlphaComponent(0).cgColor]
+        }
+
+        private func run() {
+            let w = bounds.width
+            let bandWidth = max(w * 0.55, 80)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            band.removeAllAnimations()
+            band.frame = CGRect(x: -bandWidth, y: 0, width: bandWidth, height: bounds.height)
+            CATransaction.commit()
+            let move = CABasicAnimation(keyPath: "position.x")
+            move.fromValue = -bandWidth / 2
+            move.toValue = w + bandWidth / 2
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 1
+            fade.toValue = 0.25
+            let wave = CAAnimationGroup()
+            wave.animations = [move, fade]
+            wave.duration = ShimmerBand.period
+            wave.repeatCount = .infinity
+            let now = CACurrentMediaTime()
+            wave.beginTime = band.convertTime(now, from: nil) - now.truncatingRemainder(dividingBy: ShimmerBand.period)
+            band.add(wave, forKey: "wave")
         }
     }
 }

@@ -315,7 +315,6 @@ public enum SessionStore {
         let kept = (research + rest).sorted { $0.updated > $1.updated }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try encoder.encode(Array(kept)).write(to: url, options: .atomic)
     }

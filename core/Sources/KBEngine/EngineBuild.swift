@@ -8,6 +8,14 @@ extension MindWheelEngine {
 
     /// Tells the user something: the desktop shells' notice bar, and the host's own (`onReport`).
     public func report(_ text: String, error: Bool = false) {
+        // Something ran before `claude` was looked for: it is said only if it then isn't found.
+        if !toolsResolved, text == claudeMissingExplanation {
+            whenToolsResolved { [weak self] in
+                guard let self, claudeExecutable == nil else { return }
+                report(claudeMissingExplanation, error: true)
+            }
+            return
+        }
         tell(text)
         onReport?(text, error)
         notify(.errors, title: error ? "MindWheel ran into a problem" : "MindWheel", body: text, action: nil)

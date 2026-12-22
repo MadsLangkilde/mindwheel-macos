@@ -470,14 +470,14 @@ extension MindWheelEngine {
         return "\(prefs.remoteConfig(engine: voiceEngineChoice.engine()))|\(stamps.joined(separator: ","))"
     }
 
-    /// Checks every few seconds whether voice settings or keys changed, wherever they were changed, and tells phones.
+    /// Checks every ten seconds whether voice settings or keys changed, wherever they were changed, and tells phones.
     public func watchVoiceSettings() {
         voiceSignatureSeen = voiceSignature()
         // Starts reading the key in use now, so whoever is at the computer can allow it before a phone needs it.
         let prefs = VoicePreferences.load()
         if prefs.engine == .api, let provider = prefs.provider { Task { _ = await readVoiceKey(provider, wait: 0) } }
         voiceWatch?.invalidate()
-        voiceWatch = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+        voiceWatch = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkVoiceSettings() }
         }
     }

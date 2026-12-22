@@ -10,6 +10,8 @@ import Observation
 @MainActor
 @Observable
 public final class SessionHub {
+    /// Decides `FolderIntent` without asking Claude (tests).
+    @ObservationIgnored public var folderIntentJudge: ((_ repo: String, _ userMessages: [String]) -> Bool)?
     public static let sessionTools = ClaudeLaunch.bridgeTools + [
         "Skill", "TodoWrite", "WebFetch", "WebSearch", "Bash(git status:*)", "Bash(git diff:*)", "Bash(git branch:*)",
         "Bash(git show:*)", "Bash(ls:*)", "Bash(open:*)",
@@ -148,13 +150,39 @@ public final class SessionHub {
             wire(s)
         }
         if strategies.isEmpty { reloadStrategies() }
-        groupSessionsByWork()
     }
 
+    @ObservationIgnored private var pendingSave: Task<Void, Never>?
+    /// Writes sessions.json in order, off the main thread: the file grows to megabytes over a long run.
+    private static let writer = DispatchQueue(label: "mindwheel.sessions.save", qos: .utility)
+
+    /// Saves soon: the saves asked for within a second and a half become one write, made off the main thread.
     public func save() {
-        do { try SessionStore.save(list.filter { !$0.isEmptyDraft && SessionKeeping.persisted($0.keeping) }.map(\.record), to: storeURL) } catch {
-            ClaudeChat.log("sessions: save failed: \(error.localizedDescription)")
+        guard pendingSave == nil else { return }
+        pendingSave = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(1500))
+            guard let self, !Task.isCancelled else { return }
+            self.pendingSave = nil
+            self.write(wait: false)
         }
+    }
+
+    /// Saves now and waits until it is written: before quitting, and where the file is read right after.
+    public func flush() {
+        pendingSave?.cancel()
+        pendingSave = nil
+        write(wait: true)
+    }
+
+    private func write(wait: Bool) {
+        let records = list.filter { !$0.isEmptyDraft && SessionKeeping.persisted($0.keeping) }.map(\.record)
+        let url = storeURL
+        let work: @Sendable () -> Void = {
+            do { try SessionStore.save(records, to: url) } catch {
+                ClaudeChat.log("sessions: save failed: \(error.localizedDescription)")
+            }
+        }
+        if wait { Self.writer.sync(execute: work) } else { Self.writer.async(execute: work) }
     }
 
     public func session(_ id: String?) -> WorkSession? {
@@ -265,6 +293,13 @@ public final class SessionHub {
                       spoken: Bool, from: String?, shown alreadyShown: Bool) {
         var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty || !files.isEmpty else { return }
+        guard engine.toolsResolved else {
+            engine.whenToolsResolved { [weak self] in
+                self?.send(text, in: s, display: display, attachments: files, listed: listed, spoken: spoken, from: from,
+                           shown: alreadyShown)
+            }
+            return
+        }
         if s.background != nil {
             let paths = files.map(\.path)
             if !paths.isEmpty, !listed { trimmed += "\n\n" + paths.joined(separator: "\n") }
@@ -277,6 +312,9 @@ public final class SessionHub {
             settleOverviewAsk(s, answer: display ?? trimmed)
             settleQuestions(around: s)
             engine.factories.answeredInSession(s.id, display ?? trimmed)
+            if !s.folderCandidates.isEmpty {
+                DispatchQueue.main.async { [weak self, weak s] in if let s { self?.checkFolderIntent(s) } }
+            }
         }
         if let limit = engine.usage.limit {
             // Nothing gets through until the limit resets; then it goes out after the session carries on.
@@ -396,6 +434,10 @@ public final class SessionHub {
 
     @discardableResult
     func startProcess(for s: WorkSession) -> Bool {
+        guard engine.toolsResolved else {
+            engine.whenToolsResolved { [weak self] in self?.startProcess(for: s) }
+            return false
+        }
         let resume = s.claudeSessionID != nil && !s.transcriptMissing
         let sid = resume ? s.claudeSessionID ?? "" : UUID().uuidString.lowercased()
         let root = engine.rootURL

@@ -89,7 +89,6 @@ public final class TrackerCache {
                 if let after = myWork { engine.trackerFlow.myWorkChanged(before: before, after: after) }
                 myWorkError = nil
                 myWorkFetched = Date()
-                engine.sessions.groupSessionsByWork()
             } catch {
                 myWorkError = error.localizedDescription
                 if KBCLIError.isConnectionProblem(error.localizedDescription) { retryMyWork() }
@@ -128,7 +127,6 @@ public final class TrackerCache {
                 engine.trackerFlow.pullRequestsChanged(before: first ? nil : before, after: pullRequests?.prs ?? [])
                 pullRequestsError = nil
                 pullRequestsFetched = Date()
-                engine.sessions.groupSessionsByWork()
                 engine.sessions.reportStuckPRs()
                 engine.sessions.askFinishedSessions()
                 retryExpiredBuilds()

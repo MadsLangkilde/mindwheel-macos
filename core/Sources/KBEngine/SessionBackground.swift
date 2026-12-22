@@ -25,7 +25,7 @@ extension SessionHub {
         let unread = backgroundChecked == .distantPast && !backgroundMembers.isEmpty
         let expected = backgroundSpawns.contains { !$0.anyTime }
         guard expected || alive || unread || backgroundSpawns.contains(where: \.anyTime), !backgroundChecking,
-              now.timeIntervalSince(backgroundChecked) > (expected ? 3 : 8) else { return }
+              now.timeIntervalSince(backgroundChecked) > (expected ? 4 : 20) * engine.calmFactor else { return }
         backgroundChecking = true
         Task { @MainActor [weak self] in
             guard let self else { return }

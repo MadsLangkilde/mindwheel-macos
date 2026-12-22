@@ -40,8 +40,11 @@ extension AppModel {
 
     func resolveShell() {
         engine.resolveTools { [weak self] in
-            self?.checkConnectors(force: true)
-            self?.startBackgroundWork()
+            guard let self else { return }
+            // Nothing is said while looking; only a `claude` that isn't there (onboarding says so itself).
+            if case .missing = claudeAvailability, !showOnboarding { errorMessage = claudeMissingExplanation }
+            checkConnectors(force: true)
+            startBackgroundWork()
         }
     }
 

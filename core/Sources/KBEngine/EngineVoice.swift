@@ -49,7 +49,7 @@ extension MindWheelEngine {
     public var claudeExecutable: URL? { shell?.claude }
 
     public var claudeMissingExplanation: String {
-        guard shell != nil else { return "Looking for the claude CLI…" }
+        guard toolsResolved else { return "MindWheel is still starting. Try again in a moment." }
         #if os(Windows)
         return "Claude Code wasn't found (claude.exe on PATH or in %USERPROFILE%\\.local\\bin). Install Claude Code and Git for Windows, then start MindWheel again."
         #else

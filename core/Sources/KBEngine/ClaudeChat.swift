@@ -392,8 +392,10 @@ public final class ClaudeChat {
     }
 
     /// Diagnostics: `KB_CLAUDE_LOG=<file>` appends every session event to that file.
-    public static func log(_ line: String) {
-        guard let path = ProcessInfo.processInfo.environment["KB_CLAUDE_LOG"], !path.isEmpty else { return }
+    /// The line is only built when logging is on.
+    nonisolated public static func log(_ line: @autoclosure () -> String) {
+        guard let path = logPath else { return }
+        let line = line()
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "HH:mm"
@@ -407,6 +409,11 @@ public final class ClaudeChat {
             FileManager.default.createFile(atPath: path, contents: data)
         }
     }
+
+    nonisolated private static let logPath: String? = {
+        let p = ProcessInfo.processInfo.environment["KB_CLAUDE_LOG"] ?? ""
+        return p.isEmpty ? nil : p
+    }()
 
     private var isHiddenTurn: Bool {
         currentTag.map { hiddenTags.contains($0) } ?? false

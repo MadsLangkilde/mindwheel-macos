@@ -98,6 +98,10 @@ public final class WorkSession: Identifiable {
     public var foreignFolder: String?
     /// Repositories already looked at for that offer.
     @ObservationIgnored var foldersSeen: Set<String> = []
+    /// Repositories it worked in that the user hasn't (yet) asked for work in: looked at again after their next message.
+    @ObservationIgnored var folderCandidates: [String] = []
+    /// How many of the user's messages the last look at `folderCandidates` saw; a look is underway while nil.
+    @ObservationIgnored var folderCheckedAt: Int? = 0
     /// Its state in `claude agents`, while it is a background session.
     public var backgroundState: CrewSessionState = .stopped
     /// What it waits for in Claude Code while blocked, read from `claude logs` or its transcripts.
@@ -293,11 +297,17 @@ public final class WorkSession: Identifiable {
         return chat.isRunning ? .idle : .stopped
     }
 
-    /// The start of the last reply, one line.
+    /// The start of the last reply, one line. Kept until the conversation changes: the crew tick asks for every
+    /// session's every second and a half.
     public var lastReply: String {
-        guard let last = chat.items.last(where: { $0.role == .assistant }) else { return "" }
-        return replyLine(last)
+        let revision = chat.itemsRevision
+        if lastReplyCache.revision == revision { return lastReplyCache.text }
+        let text = chat.items.last(where: { $0.role == .assistant }).map(replyLine) ?? ""
+        lastReplyCache = (revision, text)
+        return text
     }
+
+    @ObservationIgnored private var lastReplyCache: (revision: Int, text: String) = (-1, "")
 
     /// The start of a reply, one line.
     public func replyLine(_ last: ClaudeChat.Item) -> String {

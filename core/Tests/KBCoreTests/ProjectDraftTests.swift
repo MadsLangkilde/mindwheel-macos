@@ -150,6 +150,40 @@ import Testing
         d.scopes[d.scopes.firstIndex { $0.id == s }!].newID = "android"
         #expect(d.problem(in: r)?.contains("is taken") == true)
     }
+
+    @Test func aNewScopeNeedsAProject() {
+        let r = registry()
+        var d = ProjectDraft()
+        d.setTitle("New", in: r)
+        d.addLocation(path: "/Users/me/src/api", name: "API", withScope: true, home: home)
+        let s = d.addScope(title: "Mobile")
+        #expect(d.problem(in: r)?.contains("Pick at least one project for the scope “Mobile”") == true)
+        let i = d.scopes.firstIndex { $0.id == s }!
+        d.scopes[i].paths = ["~/src/api"]
+        #expect(d.problem(in: r) == nil)
+        d.scopes[i].paths = []
+        d.scopes[i].includes = d.scopes.filter { $0.title == "API" }.map(\.id)
+        #expect(d.problem(in: r) == nil)
+    }
+
+    @Test func newScopesGetTitlesOfTheirOwn() {
+        var d = ProjectDraft()
+        d.addScope()
+        d.addScope()
+        d.addScope()
+        #expect(d.scopes.filter { !$0.wide }.map(\.title) == ["New scope", "New scope 2", "New scope 3"])
+    }
+
+    @Test func aScopeMadeAsideIsOnlyInTheProductOnceAdded() {
+        var d = ProjectDraft()
+        let before = d.scopes
+        let s = d.makeScope()
+        #expect(d.scopes == before)
+        d.add(s)
+        d.add(s)
+        #expect(d.scopes.filter { $0.id == s.id }.count == 1)
+        #expect(d.makeScope().title == "New scope 2")
+    }
 }
 
 @Suite struct ProjectDraftJSONTests {

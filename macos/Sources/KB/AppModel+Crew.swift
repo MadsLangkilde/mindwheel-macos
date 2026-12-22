@@ -44,7 +44,10 @@ extension AppModel {
 
     // MARK: Engine
 
-    func startCrewEngine() { engine.sessions.startTicking() }
+    func startCrewEngine() {
+        engine.sessions.startTicking()
+        startLoadMonitor()
+    }
 
     func crewChanged() { engine.sessions.crewChanged() }
 
@@ -81,7 +84,6 @@ extension AppModel {
 
     func mainSession(forWork key: String) -> WorkSession? { engine.sessions.mainSession(forWork: key) }
 
-    func groupSessionsByWork() { engine.sessions.groupSessionsByWork() }
 
     func promoteToLead(_ s: WorkSession) { engine.sessions.promoteToLead(s) }
 

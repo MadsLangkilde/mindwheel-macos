@@ -20,7 +20,7 @@ extension SessionHub {
     }
 
     func settleStaleQuestions() {
-        guard backgroundChecks, Date().timeIntervalSince(staleTicked) > 8 else { return }
+        guard backgroundChecks, Date().timeIntervalSince(staleTicked) > 8 * engine.calmFactor else { return }
         staleTicked = Date()
         for s in list {
             guard let q = waitingQuestion(s), let why = workOver(s) else { continue }

@@ -179,7 +179,10 @@ struct SessionView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        // FlexStacks, not VStacks: text that wraps in a bar above the conversation made a VStack lay the conversation
+        // out taller than its room, and the input slid out of the window.
+        FlexStack(fill: 1) {
+            VStack(spacing: 0) {
             if !compact {
                 header
                 Divider()
@@ -194,14 +197,18 @@ struct SessionView: View {
             if session.space == .plan { CreatedItemsBar(session: session) }
             if let brief = session.brief { SessionBriefHeader(title: session.title, brief: brief) }
             if let p = session.progress, session.role != .overseer { SessionProgressBar(progress: p, working: session.chat.isBusy) }
+            }
             HStack(spacing: 0) {
+            FlexStack(fill: 1) {
             VStack(spacing: 0) {
             if hasWaitingPanel, waitingDock == .top {
                 waitingPanel
                 waitingHeightHandle
             }
+            }
             transcript
                 .environment(\.captureTarget, .session(session.id))
+            VStack(spacing: 0) {
             if newBelow, !atEnd { newBelowBar }
             if hasWaitingPanel, waitingDock == .bottom {
                 waitingHeightHandle
@@ -230,6 +237,7 @@ struct SessionView: View {
             if session.background != nil { BackgroundSessionBar(session: session) }
             if !suggestions.isEmpty { suggestionList }
             inputBar
+            }
             }
             if hasWaitingPanel, waitingDock == .trailing {
                 SplitHandle(vertical: true, grows: -1,

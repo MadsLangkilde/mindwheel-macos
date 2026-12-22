@@ -80,7 +80,7 @@ import Testing
         #expect(engine.sessions.badges(s).work != .done)
         s.chat.items.append(.init(role: .limit, text: "Stopped: Claude's 5-hour limit is reached."))
         s.updated = Date()
-        engine.sessions.save()
+        engine.sessions.flush()
         #expect(SessionStore.load(from: engine.sessions.storeURL).first { $0.id == s.id }?.limitStopped == true)
     }
 }

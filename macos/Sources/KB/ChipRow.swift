@@ -227,3 +227,41 @@ extension View {
         WindowContentLayout(minimum: CGSize(width: width, height: height)) { self }
     }
 }
+
+/// Top to bottom without spacing: every view at the height it needs for the width, and the one at `fill` (a scroll
+/// view) in the room left. In a VStack, text that wraps (`fixedSize` vertically) above a scroll view made the stack's
+/// least height huge, so the window laid it out taller than itself and what was under the scroll view slid out of it.
+struct FlexStack: Layout {
+    var fill: Int
+    static let narrowest: CGFloat = 120
+
+    private func heights(_ subviews: Subviews, width: CGFloat?) -> [CGFloat] {
+        subviews.indices.map { i in i == fill ? 0 : subviews[i].sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        // A split view asks for the smallest size with a width of 0, where wrapping text stands a letter to a line and
+        // grows thousands of points tall; that height then became the least the window allowed. Text is measured
+        // on one line for such a question.
+        let measure = (proposal.width ?? 0) < Self.narrowest ? nil : proposal.width
+        let fixed = heights(subviews, width: measure).reduce(0, +)
+        guard subviews.indices.contains(fill) else { return CGSize(width: proposal.width ?? 0, height: fixed) }
+        let least = subviews[fill].sizeThatFits(ProposedViewSize(width: measure, height: 0)).height
+        let height: CGFloat = if let h = proposal.height { max(h, fixed + least) } else {
+            fixed + subviews[fill].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height
+        }
+        let width = proposal.width ?? subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let hs = heights(subviews, width: bounds.width)
+        let room = max(0, bounds.height - hs.reduce(0, +))
+        var y = bounds.minY
+        for i in subviews.indices {
+            let h = i == fill ? room : hs[i]
+            subviews[i].place(at: CGPoint(x: bounds.minX, y: y), anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: h))
+            y += h
+        }
+    }
+}

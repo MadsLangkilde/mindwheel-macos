@@ -88,6 +88,11 @@ public final class RemoteMethods {
 public final class MindWheelEngine {
     public static let lastScopeKey = "lastProjectID"
 
+    /// Set while the host calms down (busy, hot or on low power): the background checks run less often.
+    @ObservationIgnored public var calm = false
+    /// How much longer background checks wait between runs.
+    public var calmFactor: Double { calm ? 3 : 1 }
+
     public private(set) var rootPath: String
     public private(set) var rootOverride: Bool
     public private(set) var index: KBIndex = .empty
@@ -98,6 +103,10 @@ public final class MindWheelEngine {
     public var scope: String?
     /// `claude`, Python and the user's environment, once found.
     public var shell: LoginShell.Resolved?
+    /// What waits for the look for `claude` underway (`whenToolsResolved`).
+    @ObservationIgnored var afterTools: [@MainActor () -> Void] = []
+    /// Looking for `claude` for the first time (`resolveTools`).
+    @ObservationIgnored var lookingForTools = false
     /// The brain and the model for each task (Settings → AI), saved in the platform's preferences.
     public var aiSetup: AISetup {
         didSet {
@@ -342,15 +351,30 @@ public final class MindWheelEngine {
     public func resolveTools(_ done: @escaping @MainActor () -> Void = {}) {
         let tools = platform.tools
         watchClaudeBridge()
+        if shell == nil { lookingForTools = true }
         Task.detached(priority: .userInitiated) {
             let resolved = tools.resolve()
             let caps = resolved.claude.map { ClaudeCapabilities.read(executable: $0, environment: resolved.environment) }
             if let caps { ClaudeBridge.shared.adopt(caps) }
             await MainActor.run { [weak self] in
-                self?.shell = resolved
+                guard let self else { return }
+                shell = resolved
+                lookingForTools = false
+                let waiting = afterTools
+                afterTools = []
+                waiting.forEach { $0() }
                 done()
             }
         }
+    }
+
+    /// Whether the first look for `claude` is over (it may not have been found), or none was started.
+    public var toolsResolved: Bool { !lookingForTools }
+
+    /// Runs `work` now, or once `claude` was looked for: what needs Claude right after the start waits for that
+    /// instead of failing.
+    public func whenToolsResolved(_ work: @escaping @MainActor () -> Void) {
+        if lookingForTools { afterTools.append(work) } else { work() }
     }
 
     /// Problems with the installed Claude Code go to the notice bar, once each, and into `claude-bridge.json`.

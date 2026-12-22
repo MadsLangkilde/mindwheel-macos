@@ -488,9 +488,7 @@ struct FactoryStatusPill: View {
             }
         }()
         HStack(spacing: 5) {
-            Pulsing(active: factory.run?.status == .running, duration: 0.9) { pulse in
-                Circle().fill(color).frame(width: 7, height: 7).opacity(pulse ? 0.35 : 1)
-            }
+            PulseDot(color: NSColor(color), active: factory.run?.status == .running)
             Text(text).lineLimit(1)
         }
         .font(.caption.weight(.semibold))
@@ -1273,9 +1271,7 @@ private struct FactoryReviewAsk: View {
 /// A small pulsing dot: the session is at work right now.
 private struct BusyDot: View {
     var body: some View {
-        Pulsing { on in
-            Circle().fill(Color.green).frame(width: 6, height: 6).opacity(on ? 0.3 : 1)
-        }
+        PulseDot(color: .systemGreen, size: 6, duration: 0.8, dim: 0.3)
     }
 }
 

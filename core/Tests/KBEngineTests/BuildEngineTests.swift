@@ -55,7 +55,7 @@ import Testing
         #expect(s.chat.items.isEmpty)
         let overseer = engine.sessions.ensureOverseer(scope: nil)
         #expect(overseer.project == nil && overseer.workingDirectory.standardizedFileURL == root.standardizedFileURL)
-        engine.sessions.save()
+        engine.sessions.flush()
         let saved = SessionStore.load(from: engine.sessions.storeURL)
         #expect(saved.map(\.id) == [overseer.id])
     }
@@ -169,6 +169,7 @@ import Testing
         #expect(m.crewState == .stopped)
         #expect(m.record.background == BackgroundRun(id: "a1", name: "twin-ios-400123"))
         hub.save()
+        hub.flush()
         #expect(SessionStore.load(from: hub.storeURL).contains { $0.background?.id == "a1" && $0.parentID == lead.id })
 
         let old = BackgroundSession(id: "c3", sessionID: "c3c3c3c3-0000", cwd: "/tmp", name: "twin-old", state: "blocked",

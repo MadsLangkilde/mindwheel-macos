@@ -88,6 +88,16 @@ final class AppModel {
     /// Why a background switch (login item, launcher) isn't in place, for Settings.
     var backgroundProblem: String?
     var notice: String?
+    /// Busy, hot or on low power: animations stand still and background checks slow down (`LoadMonitor`).
+    var calm = false
+    /// MindWheel's own CPU use over the last half minute, in percent of one core.
+    var loadCPU: Double = 0
+    @ObservationIgnored var loadSampledAt: (cpu: Double, at: Date)?
+    @ObservationIgnored var loadWatch = LoadWatch()
+    @ObservationIgnored var loadTask: Task<Void, Never>?
+    @ObservationIgnored var freezeWatch: FreezeWatch?
+    /// The main thread's last stall over two seconds, for Settings.
+    var lastFreeze: FreezeWatch.Freeze?
     /// Fix Testing is running; then what it did.
     var testRepairing = false
     var testRepairDone: [String]?
@@ -452,6 +462,8 @@ final class AppModel {
         engine.platform.actionEndpoint = actionServer
         engine.myNames = { [weak self] in self?.myNames ?? [] }
         engine.onTrackerChanged = { [weak self] in self?.refreshTracker(force: true) }
+        // First, so what the sessions start waits for `claude` to be found instead of failing.
+        resolveShell()
         wireSessions()
         for layout in [buildLayout, planLayout] {
             // A session left before anything was written in it goes away.
@@ -469,7 +481,6 @@ final class AppModel {
         AppAppearance.apply()
         reload()
         startWatching()
-        resolveShell()
         wireClaudeSignIn()
         wireAzureSignIn()
         registerActions()

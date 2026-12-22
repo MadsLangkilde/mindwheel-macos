@@ -5,34 +5,15 @@ import Testing
 @Suite struct SessionGroupingTests {
     private func at(_ minutes: Double) -> Date { Date(timeIntervalSince1970: minutes * 60) }
 
-    @Test func theImplementingSessionLeadsTheCommentsSession() {
-        let plan = SessionGrouping.plan([
-            .init(id: "comments", work: "wi:417904", role: .solo, created: at(1)),
-            .init(id: "impl", work: "wi:417904", role: .solo, created: at(5), implements: true),
-            .init(id: "other", work: "wi:418669", role: .solo, created: at(2), implements: true),
-            .init(id: "free", work: nil, role: .solo, created: at(0)),
-        ])
-        #expect(plan.count == 1)
-        #expect(plan.first?.lead == "impl")
-        #expect(plan.first?.members == ["comments"])
-    }
-
-    @Test func anExistingLeadKeepsLeading() {
-        let plan = SessionGrouping.plan([
-            .init(id: "impl", work: "wi:1", role: .solo, created: at(0), implements: true),
-            .init(id: "lead", work: "wi:1", role: .lead, created: at(9)),
-            .init(id: "helper", work: "wi:1", role: .member, created: at(10)),
-        ])
-        #expect(plan.first?.lead == "lead")
-        #expect(plan.first?.members == ["impl"])
-    }
-
     @Test func withoutAnImplementationTheOldestLeads() {
         #expect(SessionGrouping.main(of: [
             .init(id: "b", work: "mypr:7", role: .solo, created: at(3)),
             .init(id: "a", work: "mypr:7", role: .solo, created: at(1)),
         ])?.id == "a")
-        #expect(SessionGrouping.plan([.init(id: "a", work: "wi:1", role: .solo, created: at(1))]).isEmpty)
+        #expect(SessionGrouping.main(of: [
+            .init(id: "impl", work: "wi:1", role: .solo, created: at(0), implements: true),
+            .init(id: "lead", work: "wi:1", role: .lead, created: at(9)),
+        ])?.id == "lead")
     }
 }
 

@@ -1,7 +1,7 @@
 import Foundation
 
-/// One lead per piece of work: when several top-level Build sessions are about the same work item or pull request,
-/// one leads it and the others go under it.
+/// Which session leads a piece of work when several top-level Build sessions are about the same work item or pull
+/// request. Sessions are never moved under it by themselves: only the user moves them.
 public enum SessionGrouping {
     public struct Candidate: Equatable, Sendable {
         public var id: String
@@ -28,19 +28,6 @@ public enum SessionGrouping {
             if a.implements != b.implements { return a.implements }
             return a.created < b.created
         }
-    }
-
-    /// For each piece of work with more than one top-level session: the one leading it and those to move under it.
-    public static func plan(_ sessions: [Candidate]) -> [(lead: String, members: [String])] {
-        let top = sessions.filter { $0.role == .lead || $0.role == .solo }
-        return Dictionary(grouping: top.filter { $0.work != nil }) { $0.work ?? "" }
-            .values
-            .filter { $0.count > 1 }
-            .compactMap { group -> (lead: String, members: [String])? in
-                guard let lead = main(of: group) else { return nil }
-                return (lead.id, group.filter { $0.id != lead.id }.sorted { $0.created < $1.created }.map(\.id))
-            }
-            .sorted { $0.lead < $1.lead }
     }
 }
 

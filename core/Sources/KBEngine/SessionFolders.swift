@@ -2,8 +2,9 @@ import Foundation
 import KBCore
 
 /// A session working in a repository that isn't a project in MindWheel (editing, writing, or running git or a build
-/// there; reading isn't working: `ForeignFolders.workPaths`): it offers to add it, as a project of its own and, when
-/// a scope is chosen, shown in that scope too. Dependency, build, cache and temporary folders are never offered.
+/// there; reading isn't working: `ForeignFolders.workPaths`): when the user's own messages ask for work there
+/// (`FolderIntent`), it offers to add it, as a project of its own and, when a scope is chosen, shown in that scope
+/// too. Dependency, build, cache and temporary folders are never offered.
 extension SessionHub {
     public static let foldersDeclinedKey = "foreignFoldersDeclined"
 
@@ -19,11 +20,42 @@ extension SessionHub {
             s.foldersSeen.insert(repo)
             guard ForeignFolders.isNew(found, projectPaths: projectPaths, sessionFolder: s.workingDirectory.path,
                                        kbRoot: engine.rootURL.path, declined: declined) else { continue }
-            s.foreignFolder = repo == ForeignFolders.real(found) ? found : repo
-            crewChanged()
-            remoteChanged(s)
+            s.folderCandidates.append(repo == ForeignFolders.real(found) ? found : repo)
+            s.folderCheckedAt = 0
+        }
+        checkFolderIntent(s)
+    }
+
+    /// Asks whether the user's messages want work in a repository the session went into; only then is it offered.
+    /// One that wasn't asked for is looked at again after the user's next message.
+    func checkFolderIntent(_ s: WorkSession) {
+        guard s.foreignFolder == nil, let checked = s.folderCheckedAt, let repo = s.folderCandidates.first else { return }
+        let said = s.chat.items.filter { $0.role == .user && ChatSender.isTheUser($0.from) && !$0.text.hasPrefix("[From ") }
+            .map(\.text)
+        guard said.count > checked else { return }
+        if let judge = folderIntentJudge {
+            s.folderCheckedAt = said.count
+            if judge(repo, said) { offerFolder(repo, in: s) }
             return
         }
+        guard engine.claudeExecutable != nil else { return }
+        s.folderCheckedAt = nil
+        Task { [weak self, weak s] in
+            guard let self else { return }
+            let reply = await engine.claudeOnce(FolderIntent.prompt(repo: repo, title: ForeignFolders.title(repo), userMessages: said),
+                                                system: FolderIntent.system, model: engine.model(for: .background), timeout: 60)
+            guard let s else { return }
+            s.folderCheckedAt = said.count
+            if FolderIntent.isYes(reply) { offerFolder(repo, in: s) }
+        }
+    }
+
+    private func offerFolder(_ repo: String, in s: WorkSession) {
+        guard s.foreignFolder == nil else { return }
+        s.folderCandidates.removeAll { $0 == repo }
+        s.foreignFolder = repo
+        crewChanged()
+        remoteChanged(s)
     }
 
     /// The user's answer to the offer. `add`: as a project, in the group of `includeIn` (else of the session's

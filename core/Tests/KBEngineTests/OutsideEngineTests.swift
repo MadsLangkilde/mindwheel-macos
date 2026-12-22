@@ -145,10 +145,12 @@ import Testing
     @Test func aSessionWorkingInAnotherRepositoryOffersToAddIt() async throws {
         let engine = try makeEngine()
         let hub = engine.sessions
+        hub.folderIntentJudge = { _, _ in true }
         let other = FileManager.default.temporaryDirectory.appendingPathComponent("kb-other-\(UUID().uuidString)/other-app")
         defer { try? FileManager.default.removeItem(at: other.deletingLastPathComponent()) }
         try FileManager.default.createDirectory(at: other.appendingPathComponent(".git"), withIntermediateDirectories: true)
         let s = hub.newSession(title: "Work", project: "alpha", show: false, space: .build)
+        s.chat.items.append(.init(role: .user, text: "Work on it there"))
         hub.noteFolders([other.appendingPathComponent("src/a.swift").path], in: s)
         #expect(s.foreignFolder == other.path)
         try await hub.answerFolder(in: s, add: true)
@@ -157,13 +159,41 @@ import Testing
         #expect(added.title == "Other-app")
         // Known now: not offered again.
         let t = hub.newSession(title: "More", project: "alpha", show: false, space: .build)
+        t.chat.items.append(.init(role: .user, text: "Work on it there"))
         hub.noteFolders([other.path], in: t)
         #expect(t.foreignFolder == nil)
+    }
+
+    @Test func aRepositoryIsOfferedOnlyOnceTheUserAsksForWorkThere() async throws {
+        let engine = try makeEngine()
+        let hub = engine.sessions
+        var wanted = false
+        var asked: [String] = []
+        hub.folderIntentJudge = { _, said in asked = said; return wanted }
+        let other = FileManager.default.temporaryDirectory.appendingPathComponent("kb-other-\(UUID().uuidString)/harbor")
+        defer { try? FileManager.default.removeItem(at: other.deletingLastPathComponent()) }
+        try FileManager.default.createDirectory(at: other.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        let s = hub.newSession(title: "Look", project: "alpha", show: false, space: .build)
+        hub.noteFolders([other.path], in: s)
+        #expect(s.foreignFolder == nil && asked.isEmpty)
+        s.chat.items.append(.init(role: .user, text: "What does Harbor log on start?"))
+        hub.checkFolderIntent(s)
+        #expect(s.foreignFolder == nil && asked == ["What does Harbor log on start?"])
+        hub.checkFolderIntent(s)
+        #expect(asked.count == 1)
+        s.chat.items.append(.init(role: .user, text: "From another session", from: "session:x"))
+        wanted = true
+        hub.checkFolderIntent(s)
+        #expect(s.foreignFolder == nil)
+        s.chat.items.append(.init(role: .user, text: "Fix the logging in Harbor"))
+        hub.checkFolderIntent(s)
+        #expect(s.foreignFolder == other.path)
     }
 
     @Test func readingInAnotherRepositoryDoesNotAskButWorkingThereDoes() async throws {
         let engine = try makeEngine()
         let hub = engine.sessions
+        hub.folderIntentJudge = { _, _ in true }
         let other = FileManager.default.temporaryDirectory.appendingPathComponent("kb-other-\(UUID().uuidString)/shop-sdk")
         defer { try? FileManager.default.removeItem(at: other.deletingLastPathComponent()) }
         try FileManager.default.createDirectory(at: other.appendingPathComponent(".git"), withIntermediateDirectories: true)
@@ -178,6 +208,7 @@ import Testing
             }
         }
         let s = hub.newSession(title: "Question", project: "alpha", show: false, space: .build)
+        s.chat.items.append(.init(role: .user, text: "Work on it there"))
         run([
             try toolUse("Read", ["file_path": other.appendingPathComponent("Sources/Login.swift").path]),
             try toolUse("Grep", ["pattern": "signIn", "path": other.path]),
@@ -189,6 +220,7 @@ import Testing
         run([try toolUse("Edit", ["file_path": other.appendingPathComponent("Sources/Login.swift").path])], in: s)
         #expect(s.foreignFolder == other.path)
         let t = hub.newSession(title: "Build", project: "alpha", show: false, space: .build)
+        t.chat.items.append(.init(role: .user, text: "Work on it there"))
         run([try toolUse("Bash", ["command": "cd \(other.path) && git status"])], in: t)
         #expect(t.foreignFolder == other.path)
     }
@@ -232,6 +264,7 @@ import Testing
     @Test func worktreesAndCopiesOfARepositoryAskOnceAndANeverCoversThemAll() async throws {
         let engine = try makeEngine()
         let hub = engine.sessions
+        hub.folderIntentJudge = { _, _ in true }
         let (folder, app) = try ForeignFoldersGit.makeRepo()
         defer { try? FileManager.default.removeItem(at: folder) }
         let first = folder.appendingPathComponent("app-118")
@@ -240,6 +273,7 @@ import Testing
         try ForeignFoldersGit.git(app, "worktree", "add", "-q", "-b", "two", second.path)
         // A worktree is offered as its main checkout, once per session for all its copies.
         let s = hub.newSession(title: "Work", project: "alpha", show: false, space: .build)
+        s.chat.items.append(.init(role: .user, text: "Work on it there"))
         hub.noteFolders([first.appendingPathComponent("a.txt").path], in: s)
         #expect(s.foreignFolder == ForeignFolders.real(app.path))
         try await hub.answerFolder(in: s, add: false)
@@ -247,10 +281,12 @@ import Testing
         #expect(s.foreignFolder == nil)
         // Never covers every worktree of it, in every session.
         let t = hub.newSession(title: "More", project: "alpha", show: false, space: .build)
+        t.chat.items.append(.init(role: .user, text: "Work on it there"))
         hub.noteFolders([second.path], in: t)
         #expect(t.foreignFolder == ForeignFolders.real(app.path))
         try await hub.answerFolder(in: t, add: false, never: true)
         let u = hub.newSession(title: "Again", project: "alpha", show: false, space: .build)
+        u.chat.items.append(.init(role: .user, text: "Work on it there"))
         hub.noteFolders([first.path, second.path, app.path], in: u)
         #expect(u.foreignFolder == nil)
     }

@@ -81,7 +81,21 @@ public enum TranscriptTimes {
         return a == b ? a : "\(a)–\(b)"
     }
 
+    /// Made once per template, locale and calendar: a transcript asks for one per item on every redraw.
     private static func formatter(_ template: String, locale: Locale, calendar: Calendar) -> DateFormatter {
+        let key = "\(template)|\(locale.identifier)|\(calendar.identifier)|\(calendar.timeZone.identifier)"
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        if let f = cache[key] { return f }
+        let f = make(template, locale: locale, calendar: calendar)
+        cache[key] = f
+        return f
+    }
+
+    private static let cacheLock = NSLock()
+    nonisolated(unsafe) private static var cache: [String: DateFormatter] = [:]
+
+    private static func make(_ template: String, locale: Locale, calendar: Calendar) -> DateFormatter {
         let f = DateFormatter()
         f.locale = locale
         f.calendar = calendar

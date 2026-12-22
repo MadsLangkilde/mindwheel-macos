@@ -43,8 +43,19 @@ struct MarkdownDocument: View {
     var body: some View {
         let blocks = MarkdownBlocks.parse(text)
         VStack(alignment: .leading, spacing: 9) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                view(for: block)
+            ForEach(Array(Self.runs(blocks).enumerated()), id: \.offset) { _, run in
+                if run.count > 1 || Self.copiable(run[0]) {
+                    // A list or a table, with a button that copies it as simple text.
+                    HStack(alignment: .top, spacing: 6) {
+                        VStack(alignment: .leading, spacing: 9) {
+                            ForEach(Array(run.enumerated()), id: \.offset) { _, block in view(for: block) }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        CopyTextButton(text: PlainCopy.of(blocks: run), what: Self.isTable(run[0]) ? "table" : "list")
+                    }
+                } else {
+                    view(for: run[0])
+                }
             }
             // A plain list it asks the user to pick from gets the same buttons as a choices block.
             if choices != nil, MarkdownBlocks.trailingChoices(text) == nil,
@@ -99,6 +110,29 @@ struct MarkdownDocument: View {
         case .meters(let meters):
             MetersView(meters: meters)
         }
+    }
+
+    /// The blocks, with each list's items together.
+    static func runs(_ blocks: [MarkdownBlock]) -> [[MarkdownBlock]] {
+        var out: [[MarkdownBlock]] = []
+        for b in blocks {
+            if case .listItem = b, let last = out.last?.last, case .listItem = last {
+                out[out.count - 1].append(b)
+            } else {
+                out.append([b])
+            }
+        }
+        return out
+    }
+
+    static func copiable(_ b: MarkdownBlock) -> Bool {
+        if case .listItem = b { return true }
+        return isTable(b)
+    }
+
+    static func isTable(_ b: MarkdownBlock) -> Bool {
+        if case .table = b { return true }
+        return false
     }
 
     static func inline(_ text: String) -> AttributedString {
@@ -242,6 +276,30 @@ struct ChoicesView: View {
     }
 }
 
+/// Copies `text`, and says so for a moment.
+struct CopyTextButton: View {
+    let text: String
+    var what = "text"
+    @State private var copied = false
+
+    var body: some View {
+        Button {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            copied = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
+        } label: {
+            Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                .font(.caption)
+                .foregroundStyle(copied ? Color.green : Color.secondary)
+                .frame(width: 18, height: 18)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .help(copied ? "Copied" : "Copy the \(what) as simple text")
+    }
+}
+
 struct CodeBlock: View {
     let language: String
     let code: String
@@ -274,6 +332,9 @@ struct CodeBlock: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(10)
         }
+        // The box is as tall as its text at the width it gets, whatever height it was given: the text never runs
+        // past its border.
+        .fixedSize(horizontal: false, vertical: true)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.08)))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.secondary.opacity(0.15)))
     }

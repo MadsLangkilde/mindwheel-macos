@@ -179,6 +179,7 @@ struct GeneralSettingsView: View {
             Section("Sessions Started Outside MindWheel") { OutsideSourcesSettings() }
             Section("Always Allowed") { AlwaysAllowedSettings() }
             Section("In the Background") { BackgroundSettings() }
+            Section("Performance") { LoadSettings() }
             Section {
                 MirrorSettings()
             } header: {

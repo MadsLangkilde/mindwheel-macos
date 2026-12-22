@@ -105,7 +105,7 @@ final class ScriptedClaude: ClaudeProcess, @unchecked Sendable {
         let kept = engine.sessions.newSession(title: "Kept", project: "alpha", show: false, space: .build, ask: true)
         secret.chat.items.append(.init(role: .user, text: "hush"))
         kept.chat.items.append(.init(role: .user, text: "hello"))
-        engine.sessions.save()
+        engine.sessions.flush()
         let saved = SessionStore.load(from: engine.sessions.storeURL)
         #expect(saved.map(\.id) == [kept.id])
         #expect(saved.first?.ask == true)
@@ -124,6 +124,7 @@ final class ScriptedClaude: ClaudeProcess, @unchecked Sendable {
         s.claudeSessionID = "c1"
         s.transcriptMissing = true
         engine.sessions.setKeeping(s, .saved)
+        engine.sessions.flush()
         let r = try #require(SessionStore.load(from: engine.sessions.storeURL).first { $0.id == s.id })
         #expect(r.claudeSessionID == nil && r.keeping == .saved)
         #expect(WorkSession(record: r).transcriptMissing)

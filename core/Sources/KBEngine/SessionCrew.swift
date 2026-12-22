@@ -452,28 +452,6 @@ extension SessionHub {
             .flatMap { session($0.id) }
     }
 
-    /// Moves extra top-level sessions on the same work under the one leading it. Each hears about it with its next
-    /// message, so nothing wakes up for it.
-    public func groupSessionsByWork() {
-        var changed = false
-        for (leadID, memberIDs) in SessionGrouping.plan(topLevelWorkSessions.map(candidate)) {
-            guard let lead = session(leadID) else { continue }
-            for id in memberIDs {
-                guard let s = session(id), !s.chat.isBusy, !s.crewState.needsUser else { continue }
-                promoteToLead(lead)
-                for m in members(of: s) { m.parentID = lead.id }
-                s.role = .member
-                s.parentID = lead.id
-                s.pendingSetup = Self.joined(s.pendingSetup, Self.underLeadNote(lead))
-                changed = true
-            }
-        }
-        if changed {
-            save()
-            crewChanged()
-        }
-    }
-
     /// A single session that gets sessions under it leads them; it reads why with its next message.
     public func promoteToLead(_ s: WorkSession) {
         guard s.role == .solo else { return }

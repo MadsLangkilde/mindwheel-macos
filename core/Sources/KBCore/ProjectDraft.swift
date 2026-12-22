@@ -147,9 +147,23 @@ public struct ProjectDraft: Equatable, Sendable {
 
     @discardableResult
     public mutating func addScope(title: String = "New scope") -> UUID {
-        let s = Scope(title: title)
+        let s = makeScope(title: title)
         scopes.append(s)
         return s.id
+    }
+
+    /// A new scope with a title none of the scopes has, not added yet: the app keeps it aside until the user adds it.
+    public func makeScope(title: String = "New scope") -> Scope {
+        let taken = Set(scopes.map { $0.title.lowercased() })
+        var name = title
+        var n = 2
+        while taken.contains(name.lowercased()) { name = "\(title) \(n)"; n += 1 }
+        return Scope(title: name)
+    }
+
+    public mutating func add(_ s: Scope) {
+        guard !scopes.contains(where: { $0.id == s.id }) else { return }
+        scopes.append(s)
     }
 
     public mutating func makeWide(_ key: UUID) {
@@ -211,6 +225,9 @@ public struct ProjectDraft: Equatable, Sendable {
         let others = Set(registry.scopes.filter { $0.project != existing }.map(\.id) + registry.projects.map(\.id))
         if let dup = typed.first(where: { id in others.contains(id) || typed.filter { $0 == id }.count > 1 || scopes.contains { $0.existing == id } }) {
             return "The scope id “\(dup)” is taken. Choose another."
+        }
+        if let bare = scopes.first(where: { $0.existing == nil && !$0.wide && $0.paths.isEmpty && $0.includes.isEmpty }) {
+            return "Pick at least one project for the scope “\(bare.title)”."
         }
         return nil
     }
