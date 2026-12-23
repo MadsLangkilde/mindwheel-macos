@@ -316,11 +316,16 @@ def load_registry(root: Path) -> list[dict]:
         else:
             out.append({**p, "project": p["id"], "project_title": p.get("title") or p["id"], "wide": True})
     WIDE_SCOPE_OF.update({sc["project"]: sc["id"] for sc in out if sc["wide"]})
+    SCOPES_OF.clear()
+    for sc in out:
+        SCOPES_OF.setdefault(sc["project"], []).append(sc)
     return out
 
 
 # Each project's project-wide scope, from the last registry read: where work that names no scope belongs.
 WIDE_SCOPE_OF: dict[str, str] = {}
+# Each project's scopes, from the same read: one without a tracker of its own still owns its repository.
+SCOPES_OF: dict[str, list[dict]] = {}
 
 
 def fallback_scope(owners: list[tuple[dict, dict]]) -> str:
@@ -2314,6 +2319,15 @@ def crew_session(state: dict, ref: str) -> dict:
     sys.exit(f"kb: no session {ref!r}. Sessions:\n{listing(sessions) or '  (none)'}")
 
 
+def crew_in_folder(state: dict, lead: dict, folder: Path) -> list[dict]:
+    """The sessions under a lead (or under a member's lead, which its new sessions join) that work in this folder,
+    the first one started first."""
+    lead_id = lead.get("lead") or lead["id"]
+    found = [s for s in state.get("sessions") or [] if isinstance(s, dict) and s.get("id") and s.get("lead") == lead_id
+             and s.get("folder") and Path(s["folder"]).resolve() == folder]
+    return found[::-1]
+
+
 def queue_order(order: dict) -> Path:
     d = crew_dir() / "orders"
     d.mkdir(parents=True, exist_ok=True)
@@ -2561,6 +2575,13 @@ def cmd_crew(a) -> int:
             if not path.is_dir():
                 sys.exit(f"kb: {a.repo} isn't a folder")
             repo = str(path)
+            taken = crew_in_folder(state, parent, path) if parent and not a.another else []
+            if taken:
+                sys.exit(f"kb: not started, a session under {parent.get('title') or parent['id'][:8]} already works in {path}:\n"
+                         + "\n".join(f"  {s['id'][:8]}  {s.get('title', '')}" for s in taken)
+                         + "\nGive it this work instead, also when it isn't running (a message wakes it): "
+                         f"`kb crew send {taken[0]['id'][:8]} \"<the brief>\"`, or the way the project's instructions message it. "
+                         "Only when a second session there is really needed: run this again with --another.")
         queue_order({"kind": "start", "title": a.title, "parent": parent["id"] if parent else None, "repo": repo,
                      "lead": bool(a.lead), "project": a.project, "model": a.model, "strategy": a.strategy,
                      "about": a.about, "text": message(a.message, False), "from": sender, "at": iso_now()})
@@ -3562,11 +3583,13 @@ def my_work(root: Path) -> dict:
                     wid = int(ref["id"])
                     if wid in items:
                         items[wid]["prs"].append(brief)
+                        # Nothing in the item says which scope it is: the repository of its pull request does.
+                        if items[wid]["project"] == wide:
+                            items[wid]["project"] = pr_scope(owners, repo)
                         if items[wid]["stage"] != "resolved":
                             items[wid]["stage"] = "in_pr"
             elif not pr.get("isDraft") and ((reviewer and reviewer.get("vote", 0) == 0) or (not reviewer and repo in my_repos)):
-                proj_id = next((pid for pid, repos in review_repos.items() if repo in repos), wide)
-                out["reviews"].append({**brief, "project": proj_id, "required": bool(reviewer and reviewer.get("isRequired")),
+                out["reviews"].append({**brief, "project": pr_scope(owners, repo), "required": bool(reviewer and reviewer.get("isRequired")),
                                        "assigned": bool(reviewer)})
         out["items"] += list(items.values())
         for p, t in owners:
@@ -3882,7 +3905,20 @@ def pr_scope(owners: list[tuple[dict, dict]], repo: str) -> str:
     for sc, _ in owners:
         if any(r.split("_git/")[-1] == repo for r in sc.get("remotes", [])):
             return sc["id"]
+    # A scope registered without its remote, or without a tracker of its own: its checkout says which repository it is.
+    others = [sc for sc in SCOPES_OF.get(owners[0][0].get("project", ""), []) if len(sc.get("paths") or []) == 1]
+    for sc in others:
+        names = [r.split("_git/")[-1] for r in sc.get("remotes") or []] or [origin_repo(sc["paths"][0])]
+        if repo in names:
+            return sc["id"]
     return fallback_scope(owners)
+
+
+@functools.lru_cache(maxsize=None)
+def origin_repo(path: str) -> str:
+    """The Azure DevOps repository a checkout comes from, by name; empty when it isn't one."""
+    _, found, name = git_origin(Path(os.path.expanduser(path))).partition("_git/")
+    return urllib.parse.unquote(name.strip("/")) if found else ""
 
 
 def pr_build_checks(org: str, proj: str, api: str, pat: str, pr: dict, log_lines: int = 0) -> list[dict]:
@@ -9146,6 +9182,8 @@ def main(argv: list[str]) -> int:
     crst.add_argument("--about", help="a KB entry id the session is about")
     crst.add_argument("--repo", help="the repository folder it works in, when that isn't its scope's own (work in "
                       "another repository gets its own session)")
+    crst.add_argument("--another", action="store_true", help="start it even though a session under the same lead already "
+                      "works in --repo")
     crst.add_argument("message", nargs="*", help="its first message; - reads stdin")
     crs.add_parser("stop").add_argument("ref")
     crs.add_parser("archive", help="archive a finished session (and the sessions under it) once the user said so"

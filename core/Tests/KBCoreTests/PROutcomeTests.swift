@@ -30,6 +30,17 @@ struct PROutcomeTests {
         #expect(WorkLanding.sessionPRs(branch: "bug/42-first", own: false, itemPRs: [old, merged], all: [old, merged]) == [old, merged])
     }
 
+    @Test func aSessionOnItsOwnBranchHasThatBranchsPullRequestNotItsSiblings() {
+        let ios = WorkPR(number: 13, state: .open, head: "feature/1-ios", base: "main", workItems: [1], repo: "app-ios")
+        let android = WorkPR(number: 12, state: .open, head: "feature/2-android", base: "main", workItems: [2], repo: "app-android")
+        #expect(WorkLanding.sessionPRs(branch: "feature/2-android", own: true, itemPRs: [ios], all: [ios, android]) == [android])
+        var merged = android
+        merged.state = .merged
+        #expect(WorkLanding.sessionPRs(branch: "feature/2-android", own: true, itemPRs: [ios], all: [ios, merged]) == [merged])
+        let next = WorkPR(number: 14, state: .open, head: "feature/2-more", base: "main", workItems: [1], repo: "app-android")
+        #expect(WorkLanding.sessionPRs(branch: "feature/2-android", own: true, itemPRs: [ios, next], all: [ios, merged, next]) == [merged, next])
+    }
+
     @Test func aPullRequestFinishedBeforeTheSessionFollowedItIsNotAnOutcome() {
         #expect(PROutcome.detect(landing(.closed, ahead: 2), noted: nil, mine: true, seenOpen: false, ownBranch: false) == nil)
         #expect(PROutcome.detect(landing(.closed, ahead: 2), noted: nil, mine: true, seenOpen: true, ownBranch: false) != nil)

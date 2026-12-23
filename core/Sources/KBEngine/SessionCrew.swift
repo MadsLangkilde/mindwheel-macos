@@ -109,7 +109,8 @@ extension SessionHub {
         return CrewState(updated: iso.string(from: Date()), sessions: listed.map { s in
             CrewState.Session(id: s.id, title: s.title, role: s.role, lead: s.parentID, project: s.project, state: s.crewState,
                               activity: s.liveActivity ?? "", strategy: s.strategy, model: s.model,
-                              updated: iso.string(from: s.updated), last: String(s.lastReply.prefix(300)), about: s.about)
+                              updated: iso.string(from: s.updated), last: String(s.lastReply.prefix(300)), about: s.about,
+                              folder: isArchived(s) ? nil : s.workingDirectory.path)
         })
     }
 

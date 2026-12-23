@@ -172,6 +172,9 @@ public final class LandingTracker {
     /// long the session has been quiet.
     public func waitsOnPR(_ sessionID: String) -> Bool { remembered[sessionID]?.prOpen == true }
 
+    /// The session's branch, as last seen.
+    func branch(_ sessionID: String) -> String? { bySession[sessionID]?.branch ?? remembered[sessionID]?.branch }
+
     /// Whether the pull request is the user's own.
     public func isMine(_ pr: WorkPR) -> Bool { pr.isMine(login: gitHubLogin) }
 

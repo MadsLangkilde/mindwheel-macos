@@ -262,6 +262,21 @@ class TrackerScopeTest(unittest.TestCase):
         self.assertEqual(f("Backend work"), ["wide"])
         self.assertEqual(f("Androidish: no"), ["wide"])
 
+    def test_a_scope_without_remote_or_tracker_is_found_by_its_checkout(self):
+        with tempfile.TemporaryDirectory() as d:
+            repo = Path(d) / "common"
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", "https://dev.azure.com/O/P/_git/go-common"], check=True)
+            owners = [({"id": "all", "project": "g", "wide": True}, {}), ({"id": "ios", "project": "g", "remotes": ["_git/ios"]}, {})]
+            kb.SCOPES_OF["g"] = [sc for sc, _ in owners] + [{"id": "both", "project": "g", "paths": [str(repo), "/x"]},
+                                                            {"id": "common", "project": "g", "paths": [str(repo)], "remotes": []}]
+            try:
+                self.assertEqual(kb.pr_scope(owners, "go-common"), "common")
+                self.assertEqual(kb.pr_scope(owners, "ios"), "ios")
+                self.assertEqual(kb.pr_scope(owners, "elsewhere"), "all")
+            finally:
+                kb.SCOPES_OF.pop("g")
+
     def test_work_naming_no_scope_goes_to_the_project_wide_scope(self):
         owners = [({"id": "android", "project": "go", "paths": ["/a"]}, {"tags": ["Android"]}),
                   ({"id": "ios", "project": "go", "paths": ["/i"]}, {"tags": ["iOS"]})]
@@ -2644,6 +2659,26 @@ class CrewTest(KbTestCase):
         self.assertEqual(o[2]["to"], self.MEMBER)
         self.assertFalse(list((self.crew / "orders").glob(".*")))
         self.assertNotEqual(self.cli("crew", "start", "--lead", "--under", "me", "--title", "x").returncode, 0)
+
+    def test_start_is_refused_where_a_session_under_the_lead_already_works(self):
+        self.env["KB_SESSION_ID"] = self.LEAD
+        ios, android = self.tmp / "ios", self.tmp / "android"
+        ios.mkdir()
+        android.mkdir()
+        member = next(s for s in self.state["sessions"] if s["id"] == self.MEMBER)
+        member.update(folder=str(ios), state="stopped")
+        (self.crew / "state.json").write_text(json.dumps(self.state))
+        start = lambda under, repo, *more: self.cli("crew", "start", "--under", under, "--repo", str(repo), "--title", "Fixes",
+                                                    *more, "Fix it")
+        for under in ("me", self.MEMBER):
+            r = start(under, ios)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("kb crew send bbbb2222", r.stderr)
+        self.assertFalse((self.crew / "orders").exists())
+        self.assertEqual(start("me", android).returncode, 0)
+        self.assertEqual(start(self.SOLO, ios).returncode, 0)
+        self.assertEqual(start("me", ios, "--another").returncode, 0)
+        self.assertEqual(len(self.orders()), 3)
 
     def test_archive_me_writes_an_order(self):
         self.env["KB_SESSION_ID"] = self.SOLO

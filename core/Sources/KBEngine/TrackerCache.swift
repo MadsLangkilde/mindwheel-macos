@@ -97,6 +97,7 @@ public final class TrackerCache {
             do {
                 let before = myWork
                 myWork = try MyWork.decode(try result.get())
+                engine.sessions.fileWithTheirProject()
                 if let after = myWork { engine.trackerFlow.myWorkChanged(before: before, after: after) }
                 myWorkError = nil
                 myWorkFetched = Date()
@@ -132,6 +133,7 @@ public final class TrackerCache {
                 let first = pullRequests == nil
                 let old = pullRequests?.prs
                 pullRequests = try PullRequestList.decode(try result.get())
+                engine.sessions.fileWithTheirProject()
                 onPullRequests?(before)
                 if let old { noteFailedBuilds(old: old, new: pullRequests?.prs ?? []) }
                 followComments(pullRequests?.prs ?? [])

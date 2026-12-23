@@ -64,6 +64,11 @@ struct PRActionItems: View {
         if let url = URL(string: pr.url), !pr.url.isEmpty {
             Button("Open in Azure DevOps") { NSWorkspace.shared.open(url) }
         }
+        ForEach(model.engine.sessions.openPRs(session).filter { $0.id != pr.id }) { other in
+            if let url = URL(string: other.url), !other.url.isEmpty {
+                Button("Open !\(String(other.id)) (\(other.repo)) in Azure DevOps") { NSWorkspace.shared.open(url) }
+            }
+        }
     }
 }
 

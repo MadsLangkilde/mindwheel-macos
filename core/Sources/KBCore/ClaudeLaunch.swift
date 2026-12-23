@@ -207,7 +207,7 @@ public enum ClaudeModes {
             return s
         }
         s += "\n" + (role == .member ? memberStartsSessions : startsSessions)
-        if role != .member { s += "\n" + otherRepos }
+        if role != .member { s += "\n" + otherRepos + "\n" + reuseSessions }
         s += "\n" + oneQuestion + "\n" + learning(sessionID: sessionID, project: project)
         if role != .member { s += "\n" + finishing(about: about) }
         return s
@@ -222,6 +222,9 @@ public enum ClaudeModes {
 
     /// Leads and single sessions: each repository's change has its own session, so its pull request is clear and followed.
     public static let otherRepos = "**Another repository gets its own session.** When the work needs a change in a repository other than the one you work in (a shared library, the localization strings, another app), don't make it yourself: start a session for it under you with `kb crew start --under me --repo <its folder> --title \"<repository>: <what changes>\" \"<brief: the change, why this work needs it, done when its pull request is open>\"` (add `--project <scope>` when it is another scope's repository). It opens that repository's pull request, and the app follows that pull request in its own session. Tell the user in one line which repository and why."
+
+    /// Leads and single sessions: follow-up work goes back to the session that did the work, not to a new one beside it.
+    public static let reuseSessions = "**One session per part, for the whole task.** Before you start a session, look in `kb crew status` for one under you that already has that repository, worktree or part, and give it the follow-up instead: review comments on its pull request, a failed build, a fix, the next round. `Not running` only means it is quiet; a message wakes it with everything it knows. For one you started with `claude --bg`, wake or message it the way the project's instructions say (`claude --bg --resume <its session id> -- \"<message>\"` when it is parked), or with `kb crew send <id>`, and say how it reports back to you. This also holds when the user says to start a session for a part that has one: use that one and say so. Start another only for a part no session has, or when the user explicitly wants a second one."
 
     /// Every session: the app marks a session as needing the user only when its reply ends with options to click.
     public static let askingRule = "**A question for the user always comes with options.** The app shows a session as needing input only when your reply ends with a `choices` block, so every question for the user gets one, even a yes/no (`Yes (Recommended)` / `No`) or an open one (your best guesses as options; the user can still type). Never end a reply with a question that isn't for the user: a question for a colleague, the PR author or yourself goes in the text as a suggestion (\"worth asking the author where this comes from\"), not as the last line."

@@ -43,7 +43,8 @@ public enum PRCommentsMode: String, CaseIterable, Sendable, Identifiable {
         let intro = """
         Handle the open review comments on my pull request !\(pr.id) (“\(pr.title)”) in \(pr.repo), branch `\(pr.source)` into `\(pr.target)`: \(pr.url)
         Read them with `kb pr show \(pr.id)`. Work in the branch's worktree if there is one, else check the branch out. \
-        Follow the repository's own rules for code, tests, commits and pushing.
+        Follow the repository's own rules for code, tests, commits and pushing. \
+        When a session under you made this pull request (`kb crew status`), give it the changes, also when it isn't running; don't start a new one.
         Replies are posted as me: short and plain, saying what changed (with the commit) or why not. \
         Never mention Claude, sessions, agents or tools in a reply.
         """

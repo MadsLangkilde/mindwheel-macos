@@ -7,14 +7,55 @@ extension SessionHub {
     var myWork: MyWork? { engine.tracker.myWork }
     var pullRequests: PullRequestList? { engine.tracker.pullRequests }
 
-    /// The open pull requests of the work a session is about: its own PR, or the PRs of its work item.
+    /// The open pull requests of the work a session is about: its own PR, or the PRs of its work item, the one of its
+    /// own branch first. A session under a lead shares the lead's work item with its siblings (one per platform, say),
+    /// so only the one of its own branch, or those of the repository it works in, are its.
     public func linkedPRs(_ s: WorkSession) -> [PullRequest] {
-        guard let about = s.about, let list = pullRequests else { return [] }
+        guard let list = pullRequests else { return [] }
+        let about = s.about ?? ""
         if let id = Self.number(about, "mypr:") { return list.pr(id).map { [$0] } ?? [] }
-        if let id = Self.number(about, "wi:"), let item = myWork?.items.first(where: { $0.id == id }) {
-            return item.prs.compactMap { list.pr($0.id) }
+        guard about.hasPrefix("wi:") || (s.role == .member && s.about == nil) else { return [] }
+        let itemPRs = Self.number(about, "wi:").flatMap { id in myWork?.items.first { $0.id == id } }?.prs.compactMap { list.pr($0.id) } ?? []
+        let folders = Set(s.workingDirectory.pathComponents.map { $0.lowercased() })
+        let here = { (pr: PullRequest) in folders.contains(pr.repo.lowercased()) }
+        var own: [PullRequest] = []
+        if let branch = engine.landings.branch(s.id), !branch.isEmpty {
+            own = list.prs.filter { $0.source == branch || $0.source == "refs/heads/" + branch }
+            if own.contains(where: here) { own = own.filter(here) }
         }
-        return []
+        if s.role == .member {
+            if !own.isEmpty { return own }
+            let elsewhere = session(s.parentID).map { $0.workingDirectory.path != s.workingDirectory.path } ?? false
+            return elsewhere ? itemPRs.filter(here) : itemPRs
+        }
+        return own + itemPRs.filter { p in !own.contains { $0.id == p.id } }
+    }
+
+    /// Sessions started from the project-wide scope (their work item names no project) move to the project their open
+    /// pull request, or the one they review, is in, so they show with that project's sessions.
+    func fileWithTheirProject() {
+        loadIfNeeded()
+        var moved = false
+        for s in buildSessions where s.role == .lead || s.role == .solo {
+            guard let now = s.project.flatMap(engine.index.project), now.wide else { continue }
+            var scopes = Set(linkedPRs(s).map(\.scope))
+            if let id = Self.number(s.about ?? "", "pr:"), let r = myWork?.reviews.first(where: { $0.id == id }) { scopes = [r.project] }
+            guard scopes.count == 1, let to = scopes.first.flatMap(engine.index.project), !to.wide else { continue }
+            s.project = to.id
+            remoteChanged(s)
+            moved = true
+        }
+        if moved {
+            save()
+            crewChanged()
+        }
+    }
+
+    /// Every open pull request of a session's work, for opening them: its own and, for a lead, those of the sessions
+    /// under it.
+    public func openPRs(_ s: WorkSession) -> [PullRequest] {
+        var seen = Set<Int>()
+        return ([s] + (s.role == .lead ? members(of: s) : [])).flatMap(linkedPRs).filter { seen.insert($0.id).inserted }
     }
 
     public func linkedPR(_ s: WorkSession) -> PullRequest? { linkedPRs(s).first }

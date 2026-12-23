@@ -1036,6 +1036,10 @@ struct BuildModeTests {
         #expect(member.contains("“Login”"))
         #expect(ClaudeModes.crew(role: .lead, sessionID: "abc", leadTitle: nil, leadID: nil, project: nil).contains("kb crew start --under me"))
         #expect(ClaudeModes.overseer(kbRoot: "/kb").contains("kb crew start --lead"))
+        #expect(!member.contains(ClaudeModes.reuseSessions))
+        for role in [SessionRole.lead, .solo] {
+            #expect(ClaudeModes.crew(role: role, sessionID: "abc", leadTitle: nil, leadID: nil, project: nil).contains(ClaudeModes.reuseSessions))
+        }
         #expect(ClaudeModes.factCheck(["p/decisions/x"]).contains("kb fact challenge"))
     }
 }

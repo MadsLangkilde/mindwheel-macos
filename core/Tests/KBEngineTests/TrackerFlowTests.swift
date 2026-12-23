@@ -104,6 +104,48 @@ import Testing
         #expect(s.chat.items.last?.text == "#7 is Active on the board now, so it no longer asks.")
     }
 
+    @Test func sessionsUnderALeadOpenTheirOwnPullRequests() throws {
+        let (engine, _) = try makeEngine()
+        let folder = { (repo: String) in root.appendingPathComponent("\(repo)/.worktrees/1") }
+        for repo in ["app-ios", "app-android", "app-web"] {
+            try FileManager.default.createDirectory(at: folder(repo), withIntermediateDirectories: true)
+        }
+        let lead = engine.sessions.newSession(title: "Lead", project: "alpha", role: .lead, about: "wi:7", show: false, space: .build)
+        func member(_ repo: String, about: String? = "wi:7") -> WorkSession {
+            engine.sessions.newSession(title: repo, project: "alpha", role: .member, parentID: lead.id, about: about, show: false,
+                                       space: .build, workingDirectory: folder(repo))
+        }
+        let ios = member("app-ios"), android = member("app-android"), twin = member("app-android", about: nil), web = member("app-web")
+        try FileManager.default.createDirectory(at: engine.landings.storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode([android.id: LandingTracker.Memory(branch: "feature/8-android", tip: ""),
+                                  twin.id: LandingTracker.Memory(branch: "feature/8-android", tip: "")]).write(to: engine.landings.storeURL)
+        engine.tracker.myWork = try MyWork.decode(#"{"fetched": "", "me": "", "reviews": [], "sprints": {}, "items": [{"id": 7, "type": "pbi", "title": "Item 7", "state": "Active", "sprint": "", "project": "alpha", "url": "", "stage": "in_pr", "prs": [{"id": 31, "title": "iOS", "repo": "app-ios", "url": "", "draft": false, "author": "me"}]}]}"#)
+        engine.tracker.pullRequests = PullRequestList(prs: [
+            PullRequest(id: 31, title: "iOS", repo: "app-ios", scope: "alpha", url: "https://x/31", source: "feature/7-ios", workItems: [7]),
+            PullRequest(id: 30, title: "Android", repo: "app-android", scope: "alpha", url: "https://x/30", source: "feature/8-android", workItems: [8])])
+        let hub = engine.sessions
+        #expect(hub.pullRequestWebURL(ios) == "https://x/31")
+        #expect(hub.pullRequestWebURL(android) == "https://x/30")
+        #expect(hub.pullRequestWebURL(twin) == "https://x/30")
+        #expect(hub.pullRequestWebURL(web) == nil)
+        #expect(hub.linkedPRs(lead).map(\.id) == [31])
+        #expect(Set(hub.openPRs(lead).map(\.id)) == [31, 30])
+        #expect(hub.crewSnapshot().sessions.first { $0.id == ios.id }?.folder == ios.workingDirectory.path)
+    }
+
+    @Test func aSessionInTheProjectWideScopeMovesToItsPullRequestsProject() throws {
+        let (engine, _) = try makeEngine()
+        try #"{"version": 2, "projects": [{"id": "go", "title": "Go", "scopes": [{"id": "all", "title": "Overview", "wide": true, "paths": []}, {"id": "app", "title": "App", "paths": []}, {"id": "web", "title": "Web", "paths": []}]}]}"#
+            .write(to: root.appendingPathComponent("kb.json"), atomically: true, encoding: .utf8)
+        engine.reload()
+        let new = { (scope: String, about: String) in engine.sessions.newSession(title: about, project: scope, about: about, show: false, space: .build) }
+        let own = new("all", "mypr:31"), review = new("all", "pr:40"), web = new("web", "mypr:32"), none = new("all", "wi:9")
+        engine.tracker.pullRequests = PullRequestList(prs: [PullRequest(id: 31, title: "One", scope: "app"), PullRequest(id: 32, title: "Two", scope: "app")])
+        engine.tracker.myWork = MyWork(fetched: "", me: "", items: [], reviews: [.init(id: 40, title: "R", repo: "app", url: "", project: "app")])
+        engine.sessions.fileWithTheirProject()
+        #expect([own, review, web, none].map(\.project) == ["app", "app", "web", "all"])
+    }
+
     @Test func aNewPullRequestForAnItemIsItsPREventOnce() async throws {
         let (engine, calls) = try makeEngine { _ in "Active" }
         engine.trackerFlow.put(TrackerRule(event: .pr, action: .set("In Review")))

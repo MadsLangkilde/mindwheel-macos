@@ -48,9 +48,12 @@ public struct CrewState: Codable, Equatable, Sendable {
         public var updated: String
         public var last: String
         public var about: String?
+        /// Where it works: `kb crew start` finds the session that already has a folder.
+        public var folder: String?
 
         public init(id: String, title: String, role: SessionRole, lead: String?, project: String?, state: CrewSessionState,
-                    activity: String, strategy: String?, model: String?, updated: String, last: String, about: String?) {
+                    activity: String, strategy: String?, model: String?, updated: String, last: String, about: String?,
+                    folder: String? = nil) {
             self.id = id
             self.title = title
             self.role = role
@@ -63,6 +66,7 @@ public struct CrewState: Codable, Equatable, Sendable {
             self.updated = updated
             self.last = last
             self.about = about
+            self.folder = folder
         }
     }
 

@@ -13,10 +13,13 @@ public struct WorkPR: Codable, Equatable, Sendable {
     public var workItems: [Int]
     /// Its author's login, where the host says (GitHub); nil for the user's own lists (Azure DevOps).
     public var author: String?
+    /// Its repository's name, where the list covers several (Azure DevOps).
+    public var repo: String?
 
     public init(number: Int, url: String = "", state: State, head: String = "", base: String = "", title: String = "", workItems: [Int] = [],
-                author: String? = nil) {
+                author: String? = nil, repo: String? = nil) {
         self.author = author
+        self.repo = repo
         self.number = number
         self.url = url
         self.state = state
@@ -50,11 +53,11 @@ public struct WorkPR: Codable, Equatable, Sendable {
         func branch(_ ref: String) -> String { ref.hasPrefix("refs/heads/") ? String(ref.dropFirst(11)) : ref }
         let open = list.prs.map { p in
             WorkPR(number: p.id, url: p.url, state: p.draft ? .draft : .open, head: branch(p.source), base: branch(p.target),
-                   title: p.title, workItems: p.workItems)
+                   title: p.title, workItems: p.workItems, repo: p.repo)
         }
         let closed = list.closed.map { c in
             WorkPR(number: c.id, state: c.completed ? .merged : .closed, head: c.source.map(branch) ?? "",
-                   base: c.target.map(branch) ?? main, title: c.title, workItems: c.workItems)
+                   base: c.target.map(branch) ?? main, title: c.title, workItems: c.workItems, repo: c.repo)
         }
         return open + closed
     }
@@ -168,11 +171,17 @@ public struct WorkLanding: Codable, Equatable, Sendable {
 
     /// A session's pull requests: its branch's, and its work item's. On a branch of its own, the work item's pull
     /// requests from other branches count only while open: finished ones are earlier work, as when a bug that came
-    /// back is fixed again on a new branch.
+    /// back is fixed again on a new branch. Once its own branch has a pull request, that one is the session's: the
+    /// item's others count only when its own is finished, and never another repository's (a sibling session's).
     public static func sessionPRs(branch: String?, own: Bool, itemPRs: [WorkPR], all: [WorkPR]) -> [WorkPR] {
-        var prs = branch.map { b in all.filter { $0.head == b } } ?? []
-        prs += itemPRs.filter { p in !prs.contains(p) && (!own || p.isOpen || p.head == branch) }
-        return prs
+        let mine = branch.map { b in all.filter { $0.head == b } } ?? []
+        if own, mine.contains(where: \.isOpen) { return mine }
+        let repos = Set(mine.compactMap(\.repo))
+        return mine + itemPRs.filter { p in
+            guard !mine.contains(p) else { return false }
+            guard own else { return true }
+            return p.isOpen && (repos.isEmpty || p.repo.map(repos.contains) ?? true)
+        }
     }
 
     public static func decide(_ f: Facts) -> WorkLanding {

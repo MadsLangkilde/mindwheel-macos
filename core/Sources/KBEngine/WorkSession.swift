@@ -9,7 +9,7 @@ import Observation
 public final class WorkSession: Identifiable {
     nonisolated public let id: String
     public var title: String
-    public let project: String?
+    public internal(set) var project: String?
     public let workingDirectory: URL
     public var claudeSessionID: String?
     public var extraTools: [String]

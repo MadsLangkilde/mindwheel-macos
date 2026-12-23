@@ -385,7 +385,15 @@ struct SessionView: View {
                 .help("Stop \(Brain.name). Your next message continues the same conversation.")
         }
         Menu {
-            if let url = model.pullRequestWebURL(session) {
+            let prs = model.engine.sessions.openPRs(session)
+            if prs.count > 1 {
+                ForEach(prs) { pr in
+                    if let url = URL(string: pr.url), !pr.url.isEmpty {
+                        Button("Open !\(String(pr.id)) (\(pr.repo)) in Browser") { NSWorkspace.shared.open(url) }
+                    }
+                }
+                Divider()
+            } else if let url = model.pullRequestWebURL(session) ?? prs.first.flatMap({ URL(string: $0.url) }) {
                 Button("Open Pull Request in Browser") { NSWorkspace.shared.open(url) }
                 Divider()
             }
