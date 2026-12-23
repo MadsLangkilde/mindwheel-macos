@@ -58,7 +58,8 @@ struct SessionVoiceTests {
         for phrase in ["session", "pass it on", "passed on", "hand it", "handed", "the assistant", "someone"] {
             #expect(!given.lowercased().contains(phrase), "\(phrase)")
         }
-        #expect(!SessionVoice.tools.compactMap { $0["name"]?.string }.joined().contains("session"))
+        let names = SessionVoice.tools.compactMap { $0["name"]?.string }.joined()
+        #expect(!names.contains("session"))
     }
 
     @Test func itSaysItsOnItADifferentWayEachTime() {
