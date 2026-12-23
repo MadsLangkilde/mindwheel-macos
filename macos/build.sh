@@ -29,6 +29,8 @@ APP=build/MindWheel.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/MindWheel"
+# Debug symbols name the folders of the Mac that built it: not in a build to hand out.
+if [ "$RELEASE" = 1 ]; then strip -S "$APP/Contents/MacOS/MindWheel"; fi
 
 ICON=build/AppIcon.icns
 ICONS=../branding/app-icons/macos/AppIcon.appiconset
