@@ -91,6 +91,9 @@ import argparse, json, re, ssl, subprocess, urllib.request, zipfile, hashlib, sq
 assert ssl.create_default_context().cert_store_stats()["x509_ca"] > 0, "no CA certificates"
 ' || return 1
   KB_ROOT="$(mktemp -d)" "$dest/bin/python3" "$PLUGIN/scripts/kb.py" --help >/dev/null || return 1
+  # Trying it wrote caches that name this Mac's folders: made again with paths inside the app only.
+  find "$dest" "$PLUGIN" -name __pycache__ -type d -prune -exec rm -rf {} +
+  "$dest/bin/python3" -I -m compileall -q -s "$PWD/$APP/Contents/Resources" -p / "$PWD/$lib" >/dev/null || return 1
 }
 if [ "${MINDWHEEL_NO_PYTHON:-}" != 1 ] && [ -n "$PY_ARCH" ]; then
   if bundle_python; then
