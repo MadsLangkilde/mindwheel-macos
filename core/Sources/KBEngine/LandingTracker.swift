@@ -33,9 +33,14 @@ public final class LandingTracker {
         public var workItem: Int
         public var folders: [String]
         public var texts: [String]
-        /// The session's scope, whose repository is looked in when its own folder is gone (a worktree removed after
-        /// its pull request merged).
+        /// The session's scope, whose repository is looked in when neither its folder nor the copies it reported
+        /// are in one (a session of a project-wide scope starts in the knowledge base).
         public var scope: String?
+        /// What the session said about its finished part ("done: merged into main (1a2b3c4)"): a merge commit named
+        /// there that is in the default branch settles where the work is, even with its branch gone.
+        public var claims: [String] = []
+        /// When its work started: a claimed commit from before then isn't its.
+        public var since: Date?
     }
 
     public private(set) var bySession: [String: WorkLanding] = [:]
@@ -74,13 +79,18 @@ public final class LandingTracker {
         let before = memory
         var found: [String: WorkLanding] = [:]
         var follows: [String: PRFollow] = [:]
-        let fm = FileManager.default
+        let root = engine.rootURL.path
+        let isRepo = { (path: String) in ForeignFolders.repository(of: path) != nil }
         let placed = inputs.map { t -> Input in
-            guard !fm.fileExists(atPath: t.folder), let scope = t.scope else { return t }
-            let home = engine.sessions.directory(scope: scope).path
-            guard home != engine.rootURL.path, fm.fileExists(atPath: home) else { return t }
+            let scopeFolders = t.scope.map { scope in
+                ([engine.sessions.directory(scope: scope)] + ScopeRepositories.of(scope, in: engine.index).work.compactMap(\.checkout))
+                    .map(\.path).filter { $0 != root }
+            } ?? []
+            let folder = Self.repoFolder(workingDirectory: t.folder, reported: t.folders, scopeFolders: scopeFolders, isRepo: isRepo)
+            // Every copy of a repository is read once, from its main checkout.
+            let main = ForeignFolders.mainRepository(of: folder)
             var moved = t
-            moved.folder = home
+            moved.folder = main != folder && isRepo(main) ? main : folder
             return moved
         }
         for (folder, list) in Dictionary(grouping: placed, by: \.folder) {
@@ -96,7 +106,7 @@ public final class LandingTracker {
             let all = repo.prs + (azure.map { WorkPR.azure($0, main: repo.main) } ?? [])
             let tasks = list.map {
                 RepoGit.TaskInput(sessionID: $0.sessionID, workItem: $0.workItem, folders: $0.folders, texts: $0.texts,
-                                  remembered: memory[$0.sessionID])
+                                  remembered: memory[$0.sessionID], claims: $0.claims, since: $0.since)
             }
             for (id, facts) in await repo.facts(tasks, prs: all, environment: env) {
                 let l = WorkLanding.decide(facts)
@@ -123,6 +133,20 @@ public final class LandingTracker {
         for (k, v) in found where bySession[k] != v { bySession[k] = v }
         owner?.sessions.notePROutcomes(found, follows: follows)
         return found
+    }
+
+    /// The folder to read a session's repository from: the newest copy it reported working in that is in one; else
+    /// the repository such a copy was made from, once the copy is removed (`<repo>-<number>`, `.claude/worktrees/…`);
+    /// else its working directory when that is in one; else the first of its scope's checkouts that is.
+    nonisolated static func repoFolder(workingDirectory: String, reported: [String], scopeFolders: [String],
+                                       isRepo: (String) -> Bool) -> String {
+        if let copy = reported.last(where: isRepo) { return copy }
+        for f in reported.reversed() {
+            let main = ForeignFolders.mainRepository(of: f)
+            if main != ForeignFolders.real(f), isRepo(main) { return main }
+        }
+        if isRepo(workingDirectory) { return workingDirectory }
+        return scopeFolders.first(where: isRepo) ?? workingDirectory
     }
 
     /// How a session came by its pull request: seen open by it before, and on a branch of its own.

@@ -722,6 +722,31 @@ public struct FactoryQuestion: Codable, Equatable, Sendable, Identifiable {
 
     public var asksAboutMerged: Bool { checkpoint == Self.mergedCheckpoint }
 
+    /// A session's question whether to file something in the knowledge base (`KnowledgeAsk`), asked through the
+    /// factory so its task goes on.
+    public static let knowledgeCheckpoint = "knowledge"
+
+    /// It only asks whether to file something in the knowledge base: it waits among the things to answer, but never
+    /// puts its card in Needs you, holds its task back, or closes when the work finishes.
+    public var isKnowledgeAsk: Bool {
+        checkpoint == Self.knowledgeCheckpoint
+            || ((checkpoint ?? "").isEmpty && KnowledgeAsk.isOnly(question: text, options: options))
+    }
+
+    /// About something apart from the task's own work (filing knowledge, a new work item): it doesn't keep the
+    /// task's place or hold back its finishing, and stays open after the task is done.
+    public var standsApart: Bool { isKnowledgeAsk || checkpoint == FactoryCheckpoint.newWorkItems.rawValue }
+
+    /// Whether what the user wrote in the asking session answers it: one of its options, or a plain yes or no.
+    public func isAnswered(by text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".!"))
+        if ["yes", "no", "y", "n", "ok", "okay", "sure", "not now"].contains(t) { return true }
+        return options.contains { o in
+            let o = KnowledgeAsk.clean(o).lowercased()
+            return !o.isEmpty && (t == o || t.hasPrefix(o))
+        }
+    }
+
     /// What an answer to the merged question decides: true moves it to Done, false keeps it in review, nil is the
     /// user's own words, for the session.
     public static func movesToDone(_ answer: String) -> Bool? {
@@ -866,7 +891,7 @@ public struct FactoryRun: Codable, Equatable, Sendable {
         tasks.removeAll { $0.workItem == item }
         skipped.removeAll { $0 == item }
         let sessions = Set(removed.map(\.sessionID))
-        questions.removeAll { $0.isOpen && ($0.workItem == item || sessions.contains($0.sessionID)) }
+        questions.removeAll { $0.isOpen && !$0.isKnowledgeAsk && ($0.workItem == item || sessions.contains($0.sessionID)) }
         pausedSessions = pausedSessions?.filter { !sessions.contains($0) }
         heldSessions = heldSessions?.filter { !sessions.contains($0) }
         let clean = note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -956,15 +981,18 @@ public struct Factory: Codable, Equatable, Sendable, Identifiable {
         sharing = try? c.decodeIfPresent(FactorySharing.self, forKey: .sharing)
         couplings = (try? c.decodeIfPresent([FactoryCoupling].self, forKey: .couplings)) ?? []
         partnerClaims = (try? c.decodeIfPresent([PartnerClaim].self, forKey: .partnerClaims)) ?? []
-        queued = (try? c.decodeIfPresent([Int].self, forKey: .queued)) ?? []
+        queued = ((try? c.decodeIfPresent([Int].self, forKey: .queued)) ?? []).filter { !Self.taken($0, by: run) }
     }
 
     enum CodingKeys: String, CodingKey { case id, name, rules, run, dashboard, sharing, couplings, partnerClaims, queued }
 
-    /// Adds work items to the end of its queue, each once.
+    /// Adds work items to the end of its queue, each once. One its run has taken already (it started it moments
+    /// before, or finished it) isn't waiting, so it stays out.
     public mutating func queue(_ items: [Int]) {
-        for i in items where !queued.contains(i) { queued.append(i) }
+        for i in items where !queued.contains(i) && !Self.taken(i, by: run) { queued.append(i) }
     }
+
+    static func taken(_ item: Int, by run: FactoryRun?) -> Bool { run?.tasks.contains { $0.workItem == item } ?? false }
 
     public var isRunning: Bool { run.map { $0.status != .stopped } ?? false }
 
@@ -1068,7 +1096,7 @@ public enum FactoryBrief {
         s += askRules(rules)
         s.append(newWorkRules(rules, item: item))
         let overview = overviewScope.map { ", or `\($0)` when it holds for the whole product" } ?? ""
-        s.append("**Knowledge.** When you learn something durable that isn't in the facts (from the code, docs, or the user's answers), propose it as a fact for the user to confirm: `kb inbox add --scope <\(item.scope)\(overview)> --section facts --proposed-by \"session:$KB_SESSION_ID\" --title \"…\" --summary \"…\" --reason \"…\" --body \"…\"`. Never write facts directly. When a message says a fact or decision changed, check whether it affects your work and adjust.")
+        s.append("**Knowledge.** When you learn something durable that isn't in the facts (from the code, docs, or the user's answers), propose it as a fact for the user to confirm: `kb inbox add --scope <\(item.scope)\(overview)> --section facts --proposed-by \"session:$KB_SESSION_ID\" --title \"…\" --summary \"…\" --reason \"…\" --body \"…\"` (`--section decisions` for a decision). Never write facts directly, and never ask whether to record something or wait for that: the proposal is the question, the user decides it for the knowledge base in their own time, and your work item goes on either way. When a message says a fact or decision changed, check whether it affects your work and adjust.")
         s.append("**Progress.** Log each milestone in one line with `kb factory log \"<what happened>\"`: plan ready, a part done, tests passing, pull request opened, blocked. When your part is done (the pull request is open, or the branch is ready), log `done: <one line>` and reply with a short report. Work only on this work item and its branch.")
         return s.joined(separator: "\n\n")
     }
@@ -1087,7 +1115,7 @@ public enum FactoryBrief {
             pr += rules.orderedCheckpoints.contains(.beforePR) && rules.asks ? ", but asks to see it before the pull request is opened (checkpoint below)." : ", so don't stop to ask for those."
         } else if rules.mergeToMain {
             let ask = rules.orderedCheckpoints.contains(.beforeMerge) && rules.asks ? " Ask before merging (checkpoint below)." : " The user approves this merge for this work item, so don't stop to ask for it."
-            return "Commit on a new branch from the default branch (in a worktree), and don't open a pull request. When the work is done and the tests pass, merge it into the default branch yourself: fetch, update the default branch from origin, merge your branch into it (resolve any conflicts and run the tests again), and push the default branch. Then delete the branch (local and remote) and remove the worktree, and log `done: merged into <default branch>`." + ask
+            return "Commit on a new branch from the default branch (in a worktree), and don't open a pull request. When the work is done and the tests pass, merge it into the default branch yourself: fetch, update the default branch from origin, merge your branch into it (resolve any conflicts and run the tests again), and push the default branch. Then delete the branch (local and remote) and remove the worktree, and log `done: merged into <default branch> (<the merge commit's short hash>)`." + ask
         } else {
             pr = "Commit on a new branch (in a worktree) and push it, but don't open a pull request: report that the branch is ready."
         }
@@ -1187,6 +1215,10 @@ public enum FactoryBrief {
         }
         return "\(changes.count) facts and decisions changed while you work:\n\(lines.joined(separator: "\n"))\n\nRead the ones that may matter with `kb show <id>`. If one affects your work, adjust and log it with `kb factory log`; otherwise carry on and say nothing about it."
     }
+
+    /// Sent to a task's session whose turn ended on a question only about filing knowledge: the question went to the
+    /// user through the factory, and the work goes on.
+    public static let knowledgeAskMoved = "Your question about the knowledge base is with the user now, among the things they answer; the answer comes as a message starting with `[From the user via the factory]`. Don't wait for it: carry on with your work item, and if nothing of it is left, say so in one line. From here on, propose knowledge with `kb inbox add` instead of asking about it."
 
     public static func answer(_ question: String, _ answer: String) -> String {
         "Answer to your question “\(question)”:\n\n\(answer)\n\nIf the answer is knowledge others would need too, propose it as a fact as your brief says."

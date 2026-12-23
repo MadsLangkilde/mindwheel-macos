@@ -173,16 +173,16 @@ public final class MindWheelEngine {
         [platform.defaults.string(forKey: "myName")?.trimmingCharacters(in: .whitespaces) ?? "", tracker.backlog?.me ?? "",
          tracker.myWork?.me ?? ""].filter { !$0.isEmpty }
     }
-    /// What waits for the user now (sessions, factory questions), as `sessions.list` items, for the desktop shell.
-    @ObservationIgnored public lazy var needsYouItems: () -> [JSONValue] = { [unowned self] in waitingSessionItems() }
+    /// What waits for the user now in the current scope (sessions, factory questions), as `sessions.list` items, for
+    /// the desktop shell.
+    @ObservationIgnored public lazy var needsYouItems: () -> [JSONValue] = { [unowned self] in waitingSessionItems(scopeFilter(scope)) }
     /// What `app.structure` can't work out from the knowledge base (sessions, factories, pull requests).
     @ObservationIgnored public lazy var structureExtras: (String?) -> StructureExtras = { [unowned self] scope in
         buildStructureExtras(scope: scope)
     }
-    /// The factories as `factories.status` lists them.
+    /// The factories of the current scope, as `factories.status` lists them.
     @ObservationIgnored public lazy var factoryStatus: () -> [JSONValue] = { [unowned self] in
-        factories.loadIfNeeded()
-        return factories.list.map(factories.statusJSON)
+        factories.relevant(scopeFilter(scope)).map(factories.statusJSON)
     }
     /// Something to tell the user (`report`): the host's notice bar or error alert.
     @ObservationIgnored public var onReport: ((String, Bool) -> Void)?
@@ -232,6 +232,8 @@ public final class MindWheelEngine {
     @ObservationIgnored public private(set) lazy var landings = LandingTracker(engine: self, storeURL: dataFile("branch-tips.json"))
     /// The plan's usage limits, and the limit while one is reached.
     @ObservationIgnored public private(set) lazy var usage = UsageCenter(engine: self, storeURL: dataFile("usage.json"))
+    /// Claude Code's sign-in: whether sessions fail for it, and signing in again from any screen.
+    @ObservationIgnored public private(set) lazy var claudeSignIn = ClaudeSignInCenter(engine: self)
     @ObservationIgnored public private(set) lazy var mirror = MirrorCenter(engine: self)
     /// `stats.summary`: what happened each day, for the phones' charts.
     @ObservationIgnored public private(set) lazy var stats = StatsCenter(engine: self)
@@ -276,6 +278,7 @@ public final class MindWheelEngine {
         }
         remote.handleBinary = { [weak self] client, data in self?.receivedBinary(data, from: client) }
         remote.onClientClosed = { [weak self] client in self?.clientClosed(client) }
+        remote.pushFrom = { [weak self] in self?.mindWheelTitle ?? "" }
         actions.onRun = { [weak self] name, channel, result in self?.forwardVoiceAction(name, channel, result) }
         registerMethods()
         registerMeetingNoteMethods()
@@ -299,7 +302,19 @@ public final class MindWheelEngine {
         ClaudeChat.onUsage = { [weak self] u in self?.usage.record(u) }
         ClaudeChat.onCommandInfos = { [weak self] list in self?.rememberCommands(list) }
         ClaudeChat.onLimit = { [weak self] _, l in self?.usage.reached(l) }
-        onReload.append { [weak self] _ in self?.tracker.kindCache = [:] }
+        // Not from inside the chat's event handling: what it changes is observed by every screen.
+        ClaudeChat.onSignInProblem = { [weak self] chat, text in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.claudeSignIn.noted(chat, text) } }
+        }
+        ClaudeChat.onTurnWorked = { [weak self] chat in
+            guard let self, claudeSignIn.isNeeded else { return }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.claudeSignIn.worked(chat) } }
+        }
+        claudeSignIn.register(on: methods)
+        onReload.append { [weak self] loaded in
+            self?.tracker.kindCache = [:]
+            if loaded { self?.tracker.noticeTrackerFiles() }
+        }
         observeRemote()
     }
 
@@ -321,11 +336,16 @@ public final class MindWheelEngine {
     public var cli: KBCLI {
         KBCLI(pluginRoot: URL(fileURLWithPath: KBConfig.expandTilde(pluginRootPath)), kbRoot: rootURL,
               python: shell?.python3 ?? URL(fileURLWithPath: "/usr/bin/python3"), pythonArguments: shell?.python3Arguments ?? [],
-              environment: withDataFolders(withMe(shell?.environment ?? ProcessInfo.processInfo.environment)))
+              environment: withDataFolders(withMe(childEnvironment)))
+    }
+
+    /// The user's environment with `ChildEnvironment`'s additions: what every process the engine starts begins from.
+    public var childEnvironment: [String: String] {
+        ChildEnvironment.prepared(shell?.environment ?? ProcessInfo.processInfo.environment)
     }
 
     public func claudeEnvironment() -> [String: String] {
-        var env = withDataFolders(withMe(shell?.environment ?? ProcessInfo.processInfo.environment))
+        var env = withDataFolders(withMe(childEnvironment))
         env["KB_ROOT"] = rootURL.path
         // The plugin's hooks and `kb` commands in the session run on the Python the app uses.
         if let py = shell?.python3, BundledPython.isBundled(py) { env["KB_PYTHON"] = py.path }
@@ -421,6 +441,7 @@ public final class MindWheelEngine {
         guard index.project(id) != nil else { return false }
         scope = id
         platform.defaults.set(id, forKey: Self.lastScopeKey)
+        if !remote.desktops.isEmpty { needsYouChanged() }
         return true
     }
 

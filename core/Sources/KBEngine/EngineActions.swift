@@ -175,7 +175,8 @@ extension MindWheelEngine {
 
         a.register("reminders.list") { [unowned self] p in
             let which = p["status"]?.string ?? "open"
-            let list = Reminders.load(root: rootURL).filter { which == "all" || $0.status.rawValue == which }.sorted { ($0.due.isEmpty ? "9" : $0.due) < ($1.due.isEmpty ? "9" : $1.due) }
+            let filter = scopeFilter(param: p)
+            let list = Reminders.load(root: rootURL).filter { (which == "all" || $0.status.rawValue == which) && filter.shows($0) }.sorted { ($0.due.isEmpty ? "9" : $0.due) < ($1.due.isEmpty ? "9" : $1.due) }
             guard let first = list.first else { return ActionResult("No \(which == "all" ? "" : which + " ")reminders.") }
             return ActionResult("\(ActionText.count(list.count, "reminder")). The first: \(first.title)" + (first.due.isEmpty ? "." : ", due \(first.due)."),
                                 data: ["reminders": .array(list.map(Self.reminderJSON))])

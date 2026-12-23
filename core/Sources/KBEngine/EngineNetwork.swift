@@ -10,7 +10,7 @@ extension MindWheelEngine {
         m.register("network.nearby") { [unowned self] _, p in
             await links.scanTailnet(maxAge: p["refresh"]?.bool == true ? 0 : 30)
             return ["mindwheels": .array(links.nearby.filter { !$0.hosts.isEmpty }.map { l in
-                .object(["id": .string(l.id), "name": .string(l.name), "owner": .string(l.owner),
+                .object(["id": .string(l.id), "name": .string(l.name), "owner": .string(l.owner), "title": l.title.map(JSONValue.string) ?? .null,
                          "hosts": .array(l.hosts.map(JSONValue.string)), "port": .number(Double(l.port)),
                          "fingerprint": .string(l.fingerprint), "takesOthers": links.takesOthers[l.id].map(JSONValue.bool) ?? .null,
                          "via": .string(links.tailnet.contains { $0.id == l.id } ? "tailscale" : "nearby")])
@@ -45,11 +45,13 @@ extension MindWheelEngine {
             guard let id = p["id"]?.string, network.people.person(id) != nil else { throw RemoteError.notFound("No such person.") }
             if p["forget"]?.bool == true {
                 network.forget(id)
-            } else if let st = p["status"]?.string.flatMap(NetworkPerson.Status.init(rawValue:)) {
-                network.setStatus(id, st)
-            } else {
-                throw RemoteError.badParams("status (approved, owner, blocked) or forget")
+                return ["done": true]
             }
+            let status = p["status"]?.string.flatMap(NetworkPerson.Status.init(rawValue:))
+            let role = p["role"]?.string.flatMap(MemberRole.init(rawValue:))
+            guard status != nil || role != nil else { throw RemoteError.badParams("status (approved, owner, blocked), role (admin, member, viewer) or forget") }
+            if let status { network.setStatus(id, status) }
+            if let role { network.setRole(id, role) }
             return ["done": true]
         }
         m.register("network.suggest") { [unowned self] _, p in
@@ -74,6 +76,8 @@ extension MindWheelEngine {
             network.revokeInvite(p["code"]?.string ?? "")
             return ["done": true]
         }
+        m.register("factory.requests") { [unowned self] _, p in network.requestsJSON(for: nil, p) }
+        m.register("factory.request.decide") { [unowned self] _, p in try await network.decideJSON(p, by: nil) }
         m.register("factory.sharing.get") { [unowned self] _, p in
             factories.loadIfNeeded()
             guard let f = factories.factory(p["id"]?.string) else { throw RemoteError.notFound("No such factory") }
@@ -82,15 +86,20 @@ extension MindWheelEngine {
         m.register("factory.sharing.save") { [unowned self] _, p in
             factories.loadIfNeeded()
             guard let f = factories.factory(p["id"]?.string) else { throw RemoteError.notFound("No such factory") }
-            let s = try Self.decode(FactorySharing.self, p["sharing"] ?? .null, "sharing")
+            var s = try Self.decode(FactorySharing.self, p["sharing"] ?? .null, "sharing")
+            if p["sharing"]?["adding"] == nil { s.adding = f.sharing?.adding }
             factories.editSharing(f.id) { $0 = s }
             return try sharingJSON(factories.factory(f.id) ?? f)
         }
     }
 
     func sharingJSON(_ f: Factory) throws -> JSONValue {
-        let s = f.sharing ?? FactorySharing()
+        var s = f.sharing ?? FactorySharing()
+        if s.adding == nil { s.adding = FactoryAdding() }
         var o: [String: JSONValue] = ["sharing": try Self.encode(s)]
+        o["addingChoices"] = .array(TaskAdding.allCases.map { ["id": .string($0.rawValue), "title": .string($0.title)] })
+        o["memberRoles"] = Self.memberRolesJSON
+        o["pendingRequests"] = .number(Double(network.taskRequests.pending.filter { $0.factory == f.id }.count))
         o["people"] = .array(network.people.people.map(personJSON))
         o["connected"] = .array(network.engine.remote.guests.compactMap { c -> JSONValue? in
             guard let g = c.guest, network.permissions(g, f).contains(.see) else { return nil }
@@ -110,7 +119,12 @@ extension MindWheelEngine {
          "words": .string(PersonKey.words(keyID: p.id)),
          "teams": .array(network.teams(of: p.id).sorted().map(JSONValue.string)),
          "connected": .array(network.connectedDevices(p.id).map(JSONValue.string)),
-         "lastSeen": p.lastSeen.map { .number($0.timeIntervalSince1970) } ?? .null]
+         "lastSeen": p.lastSeen.map { .number($0.timeIntervalSince1970) } ?? .null,
+         "role": .string(p.role.rawValue)]
+    }
+
+    static var memberRolesJSON: JSONValue {
+        .array(MemberRole.allCases.map { ["id": .string($0.rawValue), "title": .string($0.title), "summary": .string($0.summary)] })
     }
 
     func networkJSON() -> JSONValue {
@@ -119,6 +133,8 @@ extension MindWheelEngine {
             "owner": n.ownerJSON,
             "settings": (try? Self.encode(n.settings)) ?? .null,
             "joiningChoices": .array(NetworkJoining.allCases.map { ["id": .string($0.rawValue), "title": .string($0.title)] }),
+            "memberRoles": Self.memberRolesJSON,
+            "pendingRequests": .number(Double(n.taskRequests.pending.count)),
             "people": .array(n.people.people.map(personJSON)),
             "requests": .array(n.requests.map { r in
                 ["id": .string(r.id), "name": .string(r.name), "email": .string(r.email), "device": .string(r.device),

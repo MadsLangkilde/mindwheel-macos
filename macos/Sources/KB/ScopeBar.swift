@@ -21,7 +21,7 @@ extension AppModel {
 
     var selectedMindWheelName: String {
         guard let id = selectedMindWheel else { return "This Mac" }
-        return links.mindwheels[id]?.link.name ?? links.all.first { $0.id == id }?.name ?? "Another MindWheel"
+        return links.mindwheels[id]?.link.shownName ?? links.all.first { $0.id == id }?.shownName ?? "Another MindWheel"
     }
 
     /// A choice in the project selector by its name there: the scope that shows everything is All.
@@ -52,17 +52,18 @@ struct MindWheelSwitcher: View {
     var body: some View {
         let links = model.links
         Menu {
-            choice(nil, title: "This Mac")
+            choice(nil, title: "This Mac · \(model.engine.mindWheelTitle)")
             if !links.all.isEmpty {
                 Section("Other MindWheels") {
                     ForEach(links.all) { link in
                         let owner = links.mindwheels[link.id]?.displayOwner ?? link.owner
-                        choice(link.id, title: owner.isEmpty ? link.name : "\(link.name) · \(owner)")
+                        choice(link.id, title: owner.isEmpty ? link.shownName : "\(link.shownName) · \(owner)")
                     }
                 }
             }
             Divider()
             Button("Connect to Another MindWheel…") { connecting = true }
+            Button("Name This MindWheel…") { SettingsPane.remote.select(); model.openSettingsAction?() }
             Button("Network Settings…") { SettingsPane.network.select(); model.openSettingsAction?() }
         } label: {
             HStack(spacing: 5) {

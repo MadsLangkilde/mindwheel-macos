@@ -121,7 +121,7 @@ private struct FollowingDot: View {
 
     var body: some View {
         Pulsing(active: live, duration: 0.9) { on in
-            Circle().fill(live ? Color.red : Color.secondary).frame(width: 7, height: 7).opacity(on ? 0.3 : 1)
+            Circle().fill(live ? Color.red : Color.secondary).frame(width: 7, height: 7).opacity(on ? 1 : 0.3)
         }
     }
 }

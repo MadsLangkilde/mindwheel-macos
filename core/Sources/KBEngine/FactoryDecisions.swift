@@ -79,8 +79,9 @@ public enum FactoryDecisions {
     }
 
     /// Whether a question keeps a task's place or holds back its finishing: all but the factory's own question
-    /// about moving merged work to Done.
-    public static func holdsTask(_ q: FactoryQuestion) -> Bool { q.isOpen && !q.asksAboutMerged }
+    /// about moving merged work to Done, and those about something apart from the task's work (filing knowledge, a
+    /// new work item), which wait for the user without holding it.
+    public static func holdsTask(_ q: FactoryQuestion) -> Bool { q.isOpen && !q.asksAboutMerged && !q.standsApart }
 
     /// Whether the factory asks the user to review a task's pull request: it opens them but leaves completing them to
     /// the user, the pull request is open and not a draft, and the user hasn't left it to someone else.
@@ -105,6 +106,13 @@ public enum FactoryDecisions {
 
     /// Whether another task may start: fewer places taken than the rules allow.
     public static func hasFreeSlot(occupied: Int, rules: FactoryRules) -> Bool { occupied < rules.maxParallel }
+
+    /// How many of Up next's first items it starts within moments: one per free place while it takes new work and no
+    /// usage limit holds it back.
+    public static func startingNext(occupied: Int, rules: FactoryRules, takesNewWork: Bool, limited: Bool, waiting: Int) -> Int {
+        guard takesNewWork, !limited else { return 0 }
+        return min(max(0, rules.maxParallel - occupied), waiting)
+    }
 
     /// Work items this factory must not take: its own tasks and skips, ones being assigned, ones with a live session,
     /// and other running factories' tasks.

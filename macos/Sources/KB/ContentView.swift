@@ -19,6 +19,7 @@ struct ContentView: View {
             UsageLimitBanner()
             ConnectorBanner()
             JoinRequestBanner()
+            TaskRequestBanner()
         }
         Group {
             if model.showOnboarding {
@@ -363,7 +364,7 @@ struct SidebarView: View {
                       + (needs > 0 ? ". \(needs) need\(needs == 1 ? "s" : "") you." : ""))
         } else if key == "pullRequests" {
             SidebarLabel(title: "Pull Requests", systemImage: "arrow.triangle.pull", item: .pullRequests)
-                .badge(model.pullRequests?.needingAnswers ?? 0)
+                .badge(model.scopePullRequestsNeedingAnswers)
                 .tag(SidebarItem.pullRequests)
                 .help("Your open pull requests. The number is how many have comments waiting.")
         } else if let section = KBSection(rawValue: key) {

@@ -4,9 +4,10 @@ import KBEngine
 import Observation
 import SwiftUI
 
-/// Signing Claude Code in again from the app, when a session fails because its login is missing, expired
-/// or refused: `claude auth login` opens the browser, and once it's done the failed sessions restart on the
-/// new login and send their last message again.
+/// Signing Claude Code in again from the app, when sessions fail because its login ran out or was refused. The
+/// engine's `ClaudeSignInCenter` holds it for all of MindWheel (the phones show the same and can sign in too); this
+/// is the Mac's view of it. Sign In opens the browser on the page that ends on `claude auth login`'s own listener, so
+/// signing in there finishes it with nothing to paste, and the failed sessions carry on.
 @MainActor
 @Observable
 final class ClaudeSignIn {
@@ -15,143 +16,82 @@ final class ClaudeSignIn {
         case checking
         case signedIn(String)
         case signedOut
-        /// `claude auth login` is waiting for the browser.
+        /// `claude auth login` runs: in the browser, or waiting for the code from the sign-in page.
         case waiting
         case done(String)
         case failed(String)
     }
 
-    /// Why sign-in is needed, from the last failure; the banner shows while it is set.
-    var problem: String?
     var showSheet = false
-    var phase: Phase = .checking
-    /// The page `claude auth login` printed, for when the browser didn't open.
-    var url: URL?
+    /// The engine's sign-in, once the app wired it.
+    @ObservationIgnored var center: ClaudeSignInCenter?
+    /// The banner was put away for the problem that started then.
+    private var dismissedSince: Date?
+    private var everChecked = false
 
-    /// Chats whose last turn failed to sign in.
-    @ObservationIgnored let failedChats = NSHashTable<ClaudeChat>.weakObjects()
-    @ObservationIgnored private var process: Process?
-    @ObservationIgnored private var output = ""
+    /// Why sign-in is needed, from the last failure; nil while nothing fails for it.
+    var problem: String? { center?.problem?.reason }
 
+    var showsBanner: Bool {
+        guard let p = center?.problem else { return false }
+        return p.since != dismissedSince
+    }
+
+    var headline: String { ClaudeAuth.headline(for: problem) }
+
+    func dismissBanner() { dismissedSince = center?.problem?.since }
+
+    var phase: Phase {
+        guard let c = center else { return .checking }
+        switch c.login.phase {
+        case .idle: return everChecked || c.isNeeded ? .signedOut : .checking
+        case .checking: return .checking
+        case .signedIn(let a): return .signedIn(a)
+        case .signedOut: return .signedOut
+        case .starting, .waitingForCode, .finishing: return .waiting
+        case .done(let a): return .done(a)
+        case .failed(let why): return .failed(why)
+        }
+    }
+
+    /// The page that ends on a code, for signing in on another device.
+    var url: URL? { center?.login.url }
+    /// The page `claude auth login` handed the browser: signing in there on this Mac needs no code.
+    var browserURL: URL? { center?.login.browser?.url }
     var isWaiting: Bool { phase == .waiting }
+    var isChecking: Bool { center?.login.phase == .finishing }
+    var startedOnPhone: Bool { center?.startedFrom == "phone" && isWaiting }
 
-    func cancel() {
-        process?.terminate()
-        process = nil
-        if phase == .waiting { phase = .signedOut }
-    }
+    func cancel() { center?.cancel() }
 
-    /// Runs `claude auth status --json` off the main thread.
-    static func status(claude: URL, environment: [String: String]) async -> ClaudeAuth.Status? {
-        await Task.detached {
-            let p = Process()
-            p.executableURL = claude
-            p.arguments = ["auth", "status", "--json"]
-            p.environment = environment
-            let out = Pipe()
-            p.standardOutput = out
-            p.standardError = Pipe()
-            p.standardInput = FileHandle.nullDevice
-            do { try p.run() } catch { return nil }
-            let data = out.fileHandleForReading.readDataToEndOfFile()
-            p.waitUntilExit()
-            return ClaudeAuth.Status.decode(String(decoding: data, as: UTF8.self))
-        }.value
-    }
-
-    /// Starts `claude auth login`, which opens the browser and exits once the user has signed in.
-    func login(claude: URL, environment: [String: String], finished: @escaping @MainActor (ClaudeAuth.Status?) -> Void) {
-        cancel()
-        output = ""
-        url = nil
-        phase = .waiting
-        let p = Process()
-        p.executableURL = claude
-        p.arguments = ["auth", "login"]
-        p.environment = environment
-        let out = Pipe()
-        p.standardOutput = out
-        p.standardError = out
-        p.standardInput = Pipe()
-        out.fileHandleForReading.readabilityHandler = { [weak self] h in
-            let chunk = String(decoding: h.availableData, as: UTF8.self)
-            guard !chunk.isEmpty else { return }
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.output += chunk
-                if self.url == nil { self.url = ClaudeAuth.signInURL(in: self.output) }
-            }
-        }
-        p.terminationHandler = { [weak self] proc in
-            out.fileHandleForReading.readabilityHandler = nil
-            let code = proc.terminationStatus
-            let reason = proc.terminationReason
-            DispatchQueue.main.async {
-                guard let self, self.process === proc else { return }
-                self.process = nil
-                Task { @MainActor in
-                    let status = await Self.status(claude: claude, environment: environment)
-                    if status?.loggedIn == true, code == 0 || ClaudeAuth.succeeded(self.output) {
-                        self.phase = .done(status?.account ?? "")
-                    } else if reason == .uncaughtSignal {
-                        self.phase = .signedOut
-                    } else {
-                        let text = ClaudeAuth.plainText(self.output).trimmingCharacters(in: .whitespacesAndNewlines)
-                        self.phase = .failed(text.isEmpty ? "claude auth login stopped with code \(code)." : String(text.suffix(400)))
-                    }
-                    finished(status)
-                }
-            }
-        }
-        do {
-            try p.run()
-            process = p
-        } catch {
-            phase = .failed("Could not run claude auth login: \(error.localizedDescription)")
-        }
+    func check() {
+        everChecked = true
+        Task { await center?.check() }
     }
 }
 
 extension AppModel {
-    /// Called from every Claude chat's stream: remembers the chat and puts up the banner.
     func wireClaudeSignIn() {
-        ClaudeChat.onSignInProblem = { [weak self] chat, text in
-            // Not from inside the stream handler's observation pass (see startBackgroundWork).
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.claudeSignIn.failedChats.add(chat)
-                self.claudeSignIn.problem = ClaudeAuth.shortReason(text)
-            }
-        }
+        claudeSignIn.center = engine.claudeSignIn
     }
 
     func openClaudeSignIn() {
         claudeSignIn.showSheet = true
-        checkClaudeSignIn()
+        if !claudeSignIn.isWaiting { checkClaudeSignIn() }
     }
 
     func checkClaudeSignIn() {
-        guard case .found(let exe) = claudeAvailability else {
-            claudeSignIn.phase = .failed(claudeMissingExplanation)
-            return
-        }
-        claudeSignIn.phase = .checking
-        let env = claudeEnvironment()
-        Task {
-            let status = await ClaudeSignIn.status(claude: exe, environment: env)
-            guard claudeSignIn.phase == .checking else { return }
-            claudeSignIn.phase = status?.loggedIn == true ? .signedIn(status?.account ?? "") : .signedOut
-        }
+        guard case .found = claudeAvailability else { return }
+        claudeSignIn.check()
     }
 
     func startClaudeLogin() {
-        guard case .found(let exe) = claudeAvailability else {
-            claudeSignIn.phase = .failed(claudeMissingExplanation)
+        guard case .found = claudeAvailability else {
+            errorMessage = claudeMissingExplanation
             return
         }
-        claudeSignIn.login(claude: exe, environment: claudeEnvironment()) { [weak self] status in
-            if status?.loggedIn == true { self?.resumeAfterSignIn() }
-        }
+        engine.claudeSignIn.dismissResult()
+        engine.claudeSignIn.start(openBrowser: true, from: engine.platform.machineWord)
     }
 
     /// Opens Terminal on `claude auth login`, for when signing in from the app doesn't work.
@@ -181,41 +121,26 @@ extension AppModel {
         }
         NSWorkspace.shared.open(url)
     }
-
-    /// The failed chats stop their processes, which still hold the old login, and each session sends the
-    /// message that failed again; that starts a fresh process continuing the same conversation.
-    func resumeAfterSignIn() {
-        let retry = sessions.filter { $0.chat.needsSignIn && $0.chat.lastShown != nil }
-        for chat in claudeSignIn.failedChats.allObjects { chat.signedInAgain() }
-        for s in sessions where s.chat.needsSignIn { s.chat.signedInAgain() }
-        claudeSignIn.failedChats.removeAllObjects()
-        claudeSignIn.problem = nil
-        for s in retry {
-            guard let last = s.chat.lastShown else { continue }
-            s.chat.items.append(.init(role: .status, text: "Signed in again. Sending your last message again."))
-            send(last.text, in: s, display: last.display, attachments: last.attachments, listed: true)
-        }
-        notice = retry.isEmpty ? "Claude is signed in again."
-            : "Claude is signed in again. \(retry.count) session\(retry.count == 1 ? "" : "s") sent the failed message again."
-    }
 }
 
-/// Across the top of the window while a Claude session has failed to sign in.
+/// Across the top of the window while Claude sessions fail to sign in.
 struct ClaudeSignInBanner: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if let problem = model.claudeSignIn.problem {
+        let signIn = model.claudeSignIn
+        if signIn.showsBanner, let problem = signIn.problem {
             AdaptiveCardLayout(spacing: 10, stackedSpacing: 8, minInfoWidth: 200) {
                 Image(systemName: "person.crop.circle.badge.exclamationmark").foregroundStyle(.orange).font(.title3)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Claude needs you to sign in again").fontWeight(.semibold)
-                    Text(problem).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(signIn.headline).fontWeight(.semibold)
+                    Text(ClaudeSignInText.waiting(model.engine.sessions.waitingForSignIn.map(\.title), reason: problem))
+                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 8) {
-                    Button("Not Now") { model.claudeSignIn.problem = nil }
-                    Button("Sign In…") { model.openClaudeSignIn() }
+                    Button("Not Now") { signIn.dismissBanner() }
+                    Button(signIn.isWaiting ? "Show Sign-In…" : "Sign In…") { model.openClaudeSignIn() }
                         .buttonStyle(.borderedProminent)
                 }
                 .fixedSize()
@@ -229,9 +154,20 @@ struct ClaudeSignInBanner: View {
     }
 }
 
-/// Signs Claude Code in through the browser, the way `/login` does in the terminal.
+enum ClaudeSignInText {
+    /// "2 sessions wait for it: Fix the login, Add tests." or the reason when none does.
+    static func waiting(_ titles: [String], reason: String) -> String {
+        guard !titles.isEmpty else { return reason }
+        let shown = titles.prefix(3).joined(separator: ", ") + (titles.count > 3 ? " and \(titles.count - 3) more" : "")
+        return "\(titles.count == 1 ? "1 session waits" : "\(titles.count) sessions wait") for it and carr\(titles.count == 1 ? "ies" : "y") on once you have: \(shown)."
+    }
+}
+
+/// Signs Claude Code in through the browser, the way `/login` does in the terminal, or with the code the sign-in page
+/// shows when signing in on another device.
 struct ClaudeSignInSheet: View {
     @Environment(AppModel.self) private var model
+    @State private var code = ""
 
     var body: some View {
         let signIn = model.claudeSignIn
@@ -256,15 +192,16 @@ struct ClaudeSignInSheet: View {
                         .disabled(signIn.isWaiting)
                 }
                 Spacer()
-                Button(isDone(signIn.phase) ? "Done" : "Cancel") {
-                    signIn.cancel()
+                Button(isDone(signIn.phase) ? "Done" : signIn.isWaiting ? "Stop Signing In" : "Close") {
+                    if signIn.isWaiting { signIn.cancel() }
                     signIn.showSheet = false
                 }
                 .keyboardShortcut(isDone(signIn.phase) ? .defaultAction : .cancelAction)
             }
         }
         .padding(22)
-        .frame(width: 480)
+        .frame(minWidth: 340, idealWidth: 480, maxWidth: 520)
+        .onChange(of: signIn.isWaiting) { _, waiting in if !waiting { code = "" } }
     }
 
     private func isDone(_ phase: ClaudeSignIn.Phase) -> Bool {
@@ -281,53 +218,101 @@ struct ClaudeSignInSheet: View {
                 Text("Checking Claude's sign-in…").foregroundStyle(.secondary)
             }
         case .signedIn(let account):
-            Text("Claude Code is signed in\(account.isEmpty ? "" : " as \(account)"), but the sessions that failed still use the login they started with. Restarting them picks up the current one.")
+            Text("Claude Code is signed in\(account.isEmpty ? "" : " as \(account)").")
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 10) {
-                Button("Restart Sessions") {
-                    model.resumeAfterSignIn()
-                    signIn.phase = .done(account)
-                }
-                .buttonStyle(.borderedProminent)
-                Button("Sign In Again in the Browser") { model.startClaudeLogin() }
-            }
-            Text("If it fails again with a Cloudflare page, the network is being blocked: try without the VPN, or another connection.")
+            Button("Sign In Again in the Browser") { model.startClaudeLogin() }
+            Text("If sessions fail again with a Cloudflare page, the network is being blocked: try without the VPN, or another connection.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         case .signedOut:
-            Text("Claude Code isn't signed in. Your browser opens on the Claude sign-in page; sign in there and come back.")
+            Text("Claude Code isn't signed in. Your browser opens on the Claude sign-in page; sign in there and MindWheel carries on by itself.")
                 .fixedSize(horizontal: false, vertical: true)
             Button("Sign In in the Browser") { model.startClaudeLogin() }
                 .buttonStyle(.borderedProminent)
         case .waiting:
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text("Finish signing in in your browser. MindWheel carries on by itself when you're done.")
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let url = signIn.url {
-                HStack(spacing: 10) {
-                    Text("Browser didn't open?").foregroundStyle(.secondary)
-                    Button("Open the Sign-In Page") { NSWorkspace.shared.open(url) }
-                    CopyButton(label: "Copy Link", text: url.absoluteString)
-                }
-                .font(.callout)
-            }
+            waiting(signIn)
         case .done(let account):
-            Label("Signed in\(account.isEmpty ? "" : " as \(account)"). The sessions that failed are running again.",
+            Label("Signed in\(account.isEmpty ? "" : " as \(account)"). The sessions that failed carry on.",
                   systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green)
                 .fixedSize(horizontal: false, vertical: true)
         case .failed(let message):
             Label("Signing in didn't finish.", systemImage: "xmark.octagon.fill").foregroundStyle(.red)
             Text(message)
-                .font(.caption.monospaced())
+                .font(.callout)
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Try Again") { model.startClaudeLogin() }
                 .buttonStyle(.borderedProminent)
+        }
+    }
+
+    @ViewBuilder
+    private func waiting(_ signIn: ClaudeSignIn) -> some View {
+        if signIn.isChecking {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Finishing the sign-in…").foregroundStyle(.secondary)
+            }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(waitingText(signIn))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let browserURL = signIn.browserURL {
+                Button("Open the Sign-In Page") { NSWorkspace.shared.open(browserURL) }
+                    .font(.callout)
+                if let url = signIn.url {
+                    DisclosureGroup("Sign in on another device") { codeField(url, intro: "Open this link on the other device, sign in, and paste the code the page shows.") }
+                        .font(.callout)
+                }
+            } else if let url = signIn.url {
+                Button("Open the Sign-In Page") { NSWorkspace.shared.open(url) }
+                    .font(.callout)
+                codeField(url, intro: "The page shows a code once you have signed in: paste it here. Signing in on another device works the same way.")
+            }
+        }
+    }
+
+    private func waitingText(_ signIn: ClaudeSignIn) -> String {
+        if signIn.startedOnPhone {
+            return signIn.browserURL == nil
+                ? "Signing in from your phone. You can finish it here too: sign in on the page and paste the code it shows."
+                : "Signing in from your phone. You can finish it here too: open the sign-in page and sign in."
+        }
+        return "Finish signing in in your browser. MindWheel carries on by itself when you're done."
+    }
+
+    private func codeField(_ url: URL, intro: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(intro)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            CopyButton(label: "Copy Link", text: url.absoluteString)
+            AdaptiveCardLayout(spacing: 8, stackedSpacing: 6, minInfoWidth: 180) {
+                TextField("Code from the sign-in page", text: $code)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit(submit)
+                    .frame(maxWidth: .infinity)
+                Button("Sign In", action: submit)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(ClaudeAuth.cleanCode(code) == nil)
+                    .fixedSize()
+            }
+        }
+        .font(.callout)
+        .padding(.top, 4)
+    }
+
+    private func submit() {
+        guard ClaudeAuth.cleanCode(code) != nil else { return }
+        do {
+            try model.engine.claudeSignIn.submit(code: code)
+        } catch {
+            model.errorMessage = (error as? RemoteError)?.message ?? error.localizedDescription
         }
     }
 }

@@ -143,6 +143,9 @@ public struct WorkLanding: Codable, Equatable, Sendable {
         /// The branch's changes are in the default branch as one squashed commit (a squash merge), though its own
         /// commits aren't.
         public var squashedIntoMain = false
+        /// A merge commit the session reported its work went into the default branch with ("done: merged into main
+        /// (1a2b3c4)") is in the default branch, made since the work started: its branch may be gone without a trace.
+        public var claimedInMain = false
         /// The session works on the default branch itself, not on a branch of its own.
         public var onMain = false
         /// `branch` is the session's own (its copy's, or one it named), not taken from its work item's pull requests.
@@ -184,7 +187,7 @@ public struct WorkLanding: Codable, Equatable, Sendable {
             l.state = f.uncommitted ? .nothing : f.ahead > 0 ? .local : .main
             return l
         }
-        let mergedIntoMain = (f.branch != nil && f.ahead == 0 && f.mergedByGit) || f.tipInMain || f.squashedIntoMain
+        let mergedIntoMain = (f.branch != nil && f.ahead == 0 && f.mergedByGit) || f.tipInMain || f.squashedIntoMain || f.claimedInMain
         if let pr {
             switch pr.state {
             case .merged:
@@ -222,6 +225,29 @@ public struct WorkLanding: Codable, Equatable, Sendable {
             if let b = candidates.filter({ text.contains($0) }).max(by: { $0.count < $1.count }) { return b }
         }
         return nil
+    }
+
+    /// The branch a merge commit's subject says it merged: git's "Merge branch 'x'", "Merge remote-tracking branch
+    /// 'origin/x'", or GitHub's "Merge pull request #12 from owner/x".
+    public static func mergedBranch(subject: String) -> String? {
+        for p in [#"^Merge branch '([^']+)'"#, #"^Merge remote-tracking branch '(?:origin/)?([^']+)'"#, #"^Merge pull request #\d+ from [^/\s]+/(\S+)"#] {
+            let re = try! NSRegularExpression(pattern: p)
+            if let m = re.firstMatch(in: subject, range: NSRange(subject.startIndex..., in: subject)),
+               let r = Range(m.range(at: 1), in: subject) {
+                return String(subject[r])
+            }
+        }
+        return nil
+    }
+
+    /// The commits a session says its work went into the default branch with: "merged into main (1a2b3c4)".
+    public static func claimedMergeCommits(_ text: String, main: String) -> [String] {
+        let name = NSRegularExpression.escapedPattern(for: main)
+        let re = try! NSRegularExpression(pattern: #"\b(?:merged|landed)\b[^.;\n]{0,60}?\binto\s+(?:the\s+)?(?:origin/)?"# + name
+                                          + #"\b[^0-9a-f\n]{0,12}\b([0-9a-f]{7,40})\b"#, options: [.caseInsensitive])
+        return re.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { m in
+            Range(m.range(at: 1), in: text).map { String(text[$0]).lowercased() }
+        }.filter { $0.contains(where: \.isNumber) }
     }
 
     /// A few words for a chip.

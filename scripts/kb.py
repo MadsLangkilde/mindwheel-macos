@@ -2582,12 +2582,28 @@ def cmd_factory(a) -> int:
             run = f.get("run") or {}
             print(f"{f.get('name')}: {run.get('status', 'not started')}"
                   + (f", ends {run['endsAt']}" if run.get("endsAt") else ""))
-            for t in run.get("tasks") or []:
-                state = "done" if t.get("finished") else "working"
+            tasks = run.get("tasks") or []
+            taken = {t.get("workItem") for t in tasks}
+            done = [t for t in tasks if t.get("finished")]
+            for t in tasks:
+                if t.get("finished"):
+                    continue
+                # Its part is done (merged, or a pull request open) and it waits to reach Done.
+                state = "in review" if t.get("outcome") else "working"
                 print(f"  #{t.get('workItem')} {t.get('title')} [{state}]" + (f" {t['outcome']}" if t.get("outcome") else ""))
+            titles = f.get("queuedTitles") or {}
+            queued = [i for i in f.get("queued") or [] if i not in taken]
+            if queued:
+                print("  queued, taken next: " + "; ".join(f"#{i}" + (f" {titles[str(i)]}" if titles.get(str(i)) else "")
+                                                         for i in queued))
             for q in run.get("questions") or []:
                 if not q.get("answer"):
                     print(f"  ? #{q.get('workItem') or '-'} {q.get('text')}")
+            if a.done:
+                for t in done:
+                    print(f"  #{t.get('workItem')} {t.get('title')} [done]" + (f" {t['outcome']}" if t.get("outcome") else ""))
+            elif done:
+                print(f"  {len(done)} done, not listed (`kb factory status --done` lists them)")
         return 0
     if not me:
         sys.exit("kb: KB_SESSION_ID is not set; only sessions in the MindWheel app can ask, log or queue")
@@ -3970,6 +3986,7 @@ def my_pull_requests(root: Path) -> dict:
                 brief = closed_pr_brief(pr, now)
                 if not brief:
                     continue
+                brief["scope"] = pr_scope(owners, brief["repo"])
                 try:
                     linked = ado_request("GET", f"{api}/git/repositories/{pr['repository']['id']}/pullRequests/"
                                          f"{pr['pullRequestId']}/workitems?api-version=7.1", pat).get("value", [])
@@ -9174,7 +9191,9 @@ def main(argv: list[str]) -> int:
     faq.add_argument("--factory", help="the factory's id; defaults to the one the session is about")
     faq.add_argument("--type", choices=["pbi", "bug"], default="pbi")
     faq.add_argument("--start", action="store_true", help="start the factory when it isn't taking work (only when the user said so)")
-    fas.add_parser("status", help="what the factories are doing")
+    fast = fas.add_parser("status", help="what the factories are doing: their open items (working, in review, queued) "
+                          "and questions; done ones only with --done")
+    fast.add_argument("--done", action="store_true", help="list the finished items too")
 
     te = sub.add_parser("test", help="testing in the MindWheel app: suggest a change to a project's test set-up")
     tes = te.add_subparsers(dest="action", required=True)

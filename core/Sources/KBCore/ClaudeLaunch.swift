@@ -176,10 +176,14 @@ public enum ClaudeModes {
         \(foregroundRule)
         A message that starts with `/<name>` asks you to run that skill or command with the Skill tool; the rest of the line is its arguments.
         Never commit, push, or create work items or anything else outside this machine without the user's explicit yes in this conversation.
+        \(listsForLater)
         \(sync)
         """
         return s + "\n" + artifacts + "\n" + capture()
     }
+
+    /// Every session the user talks to: a list made for later is only collected until the user hands it over.
+    public static let listsForLater = "**A list for later is only collected.** When the user says they are putting a list together to hand over once it is complete (tasks for a software factory, work items, a plan), saying so isn't a task: say you're ready and wait for the first item. Then every task they describe, however it's worded (\"I need you to…\", \"fix…\"), is an item for the list: add it, show the whole list numbered, and say nothing has been handed over yet. Until they say the list is complete and to hand it over, create no work items, queue nothing, start nothing, and look up, ask or tell no factory or session about it. Then hand it all over once, as they said, and say it is done only once the result came back. Asked what is on the list, name what was gathered and not handed over; asked what a factory or tracker has, name only what is still open, not what is done, unless they ask for that."
 
     /// Claude only: artifacts about a scope's architecture are kept as links the user and later sessions find again.
     public static let artifacts = "**Claude artifacts.** Index lines marked `[artifact: <url>]` are saved links to Claude artifacts (pages, diagrams, designs) about the architecture; when one matters to the task, read it with your Artifact tool (`action: read`, `url`) before relying on it. When you publish an artifact that explains or designs part of the project (architecture, a flow, a data model), offer to keep its link with a choices block (`Save the link under Architecture (Recommended)`, `Don't save it`); on yes run `kb artifact add --title \"<title>\" --summary \"<one line>\" --url <its url>`. Never save links to artifacts that hold secrets or personal data."
@@ -289,6 +293,7 @@ public enum ClaudeModes {
         Format replies as clean Markdown, short. When you need the user to choose, end with a fenced `choices` block, one option per line, recommended first marked "(Recommended)". AskUserQuestion is not available. Never commit, push or create anything outside this machine yourself.
         \(meterRule)
         \(askingRule)
+        \(listsForLater)
         """
     }
 

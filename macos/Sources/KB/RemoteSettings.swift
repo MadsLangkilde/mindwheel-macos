@@ -14,6 +14,7 @@ struct RemoteSettingsView: View {
     var body: some View {
         let remote = model.remote
         Form {
+            MindWheelNameSection()
             Section {
                 Toggle("Let paired phones use this Mac", isOn: Binding(get: { enabled }, set: { model.setRemoteEnabled($0) }))
                 RemoteStatusView(remote: remote, enabled: enabled)
@@ -49,6 +50,34 @@ struct RemoteSettingsView: View {
         .frame(maxWidth: .infinity)
         .fixedSize(horizontal: false, vertical: true)
     }
+}
+
+/// What this MindWheel is called on phones and other people's MindWheels (`MindWheelName`), with the owner's name
+/// beside it so everyone sees whose it is.
+private struct MindWheelNameSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var text = ""
+
+    var body: some View {
+        let engine = model.engine
+        Section {
+            TextField("Name", text: $text, prompt: Text(engine.suggestedMindWheelTitle))
+                .onSubmit(save)
+                .onChange(of: text) { _, new in if new.count > MindWheelName.maxLength { text = String(new.prefix(MindWheelName.maxLength)) } }
+            LabeledContent("Owner") {
+                Text(engine.network.ownerName).foregroundStyle(.secondary).textSelection(.enabled)
+            }
+            .help("Your name, as Settings → Network has it")
+        } header: {
+            Text("This MindWheel")
+        } footer: {
+            Text("Phones and other people's MindWheels show this name, with yours as its owner, so everyone can tell whose MindWheel it is and what it's for. Leave it empty for “\(engine.suggestedMindWheelTitle)”.")
+        }
+        .onAppear { text = engine.customMindWheelTitle ?? "" }
+        .onDisappear(perform: save)
+    }
+
+    private func save() { model.engine.setMindWheelTitle(text) }
 }
 
 /// Off, starting, running with the addresses a phone can use, waiting for the network, or failed with the reason

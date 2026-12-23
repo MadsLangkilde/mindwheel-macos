@@ -52,6 +52,7 @@ struct SessionListCache {
         h.combine(s.questionSettledAt)
         h.combine(s.dismissedQuestions)
         h.combine(s.limitStopped)
+        h.combine(s.chat.needsSignIn)
         h.combine(s.prOutcome?.answer?.rawValue)
         h.combine(s.prOutcome?.kind.rawValue)
         h.combine(s.progress?.current)

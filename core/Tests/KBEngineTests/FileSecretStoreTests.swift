@@ -40,4 +40,27 @@ import Testing
         store.setSecret("new", name: "apns/key")
         #expect(FileSecretStore(url: url, legacy: keychain).secret("apns/key") == "new")
     }
+
+    @Test func aWatchAsksTheKeychainForAStampAtMostEveryHalfMinute() {
+        final class Counting: SecretStore {
+            var asked = 0
+            var value: String?
+            func secret(_ name: String) -> String? { value }
+            func setSecret(_ value: String?, name: String) { self.value = value }
+            func hasSecret(_ name: String) -> Bool { value != nil }
+            func secretStamp(_ name: String) -> String? { asked += 1; return value }
+        }
+        let keychain = Counting()
+        var now = Date(timeIntervalSince1970: 1_000)
+        let store = FileSecretStore(url: url, legacy: keychain, clock: { now })
+        #expect(store.secretStamp("voice-api/openai") == nil)
+        keychain.value = "added outside"
+        now += 3
+        #expect(store.secretStamp("voice-api/openai") == nil && keychain.asked == 1)
+        now += 30
+        #expect(store.secretStamp("voice-api/openai") == "added outside" && keychain.asked == 2)
+
+        store.setSecret("set here", name: "voice-api/openai")
+        #expect(store.secretStamp("voice-api/openai") == String("set here".hashValue) && keychain.asked == 2)
+    }
 }

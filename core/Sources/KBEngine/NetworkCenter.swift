@@ -31,6 +31,8 @@ public final class NetworkCenter {
     public private(set) var people: NetworkPeople
     public private(set) var invites: [NetworkInvite]
     public private(set) var requests: [JoinRequest] = []
+    /// Requests to add tasks to this MindWheel's factories, waiting for approval or decided (docs/teams.md).
+    public internal(set) var taskRequests: TaskRequests
     #if canImport(CryptoKit)
     public private(set) var me: PersonKey?
     #endif
@@ -43,6 +45,7 @@ public final class NetworkCenter {
     var peopleURL: URL { folder.appendingPathComponent("network-people.json") }
     var invitesURL: URL { folder.appendingPathComponent("network-invites.json") }
     var keyURL: URL { folder.appendingPathComponent("person-key.json") }
+    var taskRequestsURL: URL { folder.appendingPathComponent("task-requests.json") }
 
     init(engine: MindWheelEngine, folder: URL) {
         self.engine = engine
@@ -53,6 +56,7 @@ public final class NetworkCenter {
         d.dateDecodingStrategy = .iso8601
         invites = (try? Data(contentsOf: folder.appendingPathComponent("network-invites.json")))
             .flatMap { try? d.decode([NetworkInvite].self, from: $0) } ?? []
+        taskRequests = TaskRequests.load(folder.appendingPathComponent("task-requests.json"))
         #if canImport(CryptoKit)
         me = try? PersonKey.load(keyURL, defaultName: Self.defaultName(), defaultEmail: Self.defaultEmail())
         #endif
@@ -151,7 +155,7 @@ public final class NetworkCenter {
     }
 
     func advertTXT() -> [String: String] {
-        ["v": "1", "fp": engine.remote.fingerprint, "owner": ownerName, "key": String(ownerKeyID.prefix(16)),
+        ["v": "1", "fp": engine.remote.fingerprint, "owner": ownerName, "title": engine.mindWheelTitle(owner: ownerName), "key": String(ownerKeyID.prefix(16)),
          "joining": settings.joining.rawValue, "pair": engine.remote.openPairing ? "open" : (engine.remote.takesPairing ? "code" : "off")]
     }
 
@@ -178,13 +182,24 @@ public final class NetworkCenter {
         people.record(id: id, key: p.key, name: p.name, email: p.email, device: nil, status: status,
                       via: status != .blocked && p.via == .open ? .approved : nil)
         savePeople()
+        if status == .blocked { dropRequests(from: id, note: "\(p.name.isEmpty ? "They" : p.name) can't connect any more.") }
         refreshGuests()
+    }
+
+    /// What someone is on this MindWheel. Connected guests get what it changes at once.
+    public func setRole(_ id: String, _ role: MemberRole) {
+        guard people.person(id) != nil else { return }
+        people.set(id, role: role)
+        savePeople()
+        refreshGuests()
+        engine.remote.broadcast("network.changed")
     }
 
     /// Forgets someone: they ask again next time (or come in by a team list or the joining setting).
     public func forget(_ id: String) {
         people.remove(id)
         savePeople()
+        dropRequests(from: id, note: "They were removed from this MindWheel.")
         for c in engine.remote.allClients where c.guest?.keyID == id { c.close() }
     }
 
@@ -270,6 +285,7 @@ public final class NetworkCenter {
             .init(name: "invite", value: invite.code),
             .init(name: "name", value: engine.platform.transport.machineName),
             .init(name: "owner", value: ownerName),
+            .init(name: "title", value: engine.mindWheelTitle(owner: ownerName)),
         ]
         return c.string ?? ""
     }
@@ -279,8 +295,8 @@ public final class NetworkCenter {
     func challenge(_ client: RemoteClient) -> JSONValue {
         let nonce = (0..<2).map { _ in UUID().uuidString.replacingOccurrences(of: "-", with: "") }.joined().lowercased()
         client.joinNonce = nonce
-        return ["nonce": .string(nonce), "name": .string(engine.platform.transport.machineName), "owner": ownerJSON,
-                "joining": .bool(settings.isOn), "pairing": .string(engine.remote.openPairing ? "open" : "code")]
+        return ["nonce": .string(nonce), "name": .string(engine.platform.transport.machineName), "title": .string(engine.mindWheelTitle(owner: ownerName)),
+                "owner": ownerJSON, "joining": .bool(settings.isOn), "pairing": .string(engine.remote.openPairing ? "open" : "code")]
     }
 
     func join(_ client: RemoteClient, _ p: JSONValue) throws -> JSONValue {
@@ -346,7 +362,7 @@ public final class NetworkCenter {
     private func admit(_ client: RemoteClient, keyID: String, device: String, platform: String?) {
         guard let person = people.person(keyID) else { return }
         client.guest = NetworkGuest(keyID: keyID, name: person.name, email: person.email, status: person.status, via: person.via,
-                                    teams: teams(of: keyID))
+                                    teams: teams(of: keyID), role: person.role)
         client.guestDevice = device
         client.guestPlatform = platform
         client.joinNonce = nil
@@ -403,7 +419,7 @@ public final class NetworkCenter {
                 continue
             }
             c.guest = NetworkGuest(keyID: g.keyID, name: person.name, email: person.email, status: person.status, via: person.via,
-                                   teams: teams(of: g.keyID))
+                                   teams: teams(of: g.keyID), role: person.role)
             c.send(.event(name: "factories.changed", data: [:]))
         }
     }
@@ -417,10 +433,10 @@ public final class NetworkCenter {
     func guestHello(_ client: RemoteClient) -> JSONValue {
         guard let g = client.guest else { return .null }
         return [
-            "name": .string(engine.platform.transport.machineName), "version": .number(Double(RemoteMessage.version)),
-            "owner": ownerJSON,
+            "name": .string(engine.platform.transport.machineName), "title": .string(engine.mindWheelTitle(owner: ownerName)),
+            "version": .number(Double(RemoteMessage.version)), "owner": ownerJSON,
             "you": ["owner": .bool(g.isOwner), "name": .string(g.name), "email": .string(g.email), "via": .string(g.via.rawValue),
-                    "words": .string(PersonKey.words(keyID: g.keyID))],
+                    "words": .string(PersonKey.words(keyID: g.keyID)), "role": .string(g.isOwner ? "owner" : g.role.rawValue)],
         ]
     }
 
@@ -436,7 +452,11 @@ public final class NetworkCenter {
                                           "scopes": .array(f.rules.scopes.map { id in
                                               ["id": .string(id), "title": .string(engine.index.project(id)?.title ?? id)]
                                           }),
-                                          "can": .array(FactoryPermission.allCases.filter(can.contains).map { .string($0.rawValue) })]
+                                          "can": .array(FactoryPermission.allCases.filter(can.contains).map { .string($0.rawValue) }),
+                                          "adding": .string(TeamAccess.adding(g, permissions: can, sharing: f.sharing).rawValue),
+                                          "requestsPending": .number(Double(taskRequests.pending.filter {
+                                              $0.factory == f.id && TeamAccess.maySee(g, $0, permissions: can)
+                                          }.count))]
             if can.contains(.view), case .object(let full) = engine.factories.statusJSON(f) {
                 o.merge(full) { mine, _ in mine }
             }
@@ -444,12 +464,12 @@ public final class NetworkCenter {
         }
     }
 
-    private func forbidden() -> RemoteError {
+    func forbidden() -> RemoteError {
         RemoteError(code: "forbidden", message: "\(ownerName) doesn't let you do that.")
     }
 
     /// A shared factory by its id, when `g` may do `need` with it. Anything else looks like no factory at all.
-    private func factory(_ id: String?, _ g: NetworkGuest, _ need: FactoryPermission) throws -> Factory {
+    func factory(_ id: String?, _ g: NetworkGuest, _ need: FactoryPermission) throws -> Factory {
         engine.factories.loadIfNeeded()
         guard let f = engine.factories.factory(id), permissions(g, f).contains(.see) else {
             throw RemoteError.notFound("No such factory.")
@@ -508,6 +528,14 @@ public final class NetworkCenter {
             return ["id": .string(f.id)]
         case "action.run":
             return try await guestAction(p, g, client)
+        case "work.create":
+            return try await guestCreate(p, g, client)
+        case "factory.requests":
+            return requestsJSON(for: g, p)
+        case "factory.request.decide":
+            return try await decideJSON(p, by: g)
+        case "factory.request.withdraw":
+            return try withdrawJSON(p, by: g)
         case "factory.couple", "factory.uncouple":
             let f = try factory(p["factory"]?.string, g, .couple)
             guard let partner = p["partnerFactory"]?.string, !partner.isEmpty else { throw RemoteError.badParams("partnerFactory") }
@@ -564,6 +592,9 @@ public final class NetworkCenter {
                 o["factory"] = .string(f.id)
                 params = .object(o)
             }
+        }
+        if name == "factory.queue", params["remove"]?.bool != true {
+            return try queueAsGuest(params, f, g, client)
         }
         if need == .edit {
             let editable = NetworkAccess.editable(permissions(g, f), sharing: f.sharing, settings: settings, owner: g.isOwner)

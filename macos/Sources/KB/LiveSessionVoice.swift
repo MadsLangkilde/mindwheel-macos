@@ -40,7 +40,8 @@ struct SessionLiveBar: View {
     private func bar(_ voice: MacVoiceMode) -> some View {
         HStack(alignment: .top, spacing: 10) {
                 Pulsing(duration: 0.9) { on in
-                    Circle().fill(color.opacity(shown == .listening ? (on ? 0.9 : 0.5) : 0.75)).frame(width: 12, height: 12)
+                    Circle().fill(color.opacity(shown == .listening ? (on ? 0.9 : 0.5) : (on ? 0 : 0.75))).frame(width: 12, height: 12)
+                        .animation(.easeInOut(duration: 0.3), value: shown == .listening)
                 }
                 .padding(.top, 3)
                 VStack(alignment: .leading, spacing: 2) {

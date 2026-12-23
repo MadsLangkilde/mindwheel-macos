@@ -21,12 +21,14 @@ extension FactoryLoop {
     /// closes and no board or count keeps asking it.
     public func answeredInSession(_ sessionID: String, _ text: String) {
         loadIfNeeded()
-        for f in list where f.run?.openQuestions.contains(where: { $0.sessionID == sessionID }) == true {
-            let open = f.run?.openQuestions.filter { $0.sessionID == sessionID } ?? []
+        // A question about filing knowledge stands apart from the work: only an answer to it closes it.
+        func answers(_ q: FactoryQuestion) -> Bool { q.sessionID == sessionID && (!q.isKnowledgeAsk || q.isAnswered(by: text)) }
+        for f in list where f.run?.openQuestions.contains(where: answers) == true {
+            let open = f.run?.openQuestions.filter(answers) ?? []
             for q in open { endAside(q.id) }
             change(f.id) { f in
                 guard var run = f.run else { return }
-                for i in run.questions.indices where run.questions[i].isOpen && run.questions[i].sessionID == sessionID {
+                for i in run.questions.indices where run.questions[i].isOpen && answers(run.questions[i]) {
                     run.questions[i].answer = text
                     run.questions[i].answered = Date()
                     run.log("You answered #\(run.questions[i].workItem.map(String.init) ?? "–") in its session: \(text)", kind: .answer,
@@ -45,17 +47,35 @@ extension FactoryLoop {
         guard let f = factory(id), let run = f.run, !run.tasks.isEmpty else { return }
         if !force, let at = landingsChecked[id], Date().timeIntervalSince(at) < 60 { return }
         landingsChecked[id] = Date()
-        let inputs = run.tasks.compactMap { t in sessions.session(t.sessionID).map { LandingTracker.input($0, workItem: t.workItem) } }
+        let inputs = (force ? run.tasks : Self.landingTasks(run, known: landings)).compactMap { t in
+            sessions.session(t.sessionID).map { s in
+                var input = LandingTracker.input(s, workItem: t.workItem)
+                input.claims = ([t.outcome] + run.events.filter { $0.workItem == t.workItem && $0.kind == .done }.map(\.text)).compactMap { $0 }
+                input.since = t.started
+                return input
+            }
+        }
+        guard !inputs.isEmpty else { return }
         let found = await engine.landings.refresh(inputs, force: force)
         for (k, v) in found where landings[k] != v { landings[k] = v }
+    }
+
+    /// The tasks whose code is worth looking up: those at work, those waiting on a pull request, and those finished
+    /// in the last week that haven't been looked up since MindWheel started.
+    nonisolated static func landingTasks(_ run: FactoryRun, known: [String: WorkLanding], now: Date = Date()) -> [FactoryTask] {
+        let week = now.addingTimeInterval(-7 * 86_400)
+        return run.tasks.filter { t in
+            t.isActive || known[t.sessionID]?.waitsToMerge == true || (known[t.sessionID] == nil && (t.finished ?? .distantPast) > week)
+        }
     }
 
     // MARK: The board
 
     /// Whether the task waits on the user, and why: a factory question, a tool it was refused, or a question its
     /// session ended with.
+    /// A question only about filing knowledge doesn't make its task wait: it is answered among the things to answer.
     public func waits(_ t: FactoryTask, in f: Factory) -> JSONValue? {
-        if t.isActive, let q = f.run?.openQuestions.first(where: { $0.sessionID == t.sessionID }) {
+        if t.isActive, let q = f.run?.openQuestions.first(where: { $0.sessionID == t.sessionID && !$0.isKnowledgeAsk }) {
             var o: [String: JSONValue] = ["kind": "question", "question": .string(q.id.uuidString), "text": .string(q.text),
                                           "options": .array(q.options.map(JSONValue.string))]
             if let p = engine.questionPreviews(q) {
@@ -71,7 +91,7 @@ extension FactoryLoop {
                     "options": .array(FactoryDecisions.reviewOptions.map(JSONValue.string)),
                     "pr": ["number": .number(Double(pr.number)), "url": .string(pr.url), "title": .string(pr.title)]]
         }
-        guard t.isActive, let s, !sessions.isArchived(s), s.needsYou else { return review() }
+        guard t.isActive, let s, !sessions.isArchived(s), s.needsYou, !Self.waitsOnlyOnKnowledge(s) else { return review() }
         if s.crewState == .blocked {
             if let p = s.backgroundPrompt, s.background != nil {
                 return ["kind": "blocked", "text": .string("It waits in Claude Code: \(p.title). Open the session to answer it."), "options": []]
@@ -108,7 +128,7 @@ extension FactoryLoop {
     func nowLine(_ t: FactoryTask, in f: Factory) -> String? {
         if !t.isActive { return t.outcome }
         let s = sessions.session(t.sessionID)
-        if let q = f.run?.openQuestions.first(where: { $0.sessionID == t.sessionID }) { return "Asks: \(q.text)" }
+        if let q = f.run?.openQuestions.first(where: { $0.sessionID == t.sessionID && !$0.isKnowledgeAsk }) { return "Asks: \(q.text)" }
         if let s, s.isWorkingNow, let a = s.liveActivity { return a }
         if let o = t.outcome { return "Done: \(o)" }
         if let m = f.run?.lastMilestone(for: t.workItem) { return m.text }
@@ -122,6 +142,13 @@ extension FactoryLoop {
             let waitsOnUser = waits(t, in: f) != nil
             return (t, FactoryLane.of(t, occupiesSlot: occupiesSlot(t, in: f), waitsOnUser: waitsOnUser, landing: landing(t)))
         }
+    }
+
+    /// How many of Up next's first `waiting` items it starts within moments, one per free place.
+    public func startingNext(_ f: Factory, waiting: Int) -> Int {
+        let occupied = (f.run?.tasks ?? []).filter { occupiesSlot($0, in: f) }.count
+        return FactoryDecisions.startingNext(occupied: occupied, rules: f.rules, takesNewWork: f.run?.takesNewWork == true,
+                                             limited: engine.usage.isLimited || engine.claudeSignIn.isNeeded, waiting: waiting)
     }
 
     public func mainSummary(_ f: Factory) -> FactoryMainSummary {
@@ -174,11 +201,11 @@ extension FactoryLoop {
             if FactoryLane.canFinish(t, lane: lane, busy: s?.isWorkingNow ?? false) { o["canFinish"] = true }
             return .object(o)
         }
-        func next(_ i: TrackerBacklog.Item) -> JSONValue {
+        func next(_ i: TrackerBacklog.Item, starting: Bool) -> JSONValue {
             var o: [String: JSONValue] = [
                 "workItem": .number(Double(i.id)), "title": .string(i.title), "scope": .string(i.scope), "kind": "next",
                 "lane": "upNext", "bug": .bool(i.isBug), "unassigned": .bool(i.isUnassigned), "continues": .bool(i.stage == .inProgress),
-                "queued": .bool(f.queued.contains(i.id)),
+                "queued": .bool(f.queued.contains(i.id)), "starting": .bool(starting),
             ]
             if !i.url.isEmpty { o["url"] = .string(i.url) }
             let slug = f.rules.strategy(for: i)
@@ -194,7 +221,8 @@ extension FactoryLoop {
         var more = 0
         if let backlog {
             let items = nextItems(f, backlog: backlog)
-            cards[.upNext] = items.prefix(20).map(next)
+            let starting = startingNext(f, waiting: items.count)
+            cards[.upNext] = items.prefix(20).enumerated().map { n, i in next(i, starting: n < starting) }
             more = max(0, items.count - 20)
         }
         let lanes: [JSONValue] = FactoryLane.allCases.map { lane in
@@ -233,9 +261,9 @@ extension FactoryLoop {
     /// What a card's session is doing, in a word and a few (`FactoryCardState`).
     public func cardState(_ t: FactoryTask, lane: FactoryLane, in f: Factory, session s: WorkSession?, waits: JSONValue?) -> FactoryCardState {
         let view = s.map { s in
-            FactoryCardState.Session(busy: s.isWorkingNow, limitStopped: s.limitStopped,
+            FactoryCardState.Session(busy: s.isWorkingNow, limitStopped: s.limitStopped, signInNeeded: s.chat.needsSignIn,
                                      running: s.background != nil ? s.backgroundState != .stopped : s.chat.isRunning,
-                                     needsYou: s.needsYou, activity: s.liveActivity)
+                                     needsYou: s.needsYou && !Self.waitsOnlyOnKnowledge(s), activity: s.liveActivity)
         }
         let pr = landing(t)?.pr
         return FactoryCardState.of(active: t.isActive, lane: lane, session: view, paused: f.run?.isPaused == true,
@@ -279,6 +307,9 @@ struct RepoGit: Sendable {
     var local: [String: Double]
     var remote: Set<String>
     var prs: [WorkPR]
+    /// Branches the default branch's own merge commits name ("Merge branch 'x'"), with the commit each was at
+    /// when it was merged: found even once the branch is deleted.
+    var merged: [String: String] = [:]
 
     struct TaskInput: Sendable {
         var sessionID: String
@@ -288,6 +319,9 @@ struct RepoGit: Sendable {
         var texts: [String]
         /// Its branch and that branch's last own commit, as seen before (`LandingTracker`).
         var remembered: LandingTracker.Memory?
+        /// What the session said about its finished part, and when its work started (`LandingTracker.Input`).
+        var claims: [String] = []
+        var since: Date?
     }
 
     static func q(_ s: String) -> String { ProjectDetector.shellQuote(s) }
@@ -315,6 +349,20 @@ struct RepoGit: Sendable {
         }
         Self.squashes.set(key, found)
         return found
+    }
+
+    /// Whether `commit` is in the default branch and was made since `since` (five minutes' leeway).
+    func inMain(_ commit: String, since: Date?, environment env: [String: String]) async -> Bool {
+        guard await Self.git(root, "merge-base --is-ancestor \(Self.q(commit)) \(Self.q(mainRef)) 2>/dev/null && echo yes", environment: env) == "yes"
+        else { return false }
+        guard let since else { return true }
+        let made = Double(await Self.git(root, "log -1 --format=%ct \(Self.q(commit))", environment: env) ?? "") ?? 0
+        return made >= since.timeIntervalSince1970 - 300
+    }
+
+    /// Whether a branch's name has the work item's number in it as a word: `feature/180-title`, `wi/180`.
+    static func names(_ branch: String, item: Int) -> Bool {
+        branch.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains(Substring(String(item)))
     }
 
     /// What `squashedIntoMain` found, by branch tip and default-branch tip.
@@ -359,24 +407,47 @@ struct RepoGit: Sendable {
                                         cwd: URL(fileURLWithPath: root), environment: env, timeout: 25)
             if r.code == 0 { prs = WorkPR.gitHub(r.output) }
         }
-        return RepoGit(root: root, main: main, mainRef: mainRef, checkouts: checkouts, local: refs, remote: remote, prs: prs)
+        var merged: [String: String] = [:]
+        let merges = await git(root, "log \(q(mainRef)) --first-parent --merges --max-count=300 --format='%P%x09%s'", environment: env) ?? ""
+        for line in merges.split(separator: "\n") {
+            let parts = line.split(separator: "\t", maxSplits: 1).map(String.init)
+            let parents = parts.first?.split(separator: " ") ?? []
+            guard parts.count == 2, parents.count >= 2, let name = WorkLanding.mergedBranch(subject: parts[1]), merged[name] == nil else { continue }
+            merged[name] = String(parents[1])
+        }
+        return RepoGit(root: root, main: main, mainRef: mainRef, checkouts: checkouts, local: refs, remote: remote, prs: prs, merged: merged)
     }
 
     /// Each task's branch and what git says about it.
     func facts(_ tasks: [TaskInput], prs all: [WorkPR], environment env: [String: String]) async -> [(String, WorkLanding.Facts)] {
         let branches = Array(Set(local.keys).union(remote)).filter { $0 != main && $0 != "HEAD" }
+        let gone = merged.keys.filter { local[$0] == nil && !remote.contains($0) }
         return await withTaskGroup(of: (String, WorkLanding.Facts).self) { group in
             for t in tasks {
                 group.addTask {
                     let copy = TestSources.sessionCopy(checkouts, reported: t.folders, texts: t.texts)
                     let itemPRs = all.filter { $0.workItems.contains(t.workItem) }
-                    let named = copy?.branch ?? WorkLanding.mentionedBranch(branches, in: t.texts)
+                    // Of the branches it talked about, one with its work item's number in it first: sessions working
+                    // side by side name each other's branches too.
+                    let numbered = { (list: [String]) in t.workItem == 0 ? [] : list.filter { Self.names($0, item: t.workItem) } }
+                    var named = copy?.branch ?? WorkLanding.mentionedBranch(numbered(branches), in: t.texts)
+                    // Merged into main and deleted before it was ever seen: a merge commit in main still names it.
+                    var mergedTip: String?
+                    if named == nil, let b = WorkLanding.mentionedBranch(numbered(gone), in: t.texts) {
+                        named = b
+                        mergedTip = merged[b]
+                    }
+                    if named == nil { named = WorkLanding.mentionedBranch(branches, in: t.texts) }
                     let own = named == main ? nil : named
                     var branch = named
                         ?? itemPRs.first(where: \.isOpen)?.head.nilIfEmpty ?? itemPRs.first?.head.nilIfEmpty
                     // A branch merged into main and then deleted: still the session's, by what was seen before.
                     if branch == nil, let r = t.remembered, !r.branch.isEmpty, copy == nil || copy?.branch == main { branch = r.branch }
                     var f = WorkLanding.Facts(main: main, branch: branch, all: all)
+                    if let mergedTip {
+                        f.mergedByGit = true
+                        f.tip = mergedTip
+                    }
                     f.onMain = branch == main && t.workItem == 0
                     f.ownBranch = own != nil
                     f.prs = WorkLanding.sessionPRs(branch: branch, own: own != nil, itemPRs: itemPRs, all: all)
@@ -409,6 +480,14 @@ struct RepoGit: Sendable {
                         f.squashedIntoMain = await squashedIntoMain(tip, environment: env)
                         // Its commits are only "not pushed" because the merged branch is gone from the remote.
                         if f.squashedIntoMain { f.unpushed = 0 }
+                    }
+                    // Its own word for the commit it merged into main with, where git can't follow its branch.
+                    if f.ahead == 0, !f.mergedByGit, !f.tipInMain, !f.squashedIntoMain, !f.prs.contains(where: \.isOpen) {
+                        for commit in t.claims.flatMap({ WorkLanding.claimedMergeCommits($0, main: main) })
+                        where await inMain(commit, since: t.since, environment: env) {
+                            f.claimedInMain = true
+                            break
+                        }
                     }
                     if let copy {
                         f.uncommitted = await Self.git(copy.path, "status --porcelain --untracked-files=no", environment: env) != nil
@@ -476,12 +555,19 @@ extension FactoryLoop {
         - You don't do the factory's work. Never start on a task here: no code changes, branches, worktrees, pull \
         requests or sessions for it, even when a task looks small, unless the user says in so many words to do it in \
         this session instead of the factory.
-        - When the user wants to make a list of tasks for the factory, gather them: each time, add what they said, show \
-        the whole list numbered, and say "Nothing is queued yet." Ask only what you need to make a task clear. Keep \
-        going until the user says the list is done and to hand it over (e.g. "that's it, start it", "queue them").
+        - When the user says they want to make a list of tasks for the factory, that isn't a task yet: say you're ready \
+        and wait for the first one. Look nothing up for it and ask or tell the factory nothing.
+        - While the list is being made, everything the user describes is an item for the list, however it's worded \
+        ("I need you to…", "fix…", "draw…"): add it, show the whole list numbered, and say "Nothing is queued yet." \
+        Ask only what you need to make a task clear. Create no work items (no `kb work add`, `kb new backlog` or \
+        `kb backlog create`), queue nothing and start nothing. Keep going until the user says the list is done and to \
+        hand it over (e.g. "that's it, start it", "queue them").
         - Only then queue them, once: `kb factory queue --title "…" --title "…"` (in the order to take them; add \
         `--start` only if the user asked to start the factory too). You get a message with what was made; tell the user \
         in a sentence. Never say the factory got or started something before that message came.
+        - Asked what is on the list, name the items gathered here that aren't queued yet. Asked what is in the factory, \
+        name only what is still open (working, waiting for the user, in review, queued: `kb factory status`), never \
+        items that are done, unless the user asks for those.
         - Say plainly what you did and didn't do. When unsure whether the user means "add to the list" or "hand it \
         over", it's "add to the list": ask before queueing.
         """
@@ -497,12 +583,16 @@ extension FactoryLoop {
             if !tasks.isEmpty {
                 lines.append("Working on: " + tasks.map { "#\($0.workItem) \($0.title)" }.joined(separator: "; ") + ".")
             }
+            let waiting = f.queued.map { id in "#\(id)" + (tracker.backlog?.items.first { $0.id == id }.map { " \($0.title)" } ?? "") }
+            if !waiting.isEmpty { lines.append("Queued, it takes these next: " + waiting.joined(separator: "; ") + ".") }
+            let done = run.tasks.filter { !$0.isActive }.count
+            if done > 0 { lines.append("Done: \(done) items (not on any list any more; `kb factory status --done` lists them).") }
             let questions = run.openQuestions
             if !questions.isEmpty {
                 lines.append("Open questions: " + questions.map { q in q.workItem.map { "#\($0): \(q.text)" } ?? q.text }.joined(separator: " | "))
             }
             let recent = run.events.suffix(10).map { "- \($0.text)" }
-            if !recent.isEmpty { lines.append("Its latest log:\n" + recent.joined(separator: "\n")) }
+            if !recent.isEmpty { lines.append("Its latest log (history: items named there may be done long since):\n" + recent.joined(separator: "\n")) }
         } else {
             lines.append("It hasn't run yet.")
         }

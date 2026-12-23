@@ -255,11 +255,11 @@ extension MindWheelEngine {
         c.started = true
         voiceConversations[c.id] = c
         let tools = RealtimeRelay.Tools(definitions: SessionVoice.tools) { [weak self, weak c] name, args in
-            guard let self, let c else { return "The session is gone." }
+            guard let self, let c else { return SessionVoice.goneResult }
             return await self.runSessionVoiceTool(name, args, conversation: c)
         }
         let relay = RealtimeRelay(wire: wire, conversation: c, layer: actions,
-                                  askBrain: { _ in "Use send_to_session." },
+                                  askBrain: { _ in "Use do_work." },
                                   audioOut: audioOut,
                                   onFail: { [weak self, weak c] reason, detail in
                                       guard let self, let c else { return }
@@ -273,8 +273,36 @@ extension MindWheelEngine {
             self.recordSpoken(role: role, text: text, in: c)
         }
         relay.connect(model: prefs.model(for: provider), key: key, voice: prefs.apiVoice(for: provider),
-                      instructions: SessionVoice.instructions(session: s?.title, project: project) + VoiceLanguageNote.text(prefs.language))
+                      instructions: SessionVoice.instructions(session: s?.title, project: project,
+                                                              status: s.map { SessionVoice.status(Self.voiceStatus($0)) },
+                                                              recap: SessionVoice.recap(Self.voiceTurns(s)))
+                        + VoiceLanguageNote.text(prefs.language))
         return c
+    }
+
+    /// A session's conversation as the voice model is told it: the user's messages, and the replies and spoken words.
+    /// What live voice handed on is left out: the user's own words for it are there.
+    static func voiceTurns(_ s: WorkSession?) -> [(user: Bool, text: String)] {
+        (s?.chat.items ?? []).compactMap { i in
+            switch i.role {
+            case .user where i.from == ChatSender.voice: nil
+            case .user: (true, i.text)
+            case .assistant, .voice: (false, i.text)
+            default: nil
+            }
+        }
+    }
+
+    /// Where a session's work stands, for voice started in it.
+    static func voiceStatus(_ s: WorkSession) -> SessionVoice.Status {
+        let working = s.isWorkingNow
+        let request = working ? s.chat.items.last(where: { $0.role == .user })?.text : nil
+        var activity = s.liveActivity
+        if let p = s.progress, !p.done, let step = p.currentTitle {
+            activity = [activity, "\(p.position): \(step)"].compactMap { $0 }.joined(separator: "; ")
+        }
+        return SessionVoice.Status(working: working, request: request, activity: working ? activity : nil, queued: s.queued.count,
+                                   question: s.openQuestion?.text)
     }
 
     /// Live voice in a session: what the user and the voice model said goes into the session's transcript, so the
@@ -296,19 +324,21 @@ extension MindWheelEngine {
     /// The tools of live voice in a session; for a new session, the first message starts it.
     func runSessionVoiceTool(_ name: String, _ args: JSONValue, conversation c: VoiceConversation) async -> String {
         let s = c.sessionID.flatMap { sessions.session($0) }
-        switch name {
-        case SessionVoice.send:
-            let message = (args["message"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !message.isEmpty else { return "Nothing to send: ask the user what they want." }
+        switch SessionVoice.canonical(name) {
+        case SessionVoice.work:
+            let message = (args["request"]?.string ?? args["message"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !message.isEmpty else { return SessionVoice.emptyResult }
             if let s {
                 let busyWith = s.chat.isBusy ? c.sessionFollower.requests.last : nil
                 let waits = s.chat.isBusy
                 c.sessionFollower.begin(count: s.chat.items.count, request: message)
                 sessions.send(message, in: s, spoken: true, from: ChatSender.voice)
                 c.sessionFollower.markSent()
-                return waits ? SessionVoice.queuedResult(workingOn: busyWith) : SessionVoice.sentResult
+                if waits { return SessionVoice.queuedResult(workingOn: busyWith) }
+                c.workStarted += 1
+                return SessionVoice.startedResult(turn: c.workStarted - 1)
             }
-            guard let plan = c.newSession else { return "The session is gone." }
+            guard let plan = c.newSession else { return SessionVoice.goneResult }
             c.newSession = nil
             if plan.assistant { await sessions.prepareActionEndpoint() }
             let first = message.components(separatedBy: "\n")[0]
@@ -327,7 +357,8 @@ extension MindWheelEngine {
             sessions.send(message, in: started, spoken: true, from: ChatSender.voice)
             c.sessionFollower.markSent()
             c.emit(.sessionStarted(started.id))
-            return SessionVoice.sentResult
+            c.workStarted += 1
+            return SessionVoice.startedResult(turn: c.workStarted - 1)
         case SessionVoice.stop:
             c.sessionFollower.reset()
             guard let s, s.chat.isBusy else { return SessionVoice.idleResult }
@@ -346,7 +377,7 @@ extension MindWheelEngine {
             let open = c.sessionFollower.requests
             // Messages waiting for the turn go as soon as it ends: until they're answered too, it isn't done.
             for note in c.sessionFollower.update(items: items, busy: s.chat.isBusy || !s.queued.isEmpty) {
-                relay.say(SessionVoice.prompt(note, requests: open))
+                relay.say(SessionVoice.prompt(note, requests: open), supersedable: note.supersedable)
             }
         }
     }

@@ -42,6 +42,15 @@ import Testing
         #expect(MindWheelEngine.newEntryID("") == "")
     }
 
+    @Test func everythingTheEngineStartsKeepsJavaOutOfTheDockAndGradleDaemonsShortLived() throws {
+        let engine = try makeEngine()
+        engine.shell = LoginShell.Resolved(environment: ["PATH": "/usr/bin", "GRADLE_OPTS": "-Xmx64m"], claude: nil, python3: nil)
+        for env in [engine.claudeEnvironment(), engine.cli.environment, engine.tests.environment] {
+            #expect(env["GRADLE_OPTS"] == "-Xmx64m " + ChildEnvironment.gradleIdle)
+            #expect(env["JAVA_TOOL_OPTIONS"] == (ChildEnvironment.hasDock ? ChildEnvironment.javaOutOfDock : nil))
+        }
+    }
+
     @Test func newSessionsAreSavedShownAndReportWhenClaudeIsMissing() throws {
         let engine = try makeEngine()
         var shown: [String] = []
@@ -327,6 +336,18 @@ import Testing
         #expect(s.openQuestion == nil && s.waitingChoices == nil && !s.questionLeftBehind)
     }
 
+    @Test func theLastReplyLineFollowsEveryChangeOfTheConversation() throws {
+        let engine = try makeEngine()
+        let s = engine.sessions.newSession(title: "Job", show: false, space: .build)
+        #expect(s.lastReply == "")
+        s.chat.items.append(.init(role: .assistant, text: "First **reply**."))
+        #expect(s.lastReply == "First reply.")
+        s.chat.items[s.chat.items.count - 1].text = "Changed `reply`."
+        #expect(s.lastReply == "Changed reply.")
+        s.chat.items.append(.init(role: .user, text: "Thanks"))
+        #expect(s.lastReply == "Changed reply.")
+    }
+
     @Test func progressIsLookedAtOnlyAfterSomethingNewWasSaid() throws {
         let engine = try makeEngine()
         let hub = engine.sessions
@@ -401,6 +422,14 @@ import Testing
         #expect(stopped["stopped"]?.bool == true)
         #expect(hub.session(build.id)?.chat.isBusy == false)
         await #expect(throws: RemoteError.self) { _ = try await engine.call("session.stop", ["id": "nope"], from: c) }
+        for method in ["session.send", "session.dismissQuestion", "session.archiveAnswer", "session.cancelMessage"] {
+            do {
+                _ = try await engine.call(method, ["id": "nope", "text": "Hi", "archive": true], from: c)
+                Issue.record("\(method) answered for a session the Mac doesn't have")
+            } catch let e as RemoteError {
+                #expect(e.code == "not_found", "\(method)")
+            }
+        }
         let items = try await engine.call("tracker.items", ["scope": "alpha"], from: c)
         #expect(items["items"]?.array?.isEmpty == true)
     }

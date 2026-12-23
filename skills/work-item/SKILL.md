@@ -13,6 +13,12 @@ item after the user approves it: here in chat, or with the Create button in the 
 If the repo has its own work-item skill (such as `.claude/skills/create-pbi`) and the user invoked it by
 name, that skill wins. This one is the project-aware default.
 
+**A list for later.** When the user is putting a list of tasks together to hand over once it is complete (to a
+software factory or the tracker), don't draft, propose or create items as they come: collect the list with them,
+numbered, and say nothing is created yet. A running factory takes a new work item at once, so an item created
+early starts before the list is done. Only when they say the list is complete and to hand it over, create them
+(in a session about a factory: `kb factory queue`, which creates and queues them in one go).
+
 ## Asking
 
 - **Terminal:** every choice uses `AskUserQuestion`, with a step number and title in `header`

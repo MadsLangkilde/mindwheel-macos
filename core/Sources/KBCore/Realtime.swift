@@ -12,6 +12,13 @@ public enum RealtimeEvent: Equatable, Sendable {
     case userTranscript(String, final: Bool)
     /// The user started talking: stop playing at once.
     case speechStarted
+    /// The user stopped talking (providers whose detector says so: OpenAI's, xAI's).
+    case speechStopped
+    /// The model began a reply.
+    case responseStarted
+    /// The reply's audio from here on belongs to this item (OpenAI's output item), for cutting it off where the user
+    /// cut in.
+    case outputItem(String)
     case responseDone
     case toolCall(id: String, name: String, arguments: JSONValue)
     case error(status: Int?, message: String, fatal: Bool)
@@ -37,6 +44,33 @@ public protocol RealtimeWire: Sendable {
     /// Sends a text turn (used to say why it fell back, or to greet).
     func text(_ text: String) -> [JSONValue]
     func parse(_ message: JSONValue) -> [RealtimeEvent]
+
+    /// A note for the model to act on out loud that isn't the user speaking (the work's progress and answers).
+    func note(_ text: String) -> [JSONValue]
+    /// A tool's result without asking for a reply: the reply comes with the user's turn under way.
+    func toolOutput(id: String, name: String, output: String) -> [JSONValue]
+    /// Asks for a reply to what is in the conversation.
+    func reply() -> [JSONValue]
+    /// The user heard only the first `audioMs` of `item`: the model forgets the rest of what it would have said.
+    func truncate(item: String, audioMs: Int) -> [JSONValue]
+    /// Its detector says when the user stops talking (`speechStopped`) and answers the turn by itself; without it,
+    /// the user's words coming in are what says they talk.
+    var reportsSpeech: Bool { get }
+    /// It says when the user's words are final; without it, they are once the reply starts.
+    var finishesUserTranscripts: Bool { get }
+    /// A tool's result can go in without a reply (`toolOutput`); without it, the result waits until the user has
+    /// finished, as it starts a reply at once.
+    var defersReplies: Bool { get }
+}
+
+extension RealtimeWire {
+    public func note(_ text: String) -> [JSONValue] { self.text(text) }
+    public func toolOutput(id: String, name: String, output: String) -> [JSONValue] { toolResult(id: id, name: name, output: output) }
+    public func reply() -> [JSONValue] { [] }
+    public func truncate(item: String, audioMs: Int) -> [JSONValue] { [] }
+    public var reportsSpeech: Bool { false }
+    public var finishesUserTranscripts: Bool { false }
+    public var defersReplies: Bool { false }
 }
 
 public enum RealtimeWires {

@@ -60,10 +60,12 @@ private struct VoiceHeader: View {
     var body: some View {
         let breathes = phase == .listening || phase == .thinking
         HStack(spacing: 12) {
-            // Always animating, only breathing visibly while listening or thinking, so a change of phase never snaps.
+            // Always animating, only breathing visibly while listening or thinking: otherwise the brighter circle
+            // fading over it is clear.
             Pulsing(duration: 0.9) { on in
                 Circle()
-                    .fill(color.opacity(breathes ? (on ? 0.9 : 0.55) : 0.75))
+                    .fill(color.opacity(breathes ? (on ? 0.9 : 0.55) : (on ? 0 : 0.75)))
+                    .animation(.easeInOut(duration: 0.3), value: breathes)
                     .frame(width: 18 + CGFloat(voice.level) * 14, height: 18 + CGFloat(voice.level) * 14)
                     .frame(width: 34, height: 34)
             }

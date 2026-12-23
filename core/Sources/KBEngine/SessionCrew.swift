@@ -100,8 +100,10 @@ extension SessionHub {
         }
     }
 
+    private static let iso = ISO8601DateFormatter()
+
     public func crewSnapshot() -> CrewState {
-        let iso = ISO8601DateFormatter()
+        let iso = Self.iso
         let cutoff = Date().addingTimeInterval(-86_400)
         let listed = buildSessions.filter { !$0.isIncognito && ($0.role != .solo || $0.chat.isRunning || $0.updated > cutoff) }
         return CrewState(updated: iso.string(from: Date()), sessions: listed.map { s in

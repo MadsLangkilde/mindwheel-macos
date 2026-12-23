@@ -68,7 +68,7 @@ struct ConnectMindWheelSheet: View {
                     ForEach(links.nearby) { link in
                         AdaptiveCardLayout(minInfoWidth: 180) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(link.name).fontWeight(.medium)
+                                Text(link.shownName).fontWeight(.medium)
                                 if !link.owner.isEmpty { Text(link.owner).font(.caption).foregroundStyle(.secondary) }
                             }
                             Button("Connect") {
@@ -141,7 +141,7 @@ struct RemoteMindWheelView: View {
             }
         } else if let link = model.links.all.first(where: { $0.id == id }) {
             VStack(alignment: .leading, spacing: 10) {
-                Text(link.name).font(.title2.weight(.semibold))
+                Text(link.shownName).font(.title2.weight(.semibold))
                 Text(link.owner.isEmpty ? "Someone else's MindWheel nearby." : "\(link.owner)'s MindWheel, nearby. Not yours.")
                     .foregroundStyle(.secondary)
                 Button("Connect") { model.links.connect(link) }.buttonStyle(.borderedProminent)
@@ -175,7 +175,7 @@ private struct RemoteOwnerHeader: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     Image(systemName: "desktopcomputer").font(.title2).foregroundStyle(Color.accentColor)
-                    Text(m.link.name).font(.title2.weight(.semibold))
+                    Text(m.link.shownName).font(.title2.weight(.semibold))
                 }
                 Label(m.displayOwner.isEmpty ? "Someone else's MindWheel" : "\(m.displayOwner)'s MindWheel · not yours",
                       systemImage: "person.crop.circle")
@@ -218,6 +218,7 @@ struct RemoteFactoryView: View {
     @State private var problem: String?
     @State private var working = false
     @State private var editing = false
+    @State private var addingTasks = false
 
     var body: some View {
         if let m = model.links.mindwheels[mindwheelID], let f = m.factory(factoryID) {
@@ -228,6 +229,7 @@ struct RemoteFactoryView: View {
                         Text(problem).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                     }
                     if !f.questions.isEmpty { questions(m, f) }
+                    RemoteTaskRequestsSection(mindwheel: m, factory: f)
                     if f.can.contains(.view) {
                         RemoteBoard(board: m.boards[f.id])
                     } else {
@@ -239,6 +241,7 @@ struct RemoteFactoryView: View {
             }
             .task(id: f.id) { if f.can.contains(.view) { m.loadBoard(f.id) } }
             .sheet(isPresented: $editing) { RemoteFactorySettingsSheet(mindwheel: m, factory: f) }
+            .sheet(isPresented: $addingTasks) { RemoteAddTasksSheet(mindwheel: m, factory: f) }
         } else {
             ListEmptyState(title: "Not shared with you now", systemImage: "lock",
                            message: "The factory is gone, the owner stopped sharing it, or you aren't connected.") {}
@@ -252,7 +255,7 @@ struct RemoteFactoryView: View {
                     Image(systemName: "gearshape.2.fill").foregroundStyle(Color.accentColor).font(.title2)
                     Text(f.name).font(.title2.weight(.semibold))
                 }
-                Label("Runs on \(m.link.name) · \(m.displayOwner.isEmpty ? "someone else" : m.displayOwner)'s · you're \(m.youAreOwner ? "the owner" : f.roleTitle)",
+                Label("Runs on \(m.link.shownName) · \(m.displayOwner.isEmpty ? "someone else" : m.displayOwner)'s · you're \(m.youAreOwner ? "the owner" : "a \(m.role.title) · \(f.roleTitle) here")",
                       systemImage: "person.crop.circle.badge.questionmark")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Text(statusTitle(f) + (f.tasks.isEmpty ? "" : " · \(f.tasks.count) working")).font(.callout).foregroundStyle(.secondary)
@@ -275,6 +278,11 @@ struct RemoteFactoryView: View {
                 }
                 if f.can.contains(.edit) {
                     Button { editing = true } label: { Label("Settings…", systemImage: "slider.horizontal.3") }
+                }
+                if f.adding != .never || m.youAreOwner {
+                    Button { addingTasks = true } label: { Label("Add Tasks…", systemImage: "text.badge.plus") }
+                        .help(f.adding == .approval ? "New tasks for this factory; \(m.displayOwner.isEmpty ? "its owner" : m.displayOwner) or an admin approves them first"
+                              : "New tasks in its tracker, queued first in this factory")
                 }
                 Button { m.loadBoard(f.id, refresh: true) } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                     .disabled(!f.can.contains(.view))
@@ -474,7 +482,7 @@ struct CouplingSheet: View {
                         Picker("Partner factory", selection: $partner) {
                             Text("Choose…").tag("")
                             ForEach(options, id: \.1.id) { m, sf in
-                                Text("\(sf.name) · \(m.displayOwner) on \(m.link.name)").tag(m.link.id + "/" + sf.id)
+                                Text("\(sf.name) · \(m.displayOwner) on \(m.link.shownName)").tag(m.link.id + "/" + sf.id)
                             }
                         }
                         TextField("Their tags (theirs to take), comma-separated", text: $theirTags)
@@ -530,7 +538,7 @@ struct CouplingSheet: View {
     private func couple(_ options: [(RemoteMindWheel, SharedFactory)]) {
         guard let (m, sf) = options.first(where: { $0.0.link.id + "/" + $0.1.id == partner }) else { return }
         let w = waits.filter { !$0.whenTagged.trimmingCharacters(in: .whitespaces).isEmpty && !$0.waitFor.trimmingCharacters(in: .whitespaces).isEmpty }
-        model.links.couple(factoryID, FactoryCoupling(mindwheel: m.link.id, mindwheelName: m.link.name, owner: m.displayOwner,
+        model.links.couple(factoryID, FactoryCoupling(mindwheel: m.link.id, mindwheelName: m.link.shownName, owner: m.displayOwner,
                                                       factory: sf.id, factoryName: sf.name, theirTags: tags(theirTags),
                                                       myTags: tags(myTags), waits: w))
         dismiss()

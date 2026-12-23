@@ -8,6 +8,8 @@ public struct MindWheelLink: Codable, Equatable, Hashable, Sendable, Identifiabl
     public var name: String
     /// The owner's name, as their MindWheel says it.
     public var owner: String
+    /// What its owner named it ("Team build"); nil from MindWheels before names, which go by `name`.
+    public var title: String?
     /// The Bonjour service name, when found nearby.
     public var service: String?
     public var hosts: [String]
@@ -16,11 +18,12 @@ public struct MindWheelLink: Codable, Equatable, Hashable, Sendable, Identifiabl
     /// The invite code to bring on the first join; dropped once in.
     public var invite: String?
 
-    public init(id: String, name: String, owner: String = "", service: String? = nil, hosts: [String] = [], port: Int = 7878,
-                fingerprint: String, invite: String? = nil) {
+    public init(id: String, name: String, owner: String = "", title: String? = nil, service: String? = nil, hosts: [String] = [],
+                port: Int = 7878, fingerprint: String, invite: String? = nil) {
         self.id = id
         self.name = name
         self.owner = owner
+        self.title = title.flatMap(MindWheelName.cleaned)
         self.service = service
         self.hosts = hosts
         self.port = port
@@ -28,10 +31,13 @@ public struct MindWheelLink: Codable, Equatable, Hashable, Sendable, Identifiabl
         self.invite = invite
     }
 
+    /// What to call it: its title, else the computer's name.
+    public var shownName: String { MindWheelName.shown(title: title, name: name) }
+
     /// The id of a link to the MindWheel with this certificate: the same MindWheel keeps its id however it was found.
     public static func id(fingerprint: String) -> String { String(fingerprint.lowercased().prefix(16)) }
 
-    /// `mindwheel://join?v=1&hosts=…&port=…&fp=…&invite=…&name=…&owner=…`; nil when it isn't one.
+    /// `mindwheel://join?v=1&hosts=…&port=…&fp=…&invite=…&name=…&owner=…&title=…`; nil when it isn't one.
     public static func parse(invite url: String) -> MindWheelLink? {
         guard let c = URLComponents(string: url.trimmingCharacters(in: .whitespacesAndNewlines)), c.scheme == "mindwheel",
               c.host == "join" else { return nil }
@@ -39,14 +45,15 @@ public struct MindWheelLink: Codable, Equatable, Hashable, Sendable, Identifiabl
         guard let fp = q("fp"), fp.count >= 16 else { return nil }
         let hosts = (q("hosts") ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         guard !hosts.isEmpty else { return nil }
-        return MindWheelLink(id: id(fingerprint: fp), name: q("name") ?? "MindWheel", owner: q("owner") ?? "", hosts: hosts,
-                            port: q("port").flatMap(Int.init) ?? 7878, fingerprint: fp, invite: q("invite"))
+        return MindWheelLink(id: id(fingerprint: fp), name: q("name") ?? "MindWheel", owner: q("owner") ?? "", title: q("title"),
+                             hosts: hosts, port: q("port").flatMap(Int.init) ?? 7878, fingerprint: fp, invite: q("invite"))
     }
 
     /// A MindWheel found nearby, from its Bonjour name and TXT record; nil without a fingerprint.
     public static func nearby(service: String, txt: [String: String]) -> MindWheelLink? {
         guard let fp = txt["fp"], fp.count >= 16 else { return nil }
-        return MindWheelLink(id: id(fingerprint: fp), name: service, owner: txt["owner"] ?? "", service: service, fingerprint: fp)
+        return MindWheelLink(id: id(fingerprint: fp), name: service, owner: txt["owner"] ?? "", title: txt["title"], service: service,
+                             fingerprint: fp)
     }
 
     /// What was saved, updated with how it was just found (a new address, a new name).
@@ -54,6 +61,7 @@ public struct MindWheelLink: Codable, Equatable, Hashable, Sendable, Identifiabl
         var m = self
         m.name = found.name
         if !found.owner.isEmpty { m.owner = found.owner }
+        if let t = found.title { m.title = t }
         if let s = found.service { m.service = s }
         if !found.hosts.isEmpty { m.hosts = found.hosts; m.port = found.port }
         if let i = found.invite { m.invite = i }
@@ -94,6 +102,10 @@ public struct SharedFactory: Equatable, Sendable, Identifiable {
     public var questions: [Question]
     /// Empty from a MindWheel too old to say.
     public var scopes: [Scope] = []
+    /// How this MindWheel may add tasks to it; `never` from a MindWheel too old to say.
+    public var adding: TaskAdding = .never
+    /// Our requests on it that wait for approval (and, for an admin, everyone's).
+    public var requestsPending = 0
 
     public var isPaused: Bool { status == "paused" }
 
@@ -114,7 +126,9 @@ public struct SharedFactory: Equatable, Sendable, Identifiable {
             scopes: (v["scopes"]?.array ?? []).compactMap { s in
                 guard let id = s["id"]?.string else { return nil }
                 return Scope(id: id, title: s["title"]?.string ?? id)
-            })
+            },
+            adding: v["adding"]?.string.flatMap(TaskAdding.init(rawValue:)) ?? .never,
+            requestsPending: v["requestsPending"]?.int ?? 0)
     }
 
     /// The role these permissions make, for "you're an Operator".
@@ -280,7 +294,8 @@ extension MindWheelLink {
     /// A MindWheel asked directly at `hosts` (not announced): its certificate and what its `join.challenge` said.
     public static func asked(fingerprint: String, challenge: JSONValue?, hosts: [String], port: Int, fallbackName: String) -> MindWheelLink {
         MindWheelLink(id: id(fingerprint: fingerprint), name: challenge?["name"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? fallbackName,
-                     owner: challenge?["owner"]?["name"]?.string ?? "", hosts: hosts, port: port, fingerprint: fingerprint)
+                     owner: challenge?["owner"]?["name"]?.string ?? "", title: challenge?["title"]?.string, hosts: hosts, port: port,
+                     fingerprint: fingerprint)
     }
 }
 
@@ -291,6 +306,8 @@ public struct PairingOffer: Equatable, Sendable {
     public static let port = 7879
     public var name: String
     public var owner: String
+    /// What the owner named this MindWheel (`MindWheelName`).
+    public var title: String?
     public var hosts: [String]
     public var port: Int
     public var fingerprint: String
@@ -299,9 +316,11 @@ public struct PairingOffer: Equatable, Sendable {
     /// The owner lets any phone pair without a code.
     public var open: Bool
 
-    public init(name: String, owner: String, hosts: [String], port: Int, fingerprint: String, expiresIn: Int, open: Bool = false) {
+    public init(name: String, owner: String, title: String? = nil, hosts: [String], port: Int, fingerprint: String, expiresIn: Int,
+                open: Bool = false) {
         self.name = name
         self.owner = owner
+        self.title = title
         self.hosts = hosts
         self.port = port
         self.fingerprint = fingerprint
@@ -310,9 +329,11 @@ public struct PairingOffer: Equatable, Sendable {
     }
 
     public var line: String {
-        let o: JSONValue = ["v": 1, "kind": "mindwheel.pair", "name": .string(name), "owner": .string(owner),
-                            "hosts": .array(hosts.map(JSONValue.string)), "port": .number(Double(port)),
-                            "fp": .string(fingerprint), "expiresIn": .number(Double(expiresIn)), "open": .bool(open)]
+        var d: [String: JSONValue] = ["v": 1, "kind": "mindwheel.pair", "name": .string(name), "owner": .string(owner),
+                                      "hosts": .array(hosts.map(JSONValue.string)), "port": .number(Double(port)),
+                                      "fp": .string(fingerprint), "expiresIn": .number(Double(expiresIn)), "open": .bool(open)]
+        if let title { d["title"] = .string(title) }
+        let o = JSONValue.object(d)
         let enc = JSONEncoder()
         enc.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         return ((try? enc.encode(o)).map { String(decoding: $0, as: UTF8.self) } ?? "{}") + "\n"

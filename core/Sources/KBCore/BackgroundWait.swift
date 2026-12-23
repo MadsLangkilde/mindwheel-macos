@@ -24,8 +24,17 @@ public enum BackgroundWait {
 
     /// Whether a reply ends saying it waits for something it started to finish: the last paragraph mentions
     /// waiting (or something running in the background) and a run of some kind. A reply that ends with a question
-    /// or options waits on the user, not on a run.
+    /// or options waits on the user, not on a run. Remembered: the crew tick asks again about the same replies.
     public static func waitsForRun(_ reply: String) -> Bool {
+        if let known = asked.value(reply) { return known }
+        let waits = readWaitsForRun(reply)
+        asked.store(reply, waits)
+        return waits
+    }
+
+    static let asked = TextCache<Bool>(limit: 500)
+
+    static func readWaitsForRun(_ reply: String) -> Bool {
         let text = reply.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !OpenQuestion.waitsOnUser(text), !text.hasSuffix("?") else { return false }
         let paragraphs = text.components(separatedBy: "\n\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }

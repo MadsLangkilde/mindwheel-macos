@@ -77,9 +77,9 @@ public final class TestRunner {
 
     var remote: RemoteServer { engine.remote }
 
-    /// The environment test commands run with: the user's, with the Android SDK's tools on the PATH.
+    /// The environment test commands run with: the engine's `childEnvironment`, with the Android SDK's tools on the PATH.
     public var environment: [String: String] {
-        var env = engine.shell?.environment ?? ProcessInfo.processInfo.environment
+        var env = engine.childEnvironment
         #if os(Windows)
         let fallback = (env["LOCALAPPDATA"] ?? NSHomeDirectory() + #"\AppData\Local"#) + #"\Android\Sdk"#
         let sdk = env["ANDROID_HOME"] ?? env["ANDROID_SDK_ROOT"] ?? fallback
@@ -1177,9 +1177,10 @@ public final class TestRunner {
 
     /// Detects the scope's targets the first time its status is asked for (a project-wide scope covers its scopes'
     /// repositories), so a client needn't call `test.detect` first, and once more when an older detector found them.
-    func detectIfNeeded(_ scope: String) {
+    /// `again`: also when the last look found nothing (a part of a bigger scope is looked at once per detector).
+    func detectIfNeeded(_ scope: String, again: Bool = true) {
         let plan = center.store[scope]
-        guard plan.targets.isEmpty || plan.detectorVersion < ProjectDetector.version, !checkouts(scope).isEmpty else { return }
+        guard (again && plan.targets.isEmpty) || plan.detectorVersion < ProjectDetector.version, !checkouts(scope).isEmpty else { return }
         detectTargets(scope)
     }
 
@@ -1188,16 +1189,42 @@ public final class TestRunner {
         ScopeRepositories.of(scope, in: engine.index).work.compactMap(\.checkout)
     }
 
+    /// The scopes whose targets `scope`'s status lists: itself, or for one that shows others (the Overview, a
+    /// project-wide or combined scope) the scopes in it that build on their own (`TestScopes.choices`), as the Test
+    /// page offers them, so their set-up and builds are the ones shown.
+    public func parts(_ scope: String) -> [String] {
+        let choices = TestScopes.choices(for: scope, in: engine.index)
+        return choices.isEmpty ? [scope] : choices
+    }
+
+    /// The scope whose plan has `target`, for a call that names `scope`: one of its parts, else itself.
+    public func owner(of target: String, in scope: String) -> String? {
+        (parts(scope) + [scope]).first { center.store[$0].target(target) != nil }
+    }
+
+    /// The builds a status of `scope` lists: those of the scopes it shows (`ScopeFilter`) and of its parts.
+    func shownDeliveries(_ scope: String) -> [TestDelivery] {
+        let filter = ScopeFilter.of(engine.index, param: scope)
+        let parts = Set(parts(scope))
+        return center.deliveries.filter { filter.shows($0.scope) || parts.contains($0.scope) }
+    }
+
     /// Answers at once: when this computer's tools haven't been looked at yet, that starts in the background and
     /// `checking` is true, with what depends on them unknown rather than missing. A phone ([platform]) gets only the
-    /// targets it can try itself.
+    /// targets it can try itself. A scope that shows others lists its parts' targets, each with its `scope`, and the
+    /// builds of every scope it shows.
     public func statusJSON(scope: String, platform: String? = nil) -> JSONValue {
-        detectIfNeeded(scope)
+        let parts = parts(scope)
+        for part in parts { detectIfNeeded(part, again: parts.count == 1) }
         let checking = center.facts.gathered == nil
         if checking, engine.shell != nil { Task { [weak self] in await self?.gatherFacts() } }
-        let plan = center.store[scope]
+        let plans = parts.map { ($0, center.store[$0]) }
+        var seen = Set<String>()
+        let owned = plans.flatMap { part, plan in
+            plan.targets.filter { $0.type.testable(on: platform) && seen.insert($0.id).inserted }.map { (part, $0) }
+        }
         let facts = currentFacts
-        let targets: [JSONValue] = plan.targets.filter { $0.type.testable(on: platform) }.map { t in
+        let targets: [JSONValue] = owned.map { part, t in
             let method = t.method ?? t.adapter.recommended(facts)
             let items = checklist(t, method: method).map { i in
                 var i = i
@@ -1208,8 +1235,8 @@ public final class TestRunner {
             let working: JSONValue = center.working[t.id].map { step in
                 ["step": .string(step), "since": .number((center.started[t.id] ?? Date()).timeIntervalSince1970)]
             } ?? .null
-            return ["id": .string(t.id), "type": .string(t.type.rawValue), "title": .string(t.title), "method": .string(method),
-                    "working": working,
+            return ["id": .string(t.id), "scope": .string(part), "type": .string(t.type.rawValue), "title": .string(t.title),
+                    "method": .string(method), "working": working,
                     "methodTitle": .string(t.adapter.method(method)?.title ?? TestAdapters.preview.title),
                     "kind": .string((t.adapter.method(method) ?? TestAdapters.preview).kind.rawValue),
                     "ready": .bool(!checking && ChecklistItem.ready(items) && why == nil),
@@ -1220,16 +1247,21 @@ public final class TestRunner {
                     })]
         }
         var compat: JSONValue = .null
-        if let c = plan.compatibility {
-            compat = ["checked": .number(c.checked.timeIntervalSince1970), "good": .bool(c.good),
-                      "findings": .array(c.findings.map { ["title": .string($0.title), "detail": .string($0.detail),
-                                                           "canStill": .string($0.canStill), "cannot": .string($0.cannot)] })]
+        let checks = plans.compactMap(\.1.compatibility)
+        if let first = checks.first {
+            compat = ["checked": .number((checks.map(\.checked).min() ?? first.checked).timeIntervalSince1970),
+                      "good": .bool(checks.allSatisfy(\.good)),
+                      "findings": .array(checks.flatMap(\.findings).map { ["title": .string($0.title), "detail": .string($0.detail),
+                                                                          "canStill": .string($0.canStill), "cannot": .string($0.cannot)] })]
         }
+        let shown = ScopeFilter.of(engine.index, param: scope)
+        let covers = Set(parts).union(shown.visible ?? Set(engine.index.projects.map(\.id)))
         let note: JSONValue = checkouts(scope).isEmpty
             ? .string("None of \(engine.index.project(scope)?.title ?? scope)'s repositories is on this \(engine.platform.machineWord): add its folder in the project's settings.")
             : .null
         return ["targets": .array(targets), "compatibility": compat, "note": note, "checking": .bool(checking),
-                "deliveries": .array(center.deliveries.filter { $0.scope == scope && $0.phoneKind != nil }.prefix(15).map { d in
+                "scopes": .array(covers.sorted().map(JSONValue.string)), "all": .bool(shown.showsEverything),
+                "deliveries": .array(shownDeliveries(scope).filter { $0.phoneKind != nil }.prefix(15).map { d in
                     guard case .object(var o) = d.summary else { return d.summary }
                     o["hasLog"] = .bool(center.hasLog(d.id) || (d.state == .building && center.controls[d.target] != nil))
                     if d.state == .building, let step = center.working[d.target] { o["step"] = .string(step) }
@@ -1239,16 +1271,20 @@ public final class TestRunner {
     }
 
     public func statusResult(scope: String) -> ActionResult {
-        let plan = center.store[scope]
         let data = statusJSON(scope: scope)
-        guard plan.isSetUp else {
-            return ActionResult(plan.targets.isEmpty ? "Testing isn't set up for this project yet." :
-                "Testing isn't set up yet. MindWheel found \(plan.targets.map { $0.type.title.lowercased() }.joined(separator: " and ")).", data: data)
+        let plans = parts(scope).map { center.store[$0] }
+        var seen = Set<String>()
+        let targets = plans.flatMap(\.targets).filter { seen.insert($0.id).inserted }
+        guard plans.contains(where: \.isSetUp) else {
+            return ActionResult(targets.isEmpty ? "Testing isn't set up for this project yet." :
+                "Testing isn't set up yet. MindWheel found \(targets.map { $0.type.title.lowercased() }.joined(separator: " and ")).", data: data)
         }
-        let ready = plan.targets.filter(ready).count
-        var speech = "\(ready) of \(plan.targets.count) test target\(plan.targets.count == 1 ? " is" : "s are") ready."
-        if let c = plan.compatibility, !c.good { speech += " This \(engine.platform.machineWord) can't do everything: \(c.findings.first?.title ?? "")." }
-        if let last = center.deliveries.first(where: { $0.scope == scope }) {
+        let ready = targets.filter(ready).count
+        var speech = "\(ready) of \(targets.count) test target\(targets.count == 1 ? " is" : "s are") ready."
+        if let c = plans.compactMap(\.compatibility).first(where: { !$0.good }) {
+            speech += " This \(engine.platform.machineWord) can't do everything: \(c.findings.first?.title ?? "")."
+        }
+        if let last = shownDeliveries(scope).first {
             speech += " The last delivery \(last.state == .failed ? "failed" : "went out") \(last.created.formatted(.relative(presentation: .named)))."
         }
         return ActionResult(speech, data: data)
@@ -1270,27 +1306,34 @@ public final class TestRunner {
                 return ActionResult("None of \(engine.index.project(scope)?.title ?? scope)'s repositories is on this \(engine.platform.machineWord).",
                                     data: ["targets": []])
             }
-            engine.tests.detectTargets(scope)
-            let targets = engine.tests.center.store[scope].targets
+            let parts = engine.tests.parts(scope)
+            parts.forEach(engine.tests.detectTargets)
+            var seen = Set<String>()
+            let targets = parts.flatMap { engine.tests.center.store[$0].targets }.filter { seen.insert($0.id).inserted }
             return ActionResult(targets.isEmpty ? "Found nothing to test in its repositories."
                                 : "Found " + ActionText.list(targets.map(\.title)) + ".",
                                 data: ["targets": .array(targets.map { ["id": .string($0.id), "type": .string($0.type.rawValue), "title": .string($0.title)] })])
         }
         a.register("test.check") { [unowned engine] p in
             let scope = try engine.scopeParam(p)
-            await engine.tests.gatherFacts()
-            await engine.tests.runCompatibilityCheck(scope, force: true)
-            return engine.tests.statusResult(scope: scope)
+            let tests = engine.tests
+            await tests.gatherFacts()
+            let parts = tests.parts(scope)
+            let checked = parts.count == 1 ? parts : parts.filter { !tests.checkouts($0).isEmpty }
+            await withTaskGroup(of: Void.self) { group in
+                for part in checked { group.addTask { await tests.runCompatibilityCheck(part, force: true) } }
+            }
+            return tests.statusResult(scope: scope)
         }
         a.register("test.deliver") { [unowned engine] p in
             let scope = try engine.scopeParam(p)
             guard let target = p["target"]?.string else { throw ActionError("Which target?") }
             let tests = engine.tests
             if let busy = tests.busy(target) { throw ActionError(busy) }
-            guard tests.center.store[scope].target(target) != nil else {
+            guard let owner = tests.owner(of: target, in: scope) else {
                 throw ActionError("\(engine.index.project(scope)?.title ?? scope) has no test target \(target). Look for targets again under Test.")
             }
-            guard let d = await tests.deliver(scope: scope, targetID: target, session: p["session"]?.string) else {
+            guard let d = await tests.deliver(scope: owner, targetID: target, session: p["session"]?.string) else {
                 throw ActionError(tests.busy(target) ?? "The delivery didn't start; see Test on the \(engine.platform.machineWord).")
             }
             return ActionResult(d.state == .failed ? (d.message ?? "The delivery failed.") : "Delivered \(d.title).", data: .from(d))
@@ -1303,7 +1346,7 @@ public final class TestRunner {
             } else {
                 let scope = try engine.scopeParam(p)
                 let said = p["text"]?.string?.isEmpty == false
-                guard let latest = tests.center.deliveries.first(where: { $0.scope == scope && $0.state != .building }),
+                guard let latest = tests.shownDeliveries(scope).first(where: { $0.state != .building }),
                       latest.wentWrong || said else { throw ActionError("The last test build worked. Say what's wrong with it.") }
                 id = latest.id
             }

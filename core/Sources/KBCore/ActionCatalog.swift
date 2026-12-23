@@ -15,6 +15,8 @@ public struct ActionArea: Equatable, Sendable {
 /// runs the same app function its button runs, so what it changes shows in the app at once.
 public enum ActionCatalog {
     static let scope = ActionParam("scope", "The project (scope) id or name; leave out for the current project.")
+    /// A list that spans every project unless asked for one: only what that scope shows (`ScopeFilter`).
+    static let listScope = ActionParam("scope", "Only what this project (scope) shows; leave out for every project")
     static func id(_ about: String) -> ActionParam { ActionParam("id", about, required: true) }
     static let entryID = ActionParam("id", "The entry id, e.g. app/facts/2026-01-02-login", required: true)
     static let factory = ActionParam("factory", "The factory's name or id", required: true)
@@ -64,7 +66,7 @@ public enum ActionCatalog {
             ]),
             ActionSpec("sync.all", "Sync everything: knowledge base, tracker, pull requests and calendar.", risk: .write),
             ActionSpec("stats.summary", "What happened each day lately: sessions started, messages sent, questions answered, factory items done, pull requests merged, builds that worked and failed.",
-                       params: [ActionParam("days", .integer, "How many days back, today included (default 14, at most 90)")]),
+                       params: [ActionParam("days", .integer, "How many days back, today included (default 14, at most 90)"), listScope]),
         ]),
         ActionArea("Knowledge", [
             ActionSpec("knowledge.search", "Search facts, decisions, meetings, follow-ups and notes.",
@@ -222,7 +224,7 @@ public enum ActionCatalog {
             ]),
         ]),
         ActionArea("Reminders and Goals", [
-            ActionSpec("reminders.list", "The user's reminders.", params: [ActionParam("status", "Which ones", choices: ["open", "proposed", "done", "all"])]),
+            ActionSpec("reminders.list", "The user's reminders.", params: [ActionParam("status", "Which ones", choices: ["open", "proposed", "done", "all"]), listScope]),
             ActionSpec("reminder.create", "Add a reminder.", risk: .write, params: [
                 ActionParam("title", "What to remember", required: true), ActionParam("due", "today, tomorrow or YYYY-MM-DD"),
                 ActionParam("note", "More detail"), ActionParam("link", "A link"), ActionParam("scope", "A project it belongs to"),
@@ -379,8 +381,9 @@ public enum ActionCatalog {
             ]),
         ]),
         ActionArea("Pull Requests", [
-            ActionSpec("prs.list", "The user's open pull requests: comments, approvals and what blocks completing."),
-            ActionSpec("prs.reviews", "Pull requests waiting for the user's review, with the review session if one is started."),
+            ActionSpec("prs.list", "The user's open pull requests: comments, approvals and what blocks completing.", params: [listScope]),
+            ActionSpec("prs.reviews", "Pull requests waiting for the user's review, with the review session if one is started.",
+                       params: [listScope]),
             ActionSpec("pr.review", "Start a session that reviews a pull request (or open the one that does); it asks before posting anything.",
                        risk: .write, params: [pr]),
             ActionSpec("pr.get", "One pull request with its comment threads.", params: [pr]),
@@ -483,7 +486,7 @@ public enum ActionCatalog {
             ActionSpec("strategy.draft", "Draft a new strategy together with the brain in a session.", risk: .write),
         ]),
         ActionArea("Sessions", [
-            ActionSpec("sessions.list", "Plan and Build sessions, and which ones wait for the user."),
+            ActionSpec("sessions.list", "Plan and Build sessions, and which ones wait for the user.", params: [listScope]),
             ActionSpec("session.read", "The latest messages of a session.", params: [session, ActionParam("last", .integer, "How many messages")]),
             ActionSpec("session.start", "Start a Plan or Build session with a first message; for deeper work like planning or implementing.",
                        risk: .write, params: [
@@ -516,7 +519,7 @@ public enum ActionCatalog {
                 ActionParam("remember", "once, or always to save a rule for its type in its project", choices: ["once", "always"]),
                 ActionParam("tag", "With always: the rule is only for items with this tag"),
             ]),
-            ActionSpec("outside.list", "The Claude Code sessions started in a terminal, Claude desktop or another app in the projects' folders.", risk: .read, params: []),
+            ActionSpec("outside.list", "The Claude Code sessions started in a terminal, Claude desktop or another app in the projects' folders.", risk: .read, params: [listScope]),
             ActionSpec("outside.get", "What was said in a session started outside MindWheel.", risk: .read, params: [
                 ActionParam("id", "The outside session's id", required: true),
             ]),

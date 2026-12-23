@@ -65,6 +65,17 @@ public final class TrackerCache {
         }
     }
 
+    /// After the knowledge base was read again: fetches the backlog now when a work item was made outside the app
+    /// (`TrackerFiles`), instead of at the next timed refresh.
+    public func noticeTrackerFiles() {
+        let now = TrackerFiles.signature(index: engine.index, root: engine.rootURL)
+        defer { trackerFiles = now }
+        guard let before = trackerFiles, before != now, backlog != nil || backlogLoading else { return }
+        refreshBacklog(force: true)
+    }
+
+    @ObservationIgnored var trackerFiles: String?
+
     /// The backlog doesn't show a change yet: never fetched, or changed (a forced refresh) since the last fetch began.
     public var backlogStale: Bool { backlog == nil || backlogHave < backlogWanted }
 

@@ -152,6 +152,7 @@ extension MindWheelEngine {
         if s.isWorkingNow, let a = s.liveActivity { o["activity"] = .string(a) }
         if s.connectionLostAt != nil { o["connectionLost"] = true }
         if s.chat.retryItemID != nil || s.connectionLostAt != nil { o["canRetry"] = true }
+        if s.chat.needsSignIn, !archived { o["needsSignIn"] = true }
         if let p = s.progress, !archived {
             var po: [String: JSONValue] = ["steps": .array(p.steps.map(JSONValue.string)), "current": .number(Double(p.current)),
                                            "now": .string(p.now), "done": .bool(p.done)]
@@ -362,7 +363,8 @@ extension MindWheelEngine {
         }
         for l in sessions.linkedItems(scope) { all.append((l.updated, l.archived, { l.json })) }
         let overview = sessions.overviewScope(scope)
-        for s in sessions.buildSessions where s.role == .overseer ? s.project == overview : shows(s.project, s.about) {
+        let build = ScopeFilter.of(index, param: scope)
+        for s in sessions.buildSessions where s.role == .overseer ? s.project == overview : build.shows(s.project) {
             let a = sessions.sessionArchived(s)
             all.append((s.updated, a, { item(s, archived: a) }))
         }
@@ -403,15 +405,18 @@ extension MindWheelEngine {
             x.planSessions = items.count
             x.planSessionsNeedYou = items.filter { $0["needsYou"]?.bool == true }.count
         }
-        x.pullRequestsWaiting = tracker.pullRequests?.needingAnswers ?? 0
-        x.overseerNeedsYou = sessions.overseer?.crewState.needsUser ?? false
-        x.factoriesRunning = factories.list.filter(\.isRunning).count
-        x.factoryQuestions = factories.questionCount
-        for section in ScopeSections.split(sessions.topLevelBuildSessions, order: index.projects.map(\.id), scope: { $0.project }) {
+        let filter = scopeFilter(scope)
+        x.pullRequestsWaiting = tracker.pullRequests?.prs.filter { $0.openThreads > 0 && filter.shows($0.scope) }.count ?? 0
+        x.overseerNeedsYou = sessions.overseer(scope: sessions.overviewScope(scope))?.crewState.needsUser ?? false
+        let shown = factories.relevant(filter)
+        x.factoriesRunning = shown.filter(\.isRunning).count
+        x.factoryQuestions = shown.reduce(0) { $0 + ($1.run?.openQuestions.count ?? 0) }
+        let builds = sessions.topLevelBuildSessions.filter { filter.shows($0.project) }
+        for section in ScopeSections.split(builds, order: index.projects.map(\.id), scope: { $0.project }) {
             let all = section.items + section.items.flatMap { sessions.members(of: $0) }
             x.buildScopes.append((section.scope, section.items.count, all.filter { $0.needsYou }.count))
         }
-        x.archivedBuild = sessions.archivedBuildSessions.count
+        x.archivedBuild = sessions.archivedBuildSessions.filter { filter.shows($0.project) }.count
         return x
     }
 
@@ -516,30 +521,33 @@ extension MindWheelEngine {
         }
 
         m.register("session.cancelMessage") { [unowned self] _, p in
-            sessions.loadIfNeeded()
-            guard let s = sessions.session(p["id"]?.string) else { throw RemoteError.badParams("id") }
+            let s = try namedSession(p)
             guard let item = sessions.lastTakeBack(in: s), let taken = sessions.cancelMessage(item, in: s) else { return ["taken": false] }
             sessions.remoteChanged(s)
             return ["taken": true, "text": .string(taken.text), "attachments": .number(Double(taken.attachments.count))]
         }
 
         m.register("session.archiveAnswer") { [unowned self] _, p in
-            sessions.loadIfNeeded()
-            guard let s = sessions.session(p["id"]?.string), let archive = p["archive"]?.bool else { throw RemoteError.badParams("id and archive") }
+            let s = try namedSession(p)
+            guard let archive = p["archive"]?.bool else { throw RemoteError.badParams("archive") }
             let asked = s.archiveAsk
             sessions.answerArchiveAsk(s, archive: archive)
             return ["answered": .bool(asked), "archived": .bool(asked && archive)]
         }
 
+        // Phones from before 2026-12-19 called the `session.tracker` action as a method; it answers both ways.
+        m.register("session.tracker") { [unowned self] _, p in
+            await actions.run("session.tracker", p, channel: .remote).json
+        }
+
         m.register("session.dismissQuestion") { [unowned self] _, p in
-            sessions.loadIfNeeded()
-            guard let s = sessions.session(p["id"]?.string) else { throw RemoteError.badParams("id") }
+            let s = try namedSession(p)
             return ["dismissed": .bool(sessions.dismissQuestion(s))]
         }
 
         m.register("session.send") { [unowned self] _, p in
-            sessions.loadIfNeeded()
-            guard let s = sessions.session(p["id"]?.string), let text = p["text"]?.string, !text.isEmpty else { throw RemoteError.badParams("id and text") }
+            let s = try namedSession(p)
+            guard let text = p["text"]?.string, !text.isEmpty else { throw RemoteError.badParams("text") }
             if let limit = usage.limit { throw RemoteError(code: "limited", message: limit.text(brain: Brain.name)) }
             if s.overviewAsk != nil {
                 sessions.answerOverviewAsk(s, text)
@@ -666,9 +674,10 @@ extension MindWheelEngine {
     func registerBuildActions() {
         let a = actions
 
-        a.register("sessions.list") { [unowned self] _ in
+        a.register("sessions.list") { [unowned self] p in
             sessions.loadIfNeeded()
-            let list = sessions.list.filter { !sessions.sessionArchived($0) }.sorted { $0.updated > $1.updated }
+            let filter = scopeFilter(param: p)
+            let list = sessions.list.filter { !sessions.sessionArchived($0) && sessions.shows($0, filter) }.sorted { $0.updated > $1.updated }
             let waiting = list.filter { $0.needsYou }
             let speech = waiting.isEmpty ? "\(ActionText.count(list.count, "session")), none waiting for you."
                 : "\(ActionText.count(waiting.count, "session")) waiting for you: " + ActionText.list(waiting.prefix(3).map(\.title)) + "."
@@ -777,10 +786,11 @@ extension MindWheelEngine {
                                        "events": .array(TrackerEvent.allCases.map { ["id": .string($0.rawValue), "title": .string($0.title)] }),
                                        "projects": .array(projects)])
         }
-        a.register("outside.list") { [unowned self] _ in
+        a.register("outside.list") { [unowned self] p in
             sessions.lookForOutsideSessions()
-            let shown = sessions.outside.map { outsideJSON($0, ignored: false) }
-            let ignored = sessions.outsideHidden.map { outsideJSON($0, ignored: true) }
+            let filter = scopeFilter(param: p)
+            let shown = sessions.outside.filter { filter.shows($0.project) }.map { outsideJSON($0, ignored: false) }
+            let ignored = sessions.outsideHidden.filter { filter.shows($0.project) }.map { outsideJSON($0, ignored: true) }
             return ActionResult(ActionText.count(shown.count, "session") + " started outside MindWheel.",
                                 data: ["sessions": .array(shown + ignored),
                                        "sources": .array(sessions.outsideSources.map { .string($0.rawValue) }.sorted { $0.string ?? "" < $1.string ?? "" })])
@@ -1136,6 +1146,15 @@ extension MindWheelEngine {
     public func sessionParam(_ p: JSONValue) throws -> WorkSession {
         sessions.loadIfNeeded()
         guard let s = sessions.session(p["id"]?.string) else { throw ActionError("No such session.") }
+        return s
+    }
+
+    /// The session a phone names in `id`: `not_found` when the Mac has none by that id (it was deleted here), which
+    /// the phones show calmly as gone; an archived session is still found.
+    func namedSession(_ p: JSONValue) throws -> WorkSession {
+        sessions.loadIfNeeded()
+        guard let id = p["id"]?.string else { throw RemoteError.badParams("id") }
+        guard let s = sessions.session(id) else { throw RemoteError.notFound("No such session") }
         return s
     }
 }

@@ -134,11 +134,16 @@ struct NetworkSettingsView: View {
                 Text("A team list is a file in the project's repository with each member's name, email and key. Whoever can push to the repository can add themselves, so the repository decides who the team is. Commit and push it like any other change.")
             }
 
-            Section("People") {
+            Section {
                 if net.people.people.isEmpty {
                     Text("Nobody has joined yet.").foregroundStyle(.secondary)
                 }
                 ForEach(net.people.people) { PersonRow(person: $0) }
+            } header: {
+                Text("People")
+            } footer: {
+                Text("Each person's role is on this MindWheel only. " + MemberRole.allCases.map { "\($0.title): \($0.summary)" }.joined(separator: " ")
+                     + " How each role adds tasks is set per factory, under Share.")
             }
 
             Section {
@@ -300,15 +305,20 @@ private struct PersonRow: View {
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Text(via(teams)).font(.caption).foregroundStyle(.tertiary)
             }
-            Menu {
-                Button("Allowed") { net.setStatus(person.id, .approved) }.disabled(person.status == .approved)
-                Button("It's Me (full access)") { net.setStatus(person.id, .owner) }.disabled(person.status == .owner)
-                Button("Block") { net.setStatus(person.id, .blocked) }.disabled(person.status == .blocked)
-                Divider()
-                Button("Forget") { net.forget(person.id) }
-            } label: { Image(systemName: "ellipsis.circle") }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
+            ChipRow(spacing: 8) {
+                if person.status == .approved {
+                    MemberRolePicker(role: person.role) { net.setRole(person.id, $0) }
+                }
+                Menu {
+                    Button("Allowed") { net.setStatus(person.id, .approved) }.disabled(person.status == .approved)
+                    Button("It's Me (full access)") { net.setStatus(person.id, .owner) }.disabled(person.status == .owner)
+                    Button("Block") { net.setStatus(person.id, .blocked) }.disabled(person.status == .blocked)
+                    Divider()
+                    Button("Forget") { net.forget(person.id) }
+                } label: { Image(systemName: "ellipsis.circle") }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+            }
         }
     }
 
@@ -501,6 +511,7 @@ struct FactorySharingSheet: View {
                         Button("Add Everyone") { add(.everyone) }.disabled(sharing.rules.contains { $0.who == .everyone })
                     }
                 }
+                FactoryAddingSection(sharing: $sharing)
                 if sharing.rules.contains(where: { $0.permissions.contains(.edit) }) || net.settings.defaults.contains(where: { $0.permissions.contains(.edit) }) {
                     Section("Editors may change") {
                         Toggle("Use the list from Network settings", isOn: Binding(get: { sharing.editable == nil }, set: { on in

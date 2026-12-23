@@ -52,18 +52,21 @@ public struct ClosedPR: Codable, Equatable, Sendable, Identifiable {
     /// Its branch and the branch it targeted (`refs/heads/…`); nil from older `kb` versions.
     public var source: String?
     public var target: String?
+    /// The scope its repository belongs to, as for an open one; nil from older `kb` versions.
+    public var scope: String?
 
     public var completed: Bool { status == "completed" }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, status, closed, repo, source, target
+        case id, title, status, closed, repo, source, target, scope
         case workItems = "work_items"
     }
 
     public init(id: Int, title: String = "", status: String = "completed", closed: String = "", repo: String = "", workItems: [Int] = [],
-                source: String? = nil, target: String? = nil) {
+                source: String? = nil, target: String? = nil, scope: String? = nil) {
         self.source = source
         self.target = target
+        self.scope = scope
         self.id = id
         self.title = title
         self.status = status

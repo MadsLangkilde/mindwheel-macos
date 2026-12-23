@@ -37,8 +37,10 @@ public enum RemotePayloads {
                  "milestone": run?.lastMilestone(for: t.workItem).map { .string($0.text) } ?? .null]
             }),
             "questions": .array((run?.openQuestions ?? []).map { q in
-                ["id": .string(q.id.uuidString), "text": .string(q.text), "options": .array(q.options.map(JSONValue.string)),
-                 "workItem": q.workItem.map { .number(Double($0)) } ?? .null]
+                var o: [String: JSONValue] = ["id": .string(q.id.uuidString), "text": .string(q.text), "options": .array(q.options.map(JSONValue.string)),
+                                              "workItem": q.workItem.map { .number(Double($0)) } ?? .null]
+                if q.isKnowledgeAsk { o["knowledge"] = true }
+                return .object(o)
             }),
         ]
     }
@@ -63,6 +65,8 @@ extension VoiceOutput {
             return ("voice.transcript", ["conversation": c, "role": .string(role), "text": .string(text), "final": .bool(final)])
         case .clear:
             return ("voice.clear", ["conversation": c])
+        case .userSpeaking(let on):
+            return ("voice.speech", ["conversation": c, "speaking": .bool(on)])
         case .fallback(let reason, let speech, let message):
             return ("voice.fallback", ["conversation": c, "reason": .string(reason.rawValue), "speech": .string(speech), "message": .string(message)])
         case .sessionStarted(let id):

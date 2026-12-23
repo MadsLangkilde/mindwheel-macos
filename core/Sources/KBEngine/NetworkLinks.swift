@@ -35,6 +35,10 @@ public final class RemoteMindWheel {
     public private(set) var ownerWords = ""
     /// The owner marked this key as their own: everything is allowed.
     public private(set) var youAreOwner = false
+    /// What we are on that MindWheel (docs/teams.md); `member` from one too old to say.
+    public private(set) var role: MemberRole = .member
+    /// Our task requests there, and for an admin everyone's on the factories we see.
+    public private(set) var taskRequests: [SharedTaskRequest] = []
     public private(set) var factories: [SharedFactory] = []
     /// `factory.board` data by factory id.
     public private(set) var boards: [String: JSONValue] = [:]
@@ -122,7 +126,7 @@ public final class RemoteMindWheel {
             }
         }
         guard mine == attempt else { return }
-        state = .failed("Couldn't reach \(link.name). It may be off, asleep or on another network.")
+        state = .failed("Couldn't reach \(link.shownName). It may be off, asleep or on another network.")
         scheduleReconnect()
     }
 
@@ -149,7 +153,7 @@ public final class RemoteMindWheel {
         guard let me = links.engine.network.me else { throw RemoteError.unavailable("This MindWheel has no key yet.") }
         guard challenge["joining"]?.bool != false else {
             wanted = false
-            state = .denied("\(challenge["owner"]?["name"]?.string ?? link.name) doesn't take other people's MindWheels now.")
+            state = .denied("\(challenge["owner"]?["name"]?.string ?? link.shownName) doesn't take other people's MindWheels now.")
             return
         }
         let nonce = challenge["nonce"]?.string ?? ""
@@ -174,10 +178,13 @@ public final class RemoteMindWheel {
             ownerEmail = answer["owner"]?["email"]?.string ?? ""
             ownerWords = answer["owner"]?["words"]?.string ?? ""
             youAreOwner = answer["you"]?["owner"]?.bool ?? false
+            role = answer["you"]?["role"]?.string.flatMap(MemberRole.init(rawValue:)) ?? .member
             state = .admitted
-            if link.invite != nil || (!ownerName.isEmpty && link.owner != ownerName) {
+            let title = answer["title"]?.string.flatMap(MindWheelName.cleaned) ?? link.title
+            if link.invite != nil || (!ownerName.isEmpty && link.owner != ownerName) || title != link.title {
                 link.invite = nil
                 link.owner = ownerName.isEmpty ? link.owner : ownerName
+                link.title = title
                 links.save(link)
             }
             refresh()
@@ -185,7 +192,7 @@ public final class RemoteMindWheel {
             state = .pending(answer["words"]?.string ?? "")
         default:
             wanted = false
-            state = .denied(answer["message"]?.string ?? "\(link.name) didn't let you in.")
+            state = .denied(answer["message"]?.string ?? "\(link.shownName) didn't let you in.")
         }
     }
 
@@ -198,7 +205,7 @@ public final class RemoteMindWheel {
         case .denied, .idle: return
         default: break
         }
-        state = .failed("Lost the connection to \(link.name).")
+        state = .failed("Lost the connection to \(link.shownName).")
         scheduleReconnect()
     }
 
@@ -224,11 +231,15 @@ public final class RemoteMindWheel {
         case .event(let name, let data)?:
             switch name {
             case "join.decided": apply(data)
-            case "factory.changed", "factories.changed": refreshSoon()
+            case "factory.changed": refreshSoon()
             case "session.changed":
                 if let id = data["id"]?.string { sessionChanges[id, default: 0] += 1 }
                 refreshSoon()
             case "projects.changed": remoteIndex = nil; refreshSoon()
+            case "factory.requests.changed": refreshRequests()
+            case "factories.changed":
+                Task { if let h = try? await call("hello") { role = h["you"]?["role"]?.string.flatMap(MemberRole.init(rawValue:)) ?? role } }
+                refreshSoon()
             default: break
             }
         default: break
@@ -242,7 +253,7 @@ public final class RemoteMindWheel {
     }
 
     public func call(_ method: String, _ params: JSONValue = [:], timeout: TimeInterval = 30) async throws -> JSONValue {
-        guard let c = connection else { throw RemoteError.unavailable("Not connected to \(link.name).") }
+        guard let c = connection else { throw RemoteError.unavailable("Not connected to \(link.shownName).") }
         nextID += 1
         let id = "g\(nextID)"
         return try await withCheckedThrowingContinuation { (k: CheckedContinuation<JSONValue, Error>) in
@@ -251,7 +262,7 @@ public final class RemoteMindWheel {
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(timeout))
                 guard let self, let w = self.waiting.removeValue(forKey: id) else { return }
-                w.resume(throwing: RemoteError.unavailable("\(self.link.name) didn't answer."))
+                w.resume(throwing: RemoteError.unavailable("\(self.link.shownName) didn't answer."))
             }
         }
     }
@@ -275,6 +286,9 @@ public final class RemoteMindWheel {
             if let r = try? await call("factories.shared") {
                 factories = (r["factories"]?.array ?? []).compactMap(SharedFactory.decode)
                 for id in boards.keys where !factories.contains(where: { $0.id == id }) { boards[id] = nil }
+                if !youAreOwner, factories.contains(where: { $0.adding != .never || $0.requestsPending > 0 }) || !taskRequests.isEmpty {
+                    refreshRequests()
+                }
             }
             guard youAreOwner else { return }
             if remoteIndex == nil, let c = try? await call("projects.config.get") { remoteIndex = KBIndex.remote(c) }
@@ -294,6 +308,37 @@ public final class RemoteMindWheel {
     }
 
     public func session(_ id: String) -> RemoteSession? { sessions.first { $0.id == id } }
+
+    // MARK: Task requests
+
+    public func refreshRequests() {
+        guard state == .admitted, !youAreOwner else { return }
+        Task {
+            guard let r = try? await call("factory.requests") else { return }
+            taskRequests = (r["requests"]?.array ?? []).compactMap(SharedTaskRequest.decode)
+        }
+    }
+
+    /// New tasks for one of its factories: added at once or sent for approval, as its owner set it. The line to show.
+    public func addTasks(factory: String, scope: String?, text: String, start: Bool = false) async throws -> String {
+        var p: [String: JSONValue] = ["factory": .string(factory), "text": .string(text), "start": .bool(start)]
+        if let scope { p["scope"] = .string(scope) }
+        let r = try await call("work.create", .object(p))
+        refreshSoon()
+        refreshRequests()
+        return r["text"]?.string ?? ""
+    }
+
+    public func decide(request id: String, approve: Bool, note: String = "") async throws {
+        _ = try await call("factory.request.decide", ["id": .string(id), "decision": .string(approve ? "approve" : "decline"),
+                                                      "note": .string(note)])
+        refreshRequests()
+    }
+
+    public func withdraw(request id: String) async throws {
+        _ = try await call("factory.request.withdraw", ["id": .string(id)])
+        refreshRequests()
+    }
 
     /// Starts a session there and returns its id.
     public func newSession(space: String, scope: String?, message: String) async throws -> String {
@@ -431,7 +476,7 @@ public final class NetworkLinks {
                 let phones = await tailscaleStatus().map { TailnetPeer.phones(statusJSON: $0) } ?? []
                 if let invite = remote.pairingInvite(), !phones.isEmpty {
                     let left = remote.pairing.map { Int($0.expires.timeIntervalSinceNow) }
-                    let offer = PairingOffer(name: invite.name, owner: engine.network.ownerName, hosts: invite.hosts, port: invite.port,
+                    let offer = PairingOffer(name: invite.name, owner: engine.network.ownerName, title: engine.mindWheelTitle, hosts: invite.hosts, port: invite.port,
                                              fingerprint: invite.fingerprint, expiresIn: remote.openPairing ? 60 : max(0, left ?? 0),
                                              open: remote.openPairing)
                     let line = offer.line

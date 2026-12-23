@@ -7,9 +7,10 @@ struct ModePicker: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let needs = model.waitingTally.build
+        let remote = model.remoteWaiting
+        let needs = remote?.build ?? model.waitingTally.build
         HStack(spacing: 2) {
-            segment(.plan, title: "Plan", badge: model.planSessionsNeedingUser.count)
+            segment(.plan, title: "Plan", badge: remote?.plan ?? model.planSessionsNeedingUser.count)
             segment(.build, title: "Build", badge: needs)
         }
         // Its own container, with the toolbar's glass hidden: the picked capsule sits inset by the same margin all
@@ -18,7 +19,7 @@ struct ModePicker: View {
         .background(Color.secondary.opacity(0.12), in: Capsule())
         .fixedSize()
         .help(needs > 0
-              ? (model.overseerNeedsUser && needs == 1 ? "The overview session asks you something in Build (⌃⌘B)"
+              ? (remote == nil && model.overseerNeedsUser && needs == 1 ? "The overview session asks you something in Build (⌃⌘B)"
                  : "\(needs) session\(needs == 1 ? " needs" : "s need") your input in Build (⌃⌘B)")
               : "Plan: the knowledge base and planning (⌃⌘P). Build: implementation sessions (⌃⌘B).")
     }
@@ -56,8 +57,7 @@ struct NeedsBadge: View {
                 .frame(minWidth: 16, minHeight: 16)
                 .padding(.horizontal, count > 9 ? 3 : 0)
                 .background(Color.orange, in: Capsule())
-                .scaleEffect(pulse ? 1.15 : 1)
-                .shadow(color: .orange.opacity(pulse ? 0.7 : 0), radius: pulse ? 4 : 0)
+                .shadow(color: .orange.opacity(pulse ? 0.9 : 0), radius: pulse ? 5 : 0)
         }
     }
 }
@@ -346,7 +346,7 @@ struct BuildSidebar: View {
                                         model.clickBuild(new == Self.overviewTag ? nil : new)
                                     })) {
                 overviewRow.sidebarRow(selected: model.shownBuildSelection == nil).tag(Self.overviewTag)
-                if model.factories.isEmpty {
+                if factories.isEmpty {
                     FactorySidebarRow().sidebarRow(selected: model.shownBuildSelection == AppModel.factoryTag).tag(AppModel.factoryTag)
                 }
                 if query.isEmpty { TestSidebarRow().sidebarRow(selected: model.shownBuildSelection == AppModel.testTag).tag(AppModel.testTag) }
@@ -355,7 +355,7 @@ struct BuildSidebar: View {
                     Section {
                         ForEach(factories) { f in
                             FactoryListRow(factory: f).sidebarRow(selected: model.shownBuildSelection == AppModel.factoryTag + f.id).tag(AppModel.factoryTag + f.id)
-                            ForEach(model.engine.factories.sessions(about: f.id)) { s in
+                            ForEach(model.factorySessions(f)) { s in
                                 CrewSessionRow(session: s, showScope: false).padding(.leading, 18).runningRow(model.isWorking(s), id: s.id).tag(s.id).crewContextMenu(s)
                             }
                         }
@@ -510,7 +510,7 @@ struct BuildSidebar: View {
         var ids: [String] = []
         for f in factories {
             ids.append(f.id)
-            ids += model.engine.factories.sessions(about: f.id).map(\.id)
+            ids += model.factorySessions(f).map(\.id)
         }
         for s in top {
             ids.append(s.id)
@@ -685,7 +685,7 @@ struct CrewContextMenu: ViewModifier {
             StrategyMenuItems(session: session)
             Divider()
             if session.role != .lead { Button("Make It a Lead") { model.makeLead(session) } }
-            let leads = model.leads.filter { $0.id != session.id && $0.id != session.parentID }
+            let leads = model.leads.filter { $0.id != session.id && $0.id != session.parentID && model.engine.sessions.inChosenScope($0) }
             if !leads.isEmpty, session.role != .lead || model.members(of: session).isEmpty {
                 Menu("Move Under") {
                     ForEach(leads) { l in Button(l.title) { model.move(session, under: l) } }

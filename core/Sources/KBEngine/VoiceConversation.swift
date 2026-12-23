@@ -13,6 +13,8 @@ public enum VoiceOutput: Equatable {
     case transcript(role: String, text: String, final: Bool)
     /// The API engine: drop queued audio now.
     case clear
+    /// The API engine: the voice API hears the user talking (true) or they stopped (false).
+    case userSpeaking(Bool)
     /// `message`: why, and what to do, for the screen.
     case fallback(reason: VoiceFailure, speech: String, message: String)
     /// Live voice for a new session started it, with the first thing the user asked.
@@ -84,6 +86,8 @@ public final class VoiceConversation: Identifiable {
     @ObservationIgnored public var sessionFollower = SessionVoiceFollower()
     /// What was said in live voice before its new session existed; it goes into the session once it starts.
     @ObservationIgnored public var spokenBeforeSession: [ClaudeChat.Item] = []
+    /// How many times live voice set work going, so it says it's on it a different way each time.
+    @ObservationIgnored public var workStarted = 0
     /// What the user said while the brain answered: it goes as one turn once the answer is done.
     @ObservationIgnored private var waiting: [String] = []
     @ObservationIgnored private var waitingTurn: String?

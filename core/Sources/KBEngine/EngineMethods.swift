@@ -96,8 +96,10 @@ extension MindWheelEngine {
             return ["entries": .array(factProposals(project: scope).map(RemotePayloads.entrySummary))]
         }
 
-        m.register("facts.pending") { [unowned self] _, _ in
-            ["entries": .array(pendingFacts().map(pendingFactJSON))]
+        m.register("facts.pending") { [unowned self] _, p in
+            let scope = p["scope"]?.string.flatMap { index.project($0) != nil ? $0 : nil }
+            let facts = pendingFacts().filter { e in scope.map { index.shows(e, in: $0) } ?? true }
+            return ["entries": .array(facts.map(pendingFactJSON))]
         }
 
         m.register("facts.decide") { [unowned self] _, p in
@@ -167,13 +169,16 @@ extension MindWheelEngine {
     public func helloResult() -> JSONValue {
         [
             "name": .string(platform.transport.machineName),
+            "title": .string(mindWheelTitle),
             "version": .number(Double(RemoteMessage.version)),
             "brain": .string(brainName),
             "scope": scope.map(JSONValue.string) ?? .null,
             "scopes": .array(index.groups.flatMap { g in
                 g.scopes.compactMap { index.project($0) }.map { s -> JSONValue in
-                    ["id": .string(s.id), "title": .string(s.title), "project": .string(g.id), "projectTitle": .string(g.title),
-                     "wide": .bool(s.wide)]
+                    var o: [String: JSONValue] = ["id": .string(s.id), "title": .string(s.title), "project": .string(g.id),
+                                                  "projectTitle": .string(g.title), "wide": .bool(s.wide)]
+                    if let shows = index.scopeShows(s.id) { o["shows"] = .array(shows.map(JSONValue.string)) } else { o["all"] = true }
+                    return .object(o)
                 }
             }),
             "sections": .array(KBSection.allCases.map { .string($0.rawValue) }),
@@ -181,6 +186,7 @@ extension MindWheelEngine {
             "launcher": launcherPort.map { ["port": .number(Double($0))] } ?? .null,
             "appVersion": platform.updater?.runningVersion.map(JSONValue.string) ?? .null,
             "features": .array((RemoteMessage.features + (platform.updater != nil ? ["update"] : [])).map(JSONValue.string)),
+            "claudeSignIn": claudeSignIn.json(),
             "owner": network.ownerJSON,
             "you": ["owner": true],
         ]

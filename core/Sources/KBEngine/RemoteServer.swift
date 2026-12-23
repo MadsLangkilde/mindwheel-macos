@@ -79,7 +79,7 @@ public final class RemoteServer {
     /// most one more per `coalesceInterval` for the same id, carrying the latest data.
     public static let coalescedEvents: Set<String> = ["session.changed", "factory.changed", "index.changed", "projects.changed",
                                                       "usage.changed", "outside.changed", "meeting.changed", "network.changed",
-                                                      "skills.changed", "structure.changed"]
+                                                      "skills.changed", "structure.changed", "claude.signIn.changed"]
 
     public enum PairingOutcome: Equatable {
         case paired(name: String)
@@ -589,11 +589,12 @@ public final class RemoteServer {
     @ObservationIgnored private var factoryQuestions: [String: Int] = [:]
 
     /// A session's state changed: push once when it starts to need the user.
-    public func sessionStateChanged(id: String, title: String, state: String) {
+    public func sessionStateChanged(id: String, title: String, state: String, scope: String? = nil) {
         let waiting = state == "waiting" || state == "blocked"
         let was = waitingSessions.contains(id)
         if waiting { waitingSessions.insert(id) } else { waitingSessions.remove(id) }
-        if let note = PushNote.from(event: "session.changed", data: ["id": .string(id), "title": .string(title), "state": .string(state)], wasWaiting: was) {
+        let data: JSONValue = ["id": .string(id), "title": .string(title), "state": .string(state), "scope": scope.map(JSONValue.string) ?? .null]
+        if let note = PushNote.from(event: "session.changed", data: data, wasWaiting: was) {
             sendPush(note)
         }
     }
@@ -618,8 +619,15 @@ public final class RemoteServer {
     public func sendPush(_ note: PushNote) {
         guard let push, pushReady() else { return }
         let targets = devices.pushTargets(for: note, connected: Set(connected.keys))
-        if !targets.isEmpty { push(note, targets) }
+        guard !targets.isEmpty else { return }
+        var note = note
+        note.mindwheel = note.mindwheel ?? MindWheelLink.id(fingerprint: fingerprint)
+        note.from = note.from ?? pushFrom?()
+        push(note, targets)
     }
+
+    /// This MindWheel's name for the pushes' subtitle; the engine sets it.
+    @ObservationIgnored public var pushFrom: (() -> String)?
 
     public func revoke(_ id: String) {
         devices.remove(id)

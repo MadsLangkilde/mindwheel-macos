@@ -77,7 +77,8 @@ extension MindWheelEngine {
     private func planStructure(scope: String?, _ x: StructureExtras) -> [JSONValue] {
         let open = x.todayOpen ?? DailyPlan.load(date: KBDate.today(), root: rootURL)?.today
             .filter { $0.done == false && !$0.notRelevant }.count ?? 0
-        let reminders = Reminders.load(root: rootURL)
+        let shown = scopeFilter(scope)
+        let reminders = Reminders.load(root: rootURL).filter { shown.shows($0) }
         let due = reminders.filter { $0.isDue() }.count
         let proposed = reminders.filter { $0.status == .proposed }.count
         let goals = Goals.load(root: rootURL).filter { $0.status == .active }.count

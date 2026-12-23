@@ -121,6 +121,146 @@ import Testing
         #expect(FactoryDecisions.merged(session: idle, landing: left, hasOpenQuestion: false) == nil)
     }
 
+    @Test func mergeCommitSubjectsNameTheBranchTheyMerged() {
+        #expect(WorkLanding.mergedBranch(subject: "Merge branch 'feature/180-title-higher': the title stands higher (#180)") == "feature/180-title-higher")
+        #expect(WorkLanding.mergedBranch(subject: "Merge branch 'wi/7' into develop") == "wi/7")
+        #expect(WorkLanding.mergedBranch(subject: "Merge pull request #12 from someone/feature/login") == "feature/login")
+        #expect(WorkLanding.mergedBranch(subject: "Merge remote-tracking branch 'origin/fix/crash'") == "fix/crash")
+        #expect(WorkLanding.mergedBranch(subject: "Merged PR 123: Login") == nil)
+        #expect(WorkLanding.mergedBranch(subject: "Fix the bar") == nil)
+    }
+
+    @Test func theSessionsWordForItsMergeCommit() {
+        #expect(WorkLanding.claimedMergeCommits("merged into main (cccafcd0): the title stands higher on PLAY", main: "main") == ["cccafcd0"])
+        #expect(WorkLanding.claimedMergeCommits("done: merged into origin/master — 1a2b3c4d5, pushed", main: "master") == ["1a2b3c4d5"])
+        // Main merged into its branch, or merged elsewhere, isn't its work reaching main.
+        #expect(WorkLanding.claimedMergeCommits("merged main (abc1234) into feature/169", main: "main").isEmpty)
+        #expect(WorkLanding.claimedMergeCommits("merged into develop (1a2b3c4)", main: "main").isEmpty)
+        #expect(WorkLanding.claimedMergeCommits("merged into main and pushed; branch removed", main: "main").isEmpty)
+        var f = WorkLanding.Facts(main: "main", branch: nil)
+        #expect(WorkLanding.decide(f).state == .nothing)
+        f.claimedInMain = true
+        #expect(WorkLanding.decide(f).state == .main)
+        f.prs = [WorkPR(number: 4, state: .open, head: "wi/7", base: "main")]
+        #expect(WorkLanding.decide(f).state == .pullRequest)
+    }
+
+    @Test func questionsApartFromTheWorkDontHoldItsFinishing() {
+        func q(_ checkpoint: String?, _ text: String = "Postgres or SQLite?") -> FactoryQuestion {
+            FactoryQuestion(sessionID: "s", workItem: 7, checkpoint: checkpoint, text: text, options: [])
+        }
+        #expect(!FactoryDecisions.holdsTask(q(FactoryQuestion.knowledgeCheckpoint, "Record it?")))
+        #expect(!FactoryDecisions.holdsTask(q(nil, "Should I record this as a decision?")))
+        #expect(!FactoryDecisions.holdsTask(q("newWorkItems", "Create a work item: X?")))
+        #expect(FactoryDecisions.holdsTask(q("beforeMerge")))
+        #expect(FactoryDecisions.holdsTask(q(nil)))
+    }
+
+    @Test func theFactoryLooksUpTheTasksStillUnsettled() {
+        var run = FactoryRun(endsAt: nil)
+        let old = Date().addingTimeInterval(-30 * 86_400)
+        var working = FactoryTask(workItem: 1, title: "", scope: "a", sessionID: "w")
+        var lately = FactoryTask(workItem: 2, title: "", scope: "a", sessionID: "l")
+        lately.finished = Date().addingTimeInterval(-3600)
+        var long = FactoryTask(workItem: 3, title: "", scope: "a", sessionID: "o")
+        long.finished = old
+        var prOpen = FactoryTask(workItem: 4, title: "", scope: "a", sessionID: "p")
+        prOpen.finished = old
+        working.outcome = "merged into main (1a2b3c4)"
+        run.tasks = [working, lately, long, prOpen]
+        let known = ["p": WorkLanding(state: .pullRequest, pr: WorkPR(number: 9, state: .open))]
+        #expect(FactoryLoop.landingTasks(run, known: known).map(\.workItem) == [1, 2, 4])
+        #expect(FactoryLoop.landingTasks(run, known: known.merging(["l": WorkLanding(state: .main)]) { a, _ in a }).map(\.workItem) == [1, 4])
+    }
+
+    @Test func aSessionInTheKnowledgeBaseFolderIsLookedUpWhereItWorked() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kb-place-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fm = FileManager.default
+        let repo = dir.appendingPathComponent("game").path, copy = dir.appendingPathComponent("game-180").path
+        let kb = dir.appendingPathComponent("knowledgebase").path, other = dir.appendingPathComponent("other").path
+        try fm.createDirectory(atPath: repo + "/.git", withIntermediateDirectories: true)
+        try fm.createDirectory(atPath: other + "/.git", withIntermediateDirectories: true)
+        try fm.createDirectory(atPath: kb, withIntermediateDirectories: true)
+        try fm.createDirectory(atPath: copy, withIntermediateDirectories: true)
+        try "gitdir: \(repo)/.git/worktrees/game-180\n".write(toFile: copy + "/.git", atomically: true, encoding: .utf8)
+        let isRepo = { (p: String) in ForeignFolders.repository(of: p) != nil }
+        func place(_ wd: String, _ reported: [String], scope: [String] = []) -> String {
+            LandingTracker.repoFolder(workingDirectory: wd, reported: reported, scopeFolders: scope, isRepo: isRepo)
+        }
+        #expect(place(kb, [copy]) == copy)
+        #expect(place(repo, []) == repo)
+        #expect(place(kb, [], scope: [kb, other]) == other)
+        #expect(place(kb, []) == kb)
+        // Its copy removed after the merge: the repository it was a copy of.
+        try fm.removeItem(atPath: copy)
+        #expect(ForeignFolders.real(place(kb, [copy])) == ForeignFolders.real(repo))
+    }
+
+    @Test func gitFindsWorkMergedIntoMainAfterItsBranchIsGone() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kb-gone-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var env = ProcessInfo.processInfo.environment
+        env["GIT_CONFIG_GLOBAL"] = "/dev/null"
+        env["GIT_AUTHOR_NAME"] = "T"; env["GIT_AUTHOR_EMAIL"] = "t@x"; env["GIT_COMMITTER_NAME"] = "T"; env["GIT_COMMITTER_EMAIL"] = "t@x"
+        let q = ProjectDetector.shellQuote(dir.path)
+        func git(_ args: String) async throws -> String {
+            let r = await TestShell.run("git -C \(q) \(args)", environment: env, timeout: 30)
+            #expect(r.code == 0, "git \(args): \(r.output)")
+            return r.output.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        func write(_ name: String, _ text: String) throws { try text.write(to: dir.appendingPathComponent(name), atomically: true, encoding: .utf8) }
+        _ = try await git("init -q -b main")
+        try write("a.txt", "one\n")
+        _ = try await git("add -A && git -C \(q) commit -qm first")
+        let first = try await git("rev-parse HEAD")
+        // #180 merged with a merge commit, its branch deleted before MindWheel saw it.
+        _ = try await git("checkout -qb feature/180-title-higher")
+        try write("b.txt", "two\n")
+        _ = try await git("add -A && git -C \(q) commit -qm 'Title higher (#180)'")
+        _ = try await git("checkout -q main")
+        _ = try await git("merge --no-ff -q feature/180-title-higher -m \"Merge branch 'feature/180-title-higher': title higher (#180)\"")
+        _ = try await git("branch -qD feature/180-title-higher")
+        // #181 fast-forwarded into main, its branch deleted: only its report names the commit.
+        _ = try await git("checkout -qb feature/181-straps")
+        try write("c.txt", "three\n")
+        _ = try await git("add -A && git -C \(q) commit -qm 'Straps (#181)'")
+        _ = try await git("checkout -q main")
+        _ = try await git("merge --ff-only -q feature/181-straps")
+        let ff = try await git("rev-parse --short=8 HEAD")
+        _ = try await git("branch -qD feature/181-straps")
+
+        let repo = try #require(await RepoGit.read(dir.path, fetch: false, environment: env))
+        #expect(repo.merged["feature/180-title-higher"] != nil)
+        let hour = Date().addingTimeInterval(-3600)
+        let inputs = [
+            RepoGit.TaskInput(sessionID: "180", workItem: 180, folders: [], texts: ["Committed on feature/180-title-higher"], remembered: nil),
+            RepoGit.TaskInput(sessionID: "182", workItem: 182, folders: [], texts: ["Merged main (with feature/180-title-higher) into my branch"],
+                              remembered: nil),
+            RepoGit.TaskInput(sessionID: "181", workItem: 181, folders: [], texts: [], remembered: nil,
+                              claims: ["merged into main (\(ff))"], since: hour),
+            RepoGit.TaskInput(sessionID: "old", workItem: 183, folders: [], texts: [], remembered: nil,
+                              claims: ["merged into main (\(first.prefix(8)))"], since: Date().addingTimeInterval(600)),
+        ]
+        let facts = Dictionary(uniqueKeysWithValues: await repo.facts(inputs, prs: [], environment: env))
+        let f180 = try #require(facts["180"])
+        #expect(f180.branch == "feature/180-title-higher" && f180.mergedByGit)
+        #expect(WorkLanding.decide(f180).state == .main)
+        #expect(WorkLanding.decide(try #require(facts["182"])).state != .main, "another task's merged branch isn't its own")
+        #expect(WorkLanding.decide(try #require(facts["181"])).state == .main)
+        #expect(WorkLanding.decide(try #require(facts["old"])).state != .main, "a commit from before its work started isn't its")
+        #expect(FactoryDecisions.merged(session: idle, landing: WorkLanding.decide(f180), hasOpenQuestion: false) == "Merged into main")
+    }
+
+    @Test func aSessionAboutTheFactoryCollectsTheListUntilItIsHandedOver() {
+        let rules = FactoryLoop.sessionRules(Factory(name: "Line"))
+        #expect(rules.contains("that isn't a task yet"))
+        #expect(rules.contains("Create no work items"))
+        #expect(rules.contains("Only then queue them, once"))
+        #expect(rules.contains("never items that are done"))
+    }
+
     @MainActor @Test func worktreesAreNotHiddenFolders() {
         #expect(!MindWheelEngine.hidden(["/", "Users", "me", "app", ".claude", "worktrees", "x", "mock.png"]))
         #expect(!MindWheelEngine.hidden(["/", "Users", "me", "app", ".worktrees", "x", "mock.html"]))

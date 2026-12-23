@@ -25,11 +25,12 @@ extension MindWheelEngine {
             let open = openFollowups(scope)
             let mine = open.filter { $0.responsibility(me: myNames()) == .me }.count
             let items = tracker.items(scope: scope).filter { $0.mine && $0.stage != .done && $0.stage != .resolved }
-            factories.loadIfNeeded()
             sessions.loadIfNeeded()
-            let running = factories.list.filter(\.isRunning)
-            let questions = factories.allOpenQuestions().count
-            let waiting = sessions.list.filter { !sessions.sessionArchived($0) && $0.needsYou }
+            let filter = scopeFilter(scope)
+            let shown = factories.relevant(filter)
+            let running = shown.filter(\.isRunning)
+            let questions = factories.questionCount(filter)
+            let waiting = sessions.list.filter { !sessions.sessionArchived($0) && $0.needsYou && sessions.shows($0, filter) }
             var parts: [String] = []
             if proposed > 0 { parts.append(ActionText.count(proposed, "proposed fact")) }
             if mine > 0 { parts.append(ActionText.count(mine, "follow-up") + " on you") }
@@ -131,10 +132,16 @@ extension MindWheelEngine {
 
         // MARK: Pull requests
 
-        a.register("prs.list") { [unowned self] _ in
-            let list = try PullRequestList.decode(try await cli.run(["pr", "list", "--json"]))
+        a.register("prs.list") { [unowned self] p in
+            var list = try PullRequestList.decode(try await cli.run(["pr", "list", "--json"]))
             tracker.refreshPullRequests(force: true)
-            guard !list.prs.isEmpty else { return ActionResult("You have no open pull requests.") }
+            let filter = scopeFilter(param: p)
+            let elsewhere = !list.prs.isEmpty
+            list.prs = list.prs.filter { filter.shows($0.scope) }
+            guard !list.prs.isEmpty else {
+                return ActionResult(elsewhere ? "None of your open pull requests is in this project." : "You have no open pull requests.",
+                                    data: ["prs": []])
+            }
             let ready = list.prs.filter(\.canComplete).count
             let comments = list.needingAnswers
             var parts = [ActionText.count(list.prs.count, "open pull request")]
@@ -143,8 +150,9 @@ extension MindWheelEngine {
             return ActionResult("You have " + ActionText.list(parts) + ".", data: ["prs": .from(list.prs)])
         }
 
-        a.register("prs.reviews") { [unowned self] _ in
-            let reviews = try await reviewsToDo()
+        a.register("prs.reviews") { [unowned self] p in
+            let filter = scopeFilter(param: p)
+            let reviews = try await reviewsToDo().filter { filter.shows($0.project) }
             guard !reviews.isEmpty else { return ActionResult("No pull requests wait for your review.", data: ["reviews": []]) }
             let rows: [JSONValue] = reviews.map { r in
                 var o: [String: JSONValue] = ["id": .number(Double(r.id)), "title": .string(r.title), "repo": .string(r.repo),

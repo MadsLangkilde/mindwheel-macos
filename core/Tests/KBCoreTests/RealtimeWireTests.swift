@@ -41,6 +41,31 @@ struct RealtimeWireTests {
         #expect(out[1]["type"]?.string == "response.create")
     }
 
+    @Test func openAITellsWhenTheUserStopsAndWhatTheyAreSaying() {
+        let w = OpenAIRealtimeWire()
+        #expect(w.parse(["type": "input_audio_buffer.speech_stopped"]) == [.speechStopped])
+        #expect(w.parse(["type": "response.created", "response": ["id": "r1"]]) == [.responseStarted])
+        #expect(w.parse(["type": "conversation.item.input_audio_transcription.delta", "delta": "fix the"]) == [.userTranscript("fix the", final: false)])
+        #expect(w.parse(["type": "conversation.item.input_audio_transcription.delta", "delta": ""]).isEmpty)
+        #expect(w.parse(["type": "response.output_item.added", "item": ["id": "i1", "type": "message", "role": "assistant"]]) == [.outputItem("i1")])
+        #expect(w.parse(["type": "response.output_item.added", "item": ["id": "f1", "type": "function_call"]]).isEmpty)
+        #expect(w.reportsSpeech && w.finishesUserTranscripts && w.defersReplies)
+        #expect(!GeminiLiveWire().reportsSpeech && !GeminiLiveWire().defersReplies)
+    }
+
+    @Test func openAINotesAreNotTheUserAndResultsCanWaitForTheirReply() {
+        let w = OpenAIRealtimeWire()
+        let note = w.note("[Progress] Found it")
+        #expect(note[0]["item"]?["role"]?.string == "system" && note[1]["type"]?.string == "response.create")
+        let out = w.toolOutput(id: "c1", name: "x", output: "Started.")
+        #expect(out.count == 1 && out[0]["item"]?["call_id"]?.string == "c1")
+        #expect(w.reply() == [["type": "response.create"]])
+        let cut = w.truncate(item: "i1", audioMs: 1234)[0]
+        #expect(cut["type"]?.string == "conversation.item.truncate" && cut["item_id"]?.string == "i1" && cut["audio_end_ms"]?.int == 1234)
+        #expect(GeminiLiveWire().truncate(item: "i1", audioMs: 5).isEmpty)
+        #expect(GeminiLiveWire().note("x") == GeminiLiveWire().text("x"))
+    }
+
     @Test func geminiSetupAndEvents() {
         let w = GeminiLiveWire()
         let r = w.request(model: "m", key: "g-1")

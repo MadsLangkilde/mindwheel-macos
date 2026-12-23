@@ -48,6 +48,11 @@ public final class FileSecretStore: SecretStore, @unchecked Sendable {
     private let legacy: SecretStore?
     private let lock = NSLock()
     private var cache: Contents?
+    /// The legacy store's stamps as last asked, so a watch every few seconds doesn't query the Keychain each time.
+    private var legacyStamps: [String: (stamp: String?, at: Date)] = [:]
+    /// How long a legacy stamp is trusted; the Keychain only changes from outside MindWheel.
+    static let legacyStampLife: TimeInterval = 30
+    let clock: () -> Date
 
     struct Contents: Codable {
         var secrets: [String: String] = [:]
@@ -55,9 +60,10 @@ public final class FileSecretStore: SecretStore, @unchecked Sendable {
         var settled: [String] = []
     }
 
-    public init(url: URL, legacy: SecretStore? = nil) {
+    public init(url: URL, legacy: SecretStore? = nil, clock: @escaping () -> Date = Date.init) {
         self.url = url
         self.legacy = legacy
+        self.clock = clock
     }
 
     public func secret(_ name: String) -> String? {
@@ -90,7 +96,11 @@ public final class FileSecretStore: SecretStore, @unchecked Sendable {
     public func secretStamp(_ name: String) -> String? {
         if let v = lock.withLock({ contents.secrets[name] }) { return String(v.hashValue) }
         guard let legacy, !isSettled(name) else { return nil }
-        return legacy.secretStamp(name)
+        let now = clock()
+        if let seen = lock.withLock({ legacyStamps[name] }), now.timeIntervalSince(seen.at) < Self.legacyStampLife { return seen.stamp }
+        let stamp = legacy.secretStamp(name)
+        lock.withLock { legacyStamps[name] = (stamp, now) }
+        return stamp
     }
 
     private func isSettled(_ name: String) -> Bool { lock.withLock { contents.settled.contains(name) } }

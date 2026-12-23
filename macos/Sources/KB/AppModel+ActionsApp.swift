@@ -176,6 +176,7 @@ extension AppModel {
     /// Brings the main window forward on a screen; used by `app.show`.
     func show(screen: String, id: String?) throws {
         BackgroundMode.comeForward()
+        selectMindWheel(nil)
         func front() {
             if let w = NSApp.windows.first(where: { $0.title.hasPrefix("MindWheel") }) { w.makeKeyAndOrderFront(nil) }
             else { openWindowAction?("main", nil) }
@@ -206,14 +207,19 @@ extension AppModel {
             buildSelection = AppModel.readyTag
         case "factory":
             front()
-            showFactory(try factoryParam(["factory": .string(id ?? "")]).id)
+            let f = try factoryParam(["factory": .string(id ?? "")])
+            if !chosenScopeFilter.shows(any: f.rules.scopes), let scope = f.rules.scopes.first { selectProject(scope) }
+            showFactory(f.id)
         case "session":
             let s = try sessionParam(["id": .string(id ?? "")])
             front()
+            if !engine.sessions.shows(s, chosenScopeFilter), let scope = s.project ?? ScopeChoices(index).all { selectProject(scope) }
             if s.space == .build { openSession(s) } else { openPlanSession(s) }
         case "test":
             front()
-            openTestMenu(scope: try scopeParam(["scope": id.map(JSONValue.string) ?? .null]))
+            let scope = try scopeParam(["scope": id.map(JSONValue.string) ?? .null])
+            if !testScopeChoices.contains(scope) { selectProject(scope) }
+            openTestMenu(scope: scope)
         case "strategies":
             front()
             strategiesSheet = StrategiesSheetRequest(selected: id)

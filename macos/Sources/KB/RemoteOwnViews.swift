@@ -79,7 +79,7 @@ struct RemoteSessionView: View {
                     Text(s?.title ?? "Session").font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                     ChipRow(spacing: 6) {
                         if let s { StatusPill(status: s.state.status) }
-                        Label("On \(mindwheel.link.name)", systemImage: "network").font(.caption).foregroundStyle(.secondary).fixedSize()
+                        Label("On \(mindwheel.link.shownName)", systemImage: "network").font(.caption).foregroundStyle(.secondary).fixedSize()
                         if let f = s?.factoryName { Label(f, systemImage: "gearshape.2").font(.caption).foregroundStyle(.secondary).fixedSize() }
                     }
                 }
@@ -259,7 +259,7 @@ struct NewRemoteSessionSheet: View {
                     }
                     TextField("What should it do?", text: $message, axis: .vertical).lineLimit(3...10)
                 } header: {
-                    Text("New \(space == "build" ? "Build" : "Plan") session on \(mindwheel.link.name)")
+                    Text("New \(space == "build" ? "Build" : "Plan") session on \(mindwheel.link.shownName)")
                 }
             }
             .formStyle(.grouped)
@@ -317,7 +317,7 @@ struct RemoteMyWorkPanel: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack {
-                        Text("My Work on \(m.link.name)").font(.headline).fixedSize(horizontal: false, vertical: true)
+                        Text("My Work on \(m.link.shownName)").font(.headline).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 4)
                         if loading { ProgressView().controlSize(.small) }
                         Button { Task { await load(m) } } label: { Image(systemName: "arrow.clockwise") }
@@ -374,9 +374,11 @@ struct RemoteMyWorkPanel: View {
     private func load(_ m: RemoteMindWheel) async {
         loading = true
         defer { loading = false }
-        if let data = try? await m.run("prs.list") { prs = data["prs"]?.array ?? [] }
-        guard let index = m.remoteIndex else { return }
         let visible = model.remoteVisibleScopes(m)
+        if let data = try? await m.run("prs.list") {
+            prs = (data["prs"]?.array ?? []).filter { pr in ScopeFilter(visible: visible).shows(pr["scope"]?.string) }
+        }
+        guard let index = m.remoteIndex else { return }
         let scopes = index.projects.filter { !$0.wide && !$0.combines && (visible?.contains($0.id) ?? true) }.map(\.id)
         var seen = Set<Int>()
         var found: [JSONValue] = []
@@ -443,7 +445,7 @@ private struct RemotePlanView: View {
                     .toolbar {
                         ToolbarItem(placement: .primaryAction) {
                             Button { newSession = true } label: { Label("New Session", systemImage: "plus") }
-                                .help("Start a Plan session on \(mindwheel.link.name)")
+                                .help("Start a Plan session on \(mindwheel.link.shownName)")
                         }
                     }
                 } else if let item, let section = KBSection(rawValue: item) {
@@ -458,7 +460,7 @@ private struct RemotePlanView: View {
                 RemoteEntryView(mindwheel: mindwheel, entryID: selected).id(selected)
             } else {
                 ListEmptyState(title: item == "sessions" ? "Choose a session" : "Choose an entry", systemImage: "network",
-                               message: "On \(mindwheel.link.name), your MindWheel there.")
+                               message: "On \(mindwheel.link.shownName), your MindWheel there.")
             }
         }
         .onChange(of: item) { _, _ in selected = nil }

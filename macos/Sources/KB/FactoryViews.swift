@@ -18,7 +18,7 @@ struct FactoryView: View {
     @State private var questions: FactoryQuestionsRequest?
 
     var body: some View {
-        let f = model.factory(factoryID) ?? model.factories.first
+        let f = model.factory(factoryID) ?? model.scopeFactories.first
         Group {
             if let f {
                 let board = FactoryBoardData(factory: f, model: model)
@@ -271,6 +271,8 @@ struct FactoryBoardData {
     var moreUpNext = 0
     var slotsInUse = 0
     var trackerMissing = false
+    /// Up next's items it starts within moments, one per free place.
+    var starting: Set<Int> = []
 
     @MainActor
     init(factory f: Factory, model: AppModel) {
@@ -282,6 +284,7 @@ struct FactoryBoardData {
             let next = model.nextItems(f, backlog: backlog)
             lanes[.upNext] = next.prefix(8).map { .next($0) }
             moreUpNext = max(0, next.count - 8)
+            starting = Set(next.prefix(model.engine.factories.startingNext(f, waiting: next.count)).map(\.id))
         } else {
             trackerMissing = true
         }
@@ -362,6 +365,7 @@ private struct FactoryHeader: View {
                     }
                 }
                 FactoryOwnerLine(factory: factory)
+                FactoryRequestsLine(factory: factory)
                 FactoryCouplingLine(factory: factory)
                 if !factory.rules.problems.isEmpty {
                     Text(factory.rules.problems.joined(separator: " ")).font(.callout).foregroundStyle(.orange)
@@ -1049,7 +1053,8 @@ private struct FactoryLaneColumn: View {
                     .padding(.vertical, 6)
             }
             ForEach(list) { card in
-                FactoryCardView(factory: factory, card: card, lane: lane, selected: selected == card.id, openQuestions: openQuestions)
+                FactoryCardView(factory: factory, card: card, lane: lane, selected: selected == card.id,
+                                starting: board.starting.contains(card.id), openQuestions: openQuestions)
                     .matchedGeometryEffect(id: card.id, in: cards)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
                     .onTapGesture { selected = selected == card.id ? nil : card.id }
@@ -1113,6 +1118,7 @@ private struct FactoryCardView: View {
     let card: FactoryCard
     let lane: FactoryLane
     let selected: Bool
+    var starting = false
     let openQuestions: (Int?) -> Void
 
     var body: some View {
@@ -1206,6 +1212,10 @@ private struct FactoryCardView: View {
     @ViewBuilder
     private func nextDetails(_ i: TrackerBacklog.Item) -> some View {
         ChipRow(spacing: 4) {
+            if starting {
+                Chip(text: "Starting", color: .green, systemImage: "arrow.right.circle.fill")
+                    .help("A place is free: it starts this within seconds")
+            }
             Chip(text: model.index.project(i.scope)?.title ?? i.scope, color: .secondary)
             if factory.queued.contains(i.id) { Chip(text: "Queued", color: .accentColor, systemImage: "text.line.first.and.arrowtriangle.forward") }
             if i.isUnassigned { Chip(text: "Unassigned", color: .orange, systemImage: "person.badge.plus") }
@@ -1518,14 +1528,14 @@ struct FactorySidebarRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let running = model.factories.filter(\.isRunning)
+        let running = model.scopeFactories.filter(\.isRunning)
         let questions = model.factoryQuestionCount
         let tasks = running.reduce(0) { n, f in n + (f.run?.activeTasks.filter { model.occupiesSlot($0, in: f) }.count ?? 0) }
         HStack(spacing: 8) {
             Image(systemName: "gearshape.2.fill").foregroundStyle(running.isEmpty ? Color.secondary : Color.green).frame(width: 18)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Software Factory").font(.body.weight(.medium))
-                Text(running.isEmpty ? (model.factories.isEmpty ? "Set one up" : "Not running")
+                Text(running.isEmpty ? (model.scopeFactories.isEmpty ? "Set one up" : "Not running")
                      : "Running · \(tasks) task\(tasks == 1 ? "" : "s")")
                     .font(.caption).foregroundStyle(.secondary)
             }

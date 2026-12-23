@@ -305,6 +305,17 @@ final class FakeConnection: CompanionConnection, @unchecked Sendable {
 @Suite struct FactoryDecisionTests {
     typealias View = FactoryDecisions.SessionView
 
+    @Test func upNextMarksOneItemPerFreePlaceAsStarting() {
+        var rules = FactoryRules()
+        rules.maxParallel = 5
+        #expect(FactoryDecisions.startingNext(occupied: 3, rules: rules, takesNewWork: true, limited: false, waiting: 5) == 2)
+        #expect(FactoryDecisions.startingNext(occupied: 0, rules: rules, takesNewWork: true, limited: false, waiting: 2) == 2)
+        #expect(FactoryDecisions.startingNext(occupied: 5, rules: rules, takesNewWork: true, limited: false, waiting: 3) == 0)
+        #expect(FactoryDecisions.startingNext(occupied: 7, rules: rules, takesNewWork: true, limited: false, waiting: 3) == 0)
+        #expect(FactoryDecisions.startingNext(occupied: 0, rules: rules, takesNewWork: false, limited: false, waiting: 3) == 0)
+        #expect(FactoryDecisions.startingNext(occupied: 0, rules: rules, takesNewWork: true, limited: true, waiting: 3) == 0)
+    }
+
     @Test func aTaskHoldsItsPlaceUntilItsPullRequestMoves() {
         var t = FactoryTask(workItem: 1, title: "X", scope: "a", sessionID: "s")
         #expect(FactoryDecisions.occupiesSlot(t, session: View(exists: true), hasOpenQuestion: false))

@@ -43,11 +43,19 @@ extension AppModel {
 
     func showFactory(_ id: String?) {
         mode = .build
-        buildSelection = Self.factoryTag + (id ?? factories.first?.id ?? "")
+        buildSelection = Self.factoryTag + (id ?? scopeFactories.first?.id ?? "")
     }
 
-    /// Questions waiting on the user, across the factories.
-    var factoryQuestionCount: Int { engine.factories.questionCount }
+    /// The factories that work in the chosen project or scope (every one for All).
+    var scopeFactories: [Factory] { engine.factories.relevant(engine.scopeFilter(projectID)) }
+
+    /// The sessions the user started about a factory that are in the chosen scope.
+    func factorySessions(_ f: Factory) -> [WorkSession] {
+        engine.factories.sessions(about: f.id).filter(engine.sessions.inChosenScope)
+    }
+
+    /// Questions waiting on the user, across the chosen scope's factories.
+    var factoryQuestionCount: Int { engine.factories.questionCount(engine.scopeFilter(projectID)) }
 
     // MARK: Setting up
 

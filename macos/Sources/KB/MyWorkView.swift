@@ -155,18 +155,21 @@ struct MyWorkView: View {
     /// Work started from here leaves the list: its session in Build's sidebar carries it on. In PR keeps its items for
     /// their pull requests.
     private func items(_ work: MyWork, _ stage: MyWork.Stage, currentSprintOnly: Bool) -> [MyWork.Item] {
+        let scope = model.chosenScopeFilter
         let all = work.items(stage, currentSprintOnly: currentSprintOnly)
-            .filter { stage == .inPR || model.sessions(forKey: $0.sessionKey).isEmpty }
+            .filter { scope.shows($0.project) && (stage == .inPR || model.sessions(forKey: $0.sessionKey).isEmpty) }
         return query.isEmpty ? all : all.filter { $0.matches(query) }
     }
 
     private func reviews(_ work: MyWork) -> [MyWork.Review] {
-        let open = work.reviews.filter { model.sessions(forKey: $0.sessionKey).isEmpty }
+        let scope = model.chosenScopeFilter
+        let open = work.reviews.filter { scope.shows($0.project) && model.sessions(forKey: $0.sessionKey).isEmpty }
         return query.isEmpty ? open : open.filter { $0.matches(query) }
     }
 
     private var donePRs: [CompletedPRs.PR] {
-        let all = model.donePRs?.prs ?? []
+        let scope = model.chosenScopeFilter
+        let all = (model.donePRs?.prs ?? []).filter { scope.shows($0.scope) }
         return query.isEmpty ? all : all.filter { $0.matches(query) }
     }
 
@@ -212,7 +215,7 @@ struct MyWorkView: View {
         return s
     }
 
-    private var readyCount: Int { (model.pullRequests?.prs ?? []).filter { $0.canComplete && !$0.draft }.count }
+    private var readyCount: Int { model.scopePullRequests.filter { $0.canComplete && !$0.draft }.count }
 
     private func count(_ t: MyWorkTab) -> Int {
         guard let work = model.myWork else { return 0 }
@@ -227,7 +230,7 @@ struct MyWorkView: View {
     /// Your open pull requests that none of your work items lists.
     private func loosePRs(_ work: MyWork) -> [PullRequest] {
         let linked = Set(work.items.flatMap { $0.prs.map(\.id) })
-        return (model.pullRequests?.prs ?? []).filter { !linked.contains($0.id) && (query.isEmpty || $0.matches(query)) }
+        return model.scopePullRequests.filter { !linked.contains($0.id) && (query.isEmpty || $0.matches(query)) }
     }
 
     @ViewBuilder
@@ -244,7 +247,7 @@ struct MyWorkView: View {
             rows(items(work, .inProgress, currentSprintOnly: sprintOnly),
                  empty: !query.isEmpty ? noMatch : sprintOnly ? "Nothing in progress in this sprint." : "Nothing in progress.")
         case .inPR:
-            let stuck = model.stuckPRs
+            let stuck = model.stuckPRs.filter { model.chosenScopeFilter.shows($0.scope) }
             if !stuck.isEmpty {
                 AdaptiveCardLayout(spacing: 10, stackedSpacing: 8, minInfoWidth: 200) {
                     Image(systemName: "exclamationmark.arrow.triangle.2.circlepath").foregroundStyle(.orange).font(.title3)

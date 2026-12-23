@@ -153,7 +153,16 @@ import Testing
         let want = sent + 1
         for _ in 0..<6000 where phone.sentCount < want { try await Task.sleep(for: .milliseconds(5)) }
         let total = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e9
-        let answers = phone.sentTexts(from: 1).compactMap { try? JSONDecoder().decode(JSONValue.self, from: Data($0.utf8)) }
+        // Events the engine broadcasts meanwhile (a status that changed) aren't answers.
+        func answered() -> [JSONValue] {
+            phone.sentTexts(from: 1).compactMap { try? JSONDecoder().decode(JSONValue.self, from: Data($0.utf8)) }
+                .filter { $0["id"] != nil }
+        }
+        var answers = answered()
+        for _ in 0..<40 where answers.count < sent {
+            try await Task.sleep(for: .milliseconds(50))
+            answers = answered()
+        }
         let statePlace = try #require(answers.firstIndex { $0["id"]?.string == "state" })
         print("burst of \(sent) calls (200 sessions × 60): all answered in \(String(format: "%.3f", total)) s; state answered \(statePlace + 1)th")
         #expect(answers.count == sent)

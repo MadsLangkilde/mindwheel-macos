@@ -95,9 +95,11 @@ extension AppModel {
 
         // MARK: Pull requests
 
-        a.register("prs.list") { [unowned self] _ in
-            let list = try PullRequestList.decode(try await cli.run(["pr", "list", "--json"]))
+        a.register("prs.list") { [unowned self] p in
+            var list = try PullRequestList.decode(try await cli.run(["pr", "list", "--json"]))
             refreshPullRequests(force: true)
+            let filter = engine.scopeFilter(param: p)
+            list.prs = list.prs.filter { filter.shows($0.scope) }
             guard !list.prs.isEmpty else { return ActionResult("You have no open pull requests.") }
             let ready = list.prs.filter(\.canComplete).count
             let comments = list.needingAnswers

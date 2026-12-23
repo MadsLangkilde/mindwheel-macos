@@ -569,10 +569,11 @@ public final class SessionHub {
     func remoteChanged(_ s: WorkSession) {
         engine.sessionVoiceChanged(s)
         let remote = engine.remote
-        if remote.isRunning { remote.sessionStateChanged(id: s.id, title: s.title, state: s.crewState.rawValue) }
+        if remote.isRunning { remote.sessionStateChanged(id: s.id, title: s.title, state: s.crewState.rawValue, scope: s.project) }
         if !remote.connected.isEmpty || !remote.desktops.isEmpty {
             remote.broadcast("session.changed", ["id": .string(s.id), "count": .number(Double(s.chat.items.count)),
-                                                 "busy": .bool(s.chat.isBusy), "state": .string(s.crewState.rawValue)])
+                                                 "busy": .bool(s.chat.isBusy), "state": .string(s.crewState.rawValue),
+                                                 "scope": s.project.map(JSONValue.string) ?? .null])
         }
         if !remote.desktops.isEmpty { engine.needsYouChanged() }
         let state = s.crewState
@@ -642,9 +643,11 @@ public final class SessionHub {
 
     /// The last message the user can still take back: waiting for the turn to end, or sent and not started on yet.
     public func lastTakeBack(in s: WorkSession) -> ClaudeChat.Item? {
-        s.chat.items.last { item in
-            item.role == .user && item.sender == nil
+        guard !s.queued.isEmpty || !s.chat.pendingTags.isEmpty else { return nil }
+        return s.chat.items.last { item in
+            item.role == .user
                 && (s.queued.contains { $0.itemID == item.id } || item.tag.map(s.chat.pendingTags.contains) == true)
+                && item.sender == nil
         }
     }
 

@@ -213,11 +213,14 @@ public struct FactorySharing: Codable, Equatable, Sendable {
     public var rules: [AccessRule] = []
     /// The rule keys (`FactoryConfig`) people with `edit` may change. Nil: this MindWheel's default list.
     public var editable: [String]?
+    /// How each role, and single people, may add tasks to it (docs/teams.md). Nil: the defaults.
+    public var adding: FactoryAdding?
 
-    public init(visibility: Visibility = .private, rules: [AccessRule] = [], editable: [String]? = nil) {
+    public init(visibility: Visibility = .private, rules: [AccessRule] = [], editable: [String]? = nil, adding: FactoryAdding? = nil) {
         self.visibility = visibility
         self.rules = rules
         self.editable = editable
+        self.adding = adding
     }
 
     public init(from decoder: Decoder) throws {
@@ -225,9 +228,10 @@ public struct FactorySharing: Codable, Equatable, Sendable {
         visibility = (try? c.decodeIfPresent(Visibility.self, forKey: .visibility)) ?? .private
         rules = (try? c.decodeIfPresent([AccessRule].self, forKey: .rules)) ?? []
         editable = try? c.decodeIfPresent([String].self, forKey: .editable)
+        adding = try? c.decodeIfPresent(FactoryAdding.self, forKey: .adding)
     }
 
-    enum CodingKeys: String, CodingKey { case visibility, rules, editable }
+    enum CodingKeys: String, CodingKey { case visibility, rules, editable, adding }
 
     public var isShared: Bool { visibility == .network || !rules.isEmpty }
 }
@@ -349,9 +353,11 @@ public struct NetworkPerson: Codable, Equatable, Sendable, Identifiable {
     public var devices: [String]
     public var added: Date
     public var lastSeen: Date?
+    /// What they are on this MindWheel (docs/teams.md); the owner's own MindWheels (`owner`) are above roles.
+    public var role: MemberRole
 
     public init(id: String, key: String, name: String, email: String, status: Status = .approved, via: Via = .approved,
-                devices: [String] = [], added: Date = Date(), lastSeen: Date? = nil) {
+                devices: [String] = [], added: Date = Date(), lastSeen: Date? = nil, role: MemberRole = .member) {
         self.id = id
         self.key = key
         self.name = name
@@ -361,6 +367,23 @@ public struct NetworkPerson: Codable, Equatable, Sendable, Identifiable {
         self.devices = devices
         self.added = added
         self.lastSeen = lastSeen
+        self.role = role
+    }
+
+    enum CodingKeys: String, CodingKey { case id, key, name, email, status, via, devices, added, lastSeen, role }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        key = try c.decode(String.self, forKey: .key)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        email = try c.decodeIfPresent(String.self, forKey: .email) ?? ""
+        status = try c.decodeIfPresent(Status.self, forKey: .status) ?? .approved
+        via = try c.decodeIfPresent(Via.self, forKey: .via) ?? .approved
+        devices = try c.decodeIfPresent([String].self, forKey: .devices) ?? []
+        added = try c.decodeIfPresent(Date.self, forKey: .added) ?? Date()
+        lastSeen = try c.decodeIfPresent(Date.self, forKey: .lastSeen)
+        role = (try? c.decodeIfPresent(MemberRole.self, forKey: .role)) ?? .member
     }
 
     public var isTrusted: Bool { status != .blocked && via != .open }
@@ -392,6 +415,10 @@ public struct NetworkPeople: Codable, Equatable, Sendable {
 
     public mutating func set(_ id: String, status: NetworkPerson.Status) {
         if let i = people.firstIndex(where: { $0.id == id }) { people[i].status = status }
+    }
+
+    public mutating func set(_ id: String, role: MemberRole) {
+        if let i = people.firstIndex(where: { $0.id == id }) { people[i].role = role }
     }
 
     public mutating func remove(_ id: String) { people.removeAll { $0.id == id } }
@@ -502,15 +529,17 @@ public struct NetworkGuest: Equatable, Sendable {
     public var via: NetworkPerson.Via
     /// The projects whose team list has them.
     public var teams: Set<String>
+    public var role: MemberRole
 
     public init(keyID: String, name: String, email: String, status: NetworkPerson.Status = .approved,
-                via: NetworkPerson.Via = .approved, teams: Set<String> = []) {
+                via: NetworkPerson.Via = .approved, teams: Set<String> = [], role: MemberRole = .member) {
         self.keyID = keyID
         self.name = name
         self.email = email.lowercased()
         self.status = status
         self.via = via
         self.teams = teams
+        self.role = role
     }
 
     public var isOwner: Bool { status == .owner }
@@ -553,7 +582,8 @@ public enum NetworkAccess {
         }
     }
 
-    /// What `guest` may do with a factory shared like this. The owner's own MindWheels may do everything.
+    /// What `guest` may do with a factory shared like this, within what their role allows (`TeamAccess.capped`). The
+    /// owner's own MindWheels may do everything.
     public static func permissions(_ guest: NetworkGuest, sharing: FactorySharing?, settings: NetworkSettings) -> Set<FactoryPermission> {
         if guest.isOwner { return Set(FactoryPermission.allCases) }
         guard guest.status != .blocked, settings.isOn else { return [] }
@@ -567,7 +597,7 @@ public enum NetworkAccess {
             out.insert(.see)
             for r in settings.defaults where guest.matches(r.who) { out.formUnion(r.permissions) }
         }
-        return FactoryPermission.normalized(out)
+        return TeamAccess.capped(FactoryPermission.normalized(out), role: guest.role)
     }
 
     /// The rule keys `guest` may change on a factory, given its permissions.

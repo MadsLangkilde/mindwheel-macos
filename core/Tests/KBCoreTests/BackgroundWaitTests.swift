@@ -20,6 +20,14 @@ import Testing
         #expect(!BackgroundWait.waitsForRun(""))
     }
 
+    @Test func theAnswerForAReplyIsRemembered() {
+        let waits = "Started `swift test` (\(UUID().uuidString)). Waiting for the tests to finish."
+        let done = "All tests pass (\(UUID().uuidString))."
+        #expect(BackgroundWait.waitsForRun(waits) && !BackgroundWait.waitsForRun(done))
+        #expect(BackgroundWait.asked.value(waits) == true && BackgroundWait.asked.value(done) == false)
+        #expect(BackgroundWait.waitsForRun(waits) && !BackgroundWait.waitsForRun(done))
+    }
+
     @Test func nudgesComeLaterEachTimeAndStopAtTheCap() {
         let reply = "Waiting for the tests to finish."
         let at = Date(timeIntervalSince1970: 1_000_000)

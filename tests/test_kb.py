@@ -2727,6 +2727,24 @@ class CrewTest(KbTestCase):
         self.assertIn("#5 Fix it [working]", out)
         self.assertIn("? #5 Which?", out)
 
+    def test_factory_status_lists_open_items_and_leaves_done_ones_out(self):
+        (self.crew / "factory.json").write_text(json.dumps({"factories": [{
+            "name": "Android", "queued": [3, 8], "queuedTitles": {"8": "Dark mode"},
+            "run": {"status": "running", "tasks": [
+                {"workItem": 3, "title": "Old login", "finished": "2026-12-01T10:00:00Z", "outcome": "merged into main"},
+                {"workItem": 5, "title": "Fix it", "finished": None},
+                {"workItem": 6, "title": "Login", "finished": None, "outcome": "merged into main (1a2b3c4)"}],
+                "questions": []}}]}))
+        out = self.cli("factory", "status").stdout
+        self.assertIn("#5 Fix it [working]", out)
+        self.assertIn("#6 Login [in review] merged into main (1a2b3c4)", out)
+        self.assertIn("queued, taken next: #8 Dark mode", out)
+        self.assertNotIn("Old login", out)
+        self.assertIn("1 done, not listed", out)
+        everything = self.cli("factory", "status", "--done").stdout
+        self.assertIn("#3 Old login [done] merged into main", everything)
+        self.assertNotIn("not listed", everything)
+
     def test_send_reads_stdin(self):
         r = self.cli("crew", "send", "aaaa", "-", stdin="from stdin\n")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -3028,6 +3046,25 @@ class ClosedPRTest(unittest.TestCase):
         self.assertIsNone(kb.closed_pr_brief({**pr, "closedDate": "2026-11-01T09:00:00Z"}, now))
         self.assertIsNone(kb.closed_pr_brief({**pr, "status": "active"}, now))
         self.assertIsNone(kb.closed_pr_brief({**pr, "closedDate": ""}, now))
+
+    def test_a_closed_pr_gets_its_repositorys_scope_like_an_open_one(self):
+        import datetime as dt
+        from unittest import mock
+        closed = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        pr = {"pullRequestId": 8, "title": "Fix", "status": "completed", "closedDate": closed,
+              "repository": {"name": "app-android", "id": "r1"}}
+        owners = [({"id": "go-all", "wide": True}, {}),
+                  ({"id": "go-android", "remotes": ["https://dev.azure.com/o/p/_git/app-android"]}, {})]
+
+        def fake(method, url, pat, *a, **k):
+            if "connectionData" in url:
+                return {"authenticatedUser": {"id": "me"}}
+            return {"value": [pr] if "status=completed" in url else []}
+
+        with mock.patch.object(kb, "ado_trackers", return_value={("o", "p"): owners}), \
+                mock.patch.object(kb, "ado_pat", return_value="x"), mock.patch.object(kb, "ado_request", side_effect=fake):
+            out = kb.my_pull_requests(Path("/nowhere"))
+        self.assertEqual([(c["id"], c["scope"]) for c in out["closed"]], [(8, "go-android")])
 
 
 class HtmlToTextTest(unittest.TestCase):

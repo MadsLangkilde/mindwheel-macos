@@ -68,6 +68,26 @@ public struct OpenAIRealtimeWire: RealtimeWire {
          ["type": "response.create"]]
     }
 
+    /// A system message: the model doesn't take it for something the user said.
+    public func note(_ text: String) -> [JSONValue] {
+        [["type": "conversation.item.create", "item": ["type": "message", "role": "system", "content": [["type": "input_text", "text": .string(text)]]]],
+         ["type": "response.create"]]
+    }
+
+    public func toolOutput(id: String, name: String, output: String) -> [JSONValue] {
+        [["type": "conversation.item.create", "item": ["type": "function_call_output", "call_id": .string(id), "output": .string(output)]]]
+    }
+
+    public func reply() -> [JSONValue] { [["type": "response.create"]] }
+
+    public func truncate(item: String, audioMs: Int) -> [JSONValue] {
+        [["type": "conversation.item.truncate", "item_id": .string(item), "content_index": 0, "audio_end_ms": .number(Double(max(0, audioMs)))]]
+    }
+
+    public var reportsSpeech: Bool { true }
+    public var finishesUserTranscripts: Bool { true }
+    public var defersReplies: Bool { true }
+
     public func parse(_ m: JSONValue) -> [RealtimeEvent] {
         switch m["type"]?.string ?? "" {
         case "session.created", "session.updated": return [.ready]
@@ -77,9 +97,17 @@ public struct OpenAIRealtimeWire: RealtimeWire {
             return [.assistantTranscript(m["delta"]?.string ?? "", final: false)]
         case "response.output_audio_transcript.done", "response.audio_transcript.done":
             return [.assistantTranscript(m["transcript"]?.string ?? "", final: true)]
+        case "conversation.item.input_audio_transcription.delta":
+            let d = m["delta"]?.string ?? ""
+            return d.isEmpty ? [] : [.userTranscript(d, final: false)]
         case "conversation.item.input_audio_transcription.completed":
             return [.userTranscript(m["transcript"]?.string ?? "", final: true)]
         case "input_audio_buffer.speech_started": return [.speechStarted]
+        case "input_audio_buffer.speech_stopped": return [.speechStopped]
+        case "response.created": return [.responseStarted]
+        case "response.output_item.added":
+            guard m["item"]?["type"]?.string == "message", let id = m["item"]?["id"]?.string else { return [] }
+            return [.outputItem(id)]
         case "response.done": return [.responseDone]
         case "response.function_call_arguments.done":
             return [.toolCall(id: m["call_id"]?.string ?? "", name: m["name"]?.string ?? "",
@@ -135,6 +163,12 @@ public struct XAIRealtimeWire: RealtimeWire {
     public func cancel() -> [JSONValue] { base.cancel() }
     public func text(_ text: String) -> [JSONValue] { base.text(text) }
     public func parse(_ m: JSONValue) -> [RealtimeEvent] { base.parse(m) }
+    public func toolOutput(id: String, name: String, output: String) -> [JSONValue] { base.toolOutput(id: id, name: name, output: output) }
+    public func reply() -> [JSONValue] { base.reply() }
+    public func truncate(item: String, audioMs: Int) -> [JSONValue] { base.truncate(item: item, audioMs: audioMs) }
+    public var reportsSpeech: Bool { true }
+    public var finishesUserTranscripts: Bool { true }
+    public var defersReplies: Bool { true }
 }
 
 /// Google's Gemini Live API (Gemini API key): `setup`, then `realtimeInput` audio and `toolResponse` messages.

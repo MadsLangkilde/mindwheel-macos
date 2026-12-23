@@ -75,6 +75,8 @@ public final class ClaudeChat {
     @ObservationIgnored public static var onConnectors: (([String: String]) -> Void)?
     /// A chat whose Claude failed to sign in, with the error. The app asks the user to sign in again.
     @ObservationIgnored public static var onSignInProblem: ((ClaudeChat, String) -> Void)?
+    /// A chat whose turn went through: its Claude is signed in.
+    @ObservationIgnored public static var onTurnWorked: ((ClaudeChat) -> Void)?
     /// The commands a chat's Claude Code described, so sessions that haven't started yet can suggest them.
     @ObservationIgnored public static var onCommandInfos: (([CommandInfo]) -> Void)?
     /// The plan's usage, from every chat's turns.
@@ -89,6 +91,8 @@ public final class ClaudeChat {
     @ObservationIgnored private var azureGraceTurns = 0
     /// The last turn failed because Claude isn't signed in; cleared once the user signs in again.
     public private(set) var needsSignIn = false
+    /// When its process started: one started after a sign-in problem shows whether the login works again.
+    @ObservationIgnored public private(set) var processStarted: Date?
     /// The last message the transcript showed, as sent and as shown, until its turn succeeds: what to send
     /// again after signing in.
     public private(set) var lastShown: (text: String, display: String, tag: String?, attachments: [Attachment])?
@@ -104,6 +108,8 @@ public final class ClaudeChat {
     @ObservationIgnored private var session: ClaudeSession?
     @ObservationIgnored private var listener: Task<Void, Never>?
     @ObservationIgnored private var turnHadText = false
+    /// Text of this turn that may be Claude Code's message about a failed sign-in (`ClaudeAuth.isSignInMessage`).
+    @ObservationIgnored private var heldSignInText: String?
     @ObservationIgnored private var turnLimit: ClaudeLimit?
     @ObservationIgnored private var hiddenTags: Set<String> = []
 
@@ -130,6 +136,7 @@ public final class ClaudeChat {
         let s = ClaudeSession(process: process)
         session = s
         self.mode = mode
+        processStarted = Date()
         sessionID = nil
         pending = 0
         selfStarted = false
@@ -262,6 +269,7 @@ public final class ClaudeChat {
         case .turnStarted(let tag):
             currentTag = tag
             turnHadText = false
+            heldSignInText = nil
             turnLimit = nil
             activity = nil
         case .usage(let u):
@@ -274,7 +282,12 @@ public final class ClaudeChat {
         case .assistantText(let t) where ClaudeLimit.isLimitMessage(t):
             // The turn's error result says the same; the transcript shows it once, as the limit.
             break
+        case .assistantText(let t) where ClaudeAuth.isSignInMessage(t) && heldSignInText == nil:
+            // Claude Code's own words on a failed sign-in come again in the error result: they wait for it, so the
+            // transcript shows them once, as the sign-in. A turn that goes through shows them after all.
+            heldSignInText = t
         case .assistantText(let t):
+            showHeldText()
             noteOutput()
             turnHadText = true
             if !isHiddenTurn {
@@ -301,7 +314,10 @@ public final class ClaudeChat {
             refusedThisTurn += list
         case .backgroundTasks(let n):
             backgroundTasks = n
-        case .turnResult(let text, let isError, let tag):
+        case .turnResult(var text, let isError, let tag):
+            if isError, let held = heldSignInText, !ClaudeAuth.isSignInProblem(text) { text = held }
+            if !isError { showHeldText() }
+            heldSignInText = nil
             denials = PendingDenials.after(pending: denials, refused: refusedThisTurn, ran: ranThisTurn)
             refusedThisTurn = []
             ranThisTurn = []
@@ -325,9 +341,8 @@ public final class ClaudeChat {
             } else if isError {
                 lastError = text.isEmpty ? "\(Brain.name) reported an error." : text
                 if !hidden {
-                    let item = Item(role: .error, text: lastError ?? "", tag: tag)
-                    items.append(item)
-                    retry.failed(item: item.id, turn: tag, waiting: lastShown?.tag)
+                    let item = errorItem(lastError ?? "", tag: tag)
+                    retry.failed(item: item, turn: tag, waiting: lastShown?.tag)
                     flagAzureSignIn(text)
                 }
                 flagSignIn(text)
@@ -335,11 +350,14 @@ public final class ClaudeChat {
                 items.append(Item(role: .assistant, text: text, tag: tag))
             }
             azureGraceTurns = max(0, azureGraceTurns - 1)
+            if !isError {
+                needsSignIn = false
+                Self.onTurnWorked?(self)
+            }
         case .error(let message):
             lastError = message
-            let item = Item(role: .error, text: message)
-            items.append(item)
-            retry.failed(item: item.id, turn: nil, waiting: lastShown?.tag)
+            let item = errorItem(message, tag: nil)
+            retry.failed(item: item, turn: nil, waiting: lastShown?.tag)
             flagSignIn(message)
         case .exited:
             isRunning = false
@@ -364,6 +382,31 @@ public final class ClaudeChat {
         let reached = "Stopped: \(Brain.name)'s \(l.name.dropFirst(4)) is reached."
         guard let at = l.resetsAt else { return reached + " It tries again by itself at \(ClaudeLimit.when(l.resumeAt, now: now))." }
         return reached + " It carries on by itself when the limit resets at \(ClaudeLimit.when(at, now: now))."
+    }
+
+    private func showHeldText() {
+        guard let t = heldSignInText else { return }
+        heldSignInText = nil
+        noteOutput()
+        turnHadText = true
+        if !isHiddenTurn { items.append(Item(role: .assistant, text: t)) }
+    }
+
+    /// Shows an error and returns its item. A failed sign-in shows what to do instead of Claude Code's words, once
+    /// for as many turns as fail for it in a row.
+    private func errorItem(_ text: String, tag: String?) -> UUID {
+        guard ClaudeAuth.isSignInProblem(text) else {
+            let item = Item(role: .error, text: text, tag: tag)
+            items.append(item)
+            return item.id
+        }
+        let line = ClaudeAuth.sessionLine(for: text)
+        if let last = items.last(where: { $0.role != .status && $0.role != .tool }), last.role == .error, last.text == line {
+            return last.id
+        }
+        let item = Item(role: .error, text: line, tag: tag)
+        items.append(item)
+        return item.id
     }
 
     private func flagSignIn(_ text: String) {

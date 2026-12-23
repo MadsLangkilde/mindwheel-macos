@@ -11,13 +11,13 @@ struct SessionsWindow: View {
         NavigationSplitView {
             List(selection: Binding(get: { model.shownSessionSelection },
                                     set: { model.clickPlanSession($0) })) {
-                let groups = model.planGroups(scope: nil)
+                let groups = model.planGroups(scope: model.chosenScopeOrAll)
                 if groups.sections.isEmpty && groups.older.isEmpty {
                     ListEmptyState(title: "No sessions yet", systemImage: "bubble.left.and.text.bubble.right")
                 }
                 PlanSessionSections(groups: groups, inSessionsWindow: true)
             }
-            .animation(.smooth(duration: 0.35), value: model.planGroups(scope: nil).rows)
+            .animation(.smooth(duration: 0.35), value: model.planGroups(scope: model.chosenScopeOrAll).rows)
             .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
             .toolbar {
                 ToolbarItem {
@@ -728,7 +728,7 @@ struct SessionView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Label(item.text, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.red).font(.callout).textSelection(.enabled)
-                    if session.chat.needsSignIn, ClaudeAuth.isSignInProblem(item.text), item.id == lastErrorID {
+                    if session.chat.needsSignIn, item.id == lastErrorID {
                         Button("Sign In Again…") { model.openClaudeSignIn() }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)

@@ -55,6 +55,11 @@ All remote-api methods and actions, plus these (desktop clients only):
 `desktop.state` shapes:
 - `needsYou.items[]` are `sessions.list` items (remote-api.md) whose `needsYou` is true; `count` is their number.
   Factory questions count in `factories[].questions`, not here.
+- `needsYou` and `factories[]` keep to the engine's current `scope` (remote-api.md, Only the selected scope): what
+  that scope shows, everything for one that shows all. `desktop.scope` sends `desktop.needsYou` again. The shell's
+  own lists do the same: pass `scope` to `sessions.list`, `app.structure`, `factories.status`, `facts.pending`,
+  `prs.list` and `prs.reviews`, and keep events of scopes the current one doesn't show (`session.changed.scope`,
+  `factory.changed.scopes`) from notices and toasts.
 - `factories[]` are `factories.status` items: `{id, name, status (never/running/paused/windingDown/stopped),
   progress?, maxParallel, questionsMode, tasks[]{workItem, title, session, milestone?}, questions[]{id, text,
   options[], workItem?}}`.
@@ -75,6 +80,7 @@ other setting (AI, voice, meetings, general) is the `settings.*` actions, as on 
 | `remote.port` | int (7878) | The phones' port |
 | `user.name` | string | The user's name, for whose follow-ups are whose |
 | `plugin.path` | string | A plugin folder of the user's own (`scripts/kb.py`); unset: the one next to the exe |
+| `mindwheel.name` | string | What phones and other people's MindWheels call this one (remote-api.md, The MindWheel's name); unset: "<owner's first name>'s MindWheel", which `hello.title` gives. Setting it sends `projects.changed` and updates the nearby announcement |
 
 ## Events
 
@@ -210,9 +216,23 @@ and API, with Claude Code installed), the desktop methods above, and Build:
   should come forward (a lead started from an action); `platform.notify` with `session:<id>` when one starts to
   wait on the user.
 - **Strategies**: `strategies.list`, `strategy.get/save/delete/draft`.
+- **Claude's sign-in**: `claude.signIn.get/start/code/callback/cancel/check/dismiss` and `claude.signIn.changed`
+  (remote-api.md, Signing Claude in again). While `needed`, show one "Claude needs you to sign in again" item at the
+  top of the notice bar or Home and in place of Try Again under a session's error when the session has
+  `needsSignIn`. Sign In calls `claude.signIn.start` (from a desktop shell `browser` defaults to true: the PC's
+  browser opens on the sign-in page and signing in there finishes it, with nothing to paste), then shows the
+  progress and the result. Open the Page opens `browserUrl` when there is one (it finishes by itself on this
+  machine), else `url`; the field for the code the page shows (`claude.signIn.code`) and Copy Link (`url`) are only
+  for signing in on another device. On Windows the engine gives `claude auth login` no browser helper, so it opens
+  the PC's browser itself, also for a sign-in started from a phone, and sends no `browserUrl`: a phone finishes a
+  PC's sign-in with the code.
 - **Factories**: `factory.config.get/save/delete`, `factories.status`, `factory.*` actions, the loop with its rules and
   run modes; a question sends `platform.notify` (`factory:<id>`) and `desktop.state`; `desktop.state.factories` and
   `factory.changed` events.
+- **Members and task requests** (remote-api.md, Members and roles, Task requests): `network.*` with `role`,
+  `factory.sharing.get/save` with `adding`, `factory.requests`, `factory.request.decide` and
+  `factory.requests.changed` events. The engine enforces roles and approvals for other people's MindWheels; the
+  shell lists pending requests (`canDecide`) on Waiting on you with Approve and Decline.
 - **Tracker and pull requests**: `tracker.items`, `backlog.list`, `workitem.get/update/search/tasks/implement`,
   `prs.list`, `pr.*`, `overview`.
 - **Scans**: `scans.list`, `scan.start/stop/apply`.

@@ -69,7 +69,7 @@ public enum RemoteMessage: Equatable, Sendable {
 
     public static let version = 1
     /// What this Mac can do that older ones couldn't, for `hello`'s `features`.
-    public static let features = ["liveVoiceTranscript", "queue", "senders", "testStop", "restart", "dismissQuestion", "archiveAsk", "cancelMessage", "quickWork", "factoryReview", "asking", "progress", "retry", "ping", "listPages", "stats"]
+    public static let features = ["liveVoiceTranscript", "queue", "senders", "testStop", "restart", "dismissQuestion", "archiveAsk", "cancelMessage", "quickWork", "factoryReview", "asking", "progress", "retry", "ping", "listPages", "stats", "claudeSignIn", "approvals"]
 
     public func encoded() -> String {
         var o: [String: JSONValue] = [:]
@@ -140,13 +140,20 @@ public struct PushNote: Equatable, Sendable {
     public var id: String?
     /// Only phones of this platform; nil: any.
     public var platform: String?
+    /// The scope it is about, so the phone opens it in that scope.
+    public var scope: String?
+    /// Which MindWheel it comes from (the first 16 hex of its certificate's fingerprint, as phones and other
+    /// MindWheels know it) and its name, shown as the notification's subtitle (`MindWheelName`).
+    public var mindwheel: String?
+    public var from: String?
 
-    public init(title: String, body: String, route: String, id: String? = nil, platform: String? = nil) {
+    public init(title: String, body: String, route: String, id: String? = nil, platform: String? = nil, scope: String? = nil) {
         self.title = title
         self.body = body
         self.route = route
         self.id = id
         self.platform = platform
+        self.scope = scope
     }
 
     /// The push an event deserves, if any: a factory that asks, a session that starts to
@@ -161,7 +168,7 @@ public struct PushNote: Equatable, Sendable {
             guard state == "waiting" || state == "blocked", !wasWaiting, let id = data["id"]?.string else { return nil }
             return PushNote(title: data["title"]?.string ?? "A session needs you",
                             body: state == "blocked" ? "It needs your permission to go on." : "It's waiting for your answer.",
-                            route: "session", id: id)
+                            route: "session", id: id, scope: data["scope"]?.string)
         default:
             return nil
         }
@@ -169,11 +176,12 @@ public struct PushNote: Equatable, Sendable {
 
     /// The APNs payload.
     public var payload: JSONValue {
-        var o: [String: JSONValue] = [
-            "aps": ["alert": ["title": .string(title), "body": .string(body)], "sound": "default"],
-            "route": .string(route),
-        ]
+        var alert: [String: JSONValue] = ["title": .string(title), "body": .string(body)]
+        if let from, !from.isEmpty { alert["subtitle"] = .string(from) }
+        var o: [String: JSONValue] = ["aps": ["alert": .object(alert), "sound": "default"], "route": .string(route)]
         if let id { o["id"] = .string(id) }
+        if let scope { o["scope"] = .string(scope) }
+        if let mindwheel { o["mindwheel"] = .string(mindwheel) }
         return .object(o)
     }
 }

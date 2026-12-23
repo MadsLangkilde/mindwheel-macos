@@ -147,7 +147,7 @@ final class ScriptedClaude: ClaudeProcess, @unchecked Sendable {
         let c = VoiceConversation(scope: "alpha")
         c.newSession = NewSessionPlan(space: .plan, project: "alpha", assistant: false, ask: true, incognito: true)
         engine.recordSpoken(role: "user", text: "Can you fix the login bug?", in: c)
-        _ = await engine.runSessionVoiceTool(SessionVoice.send, ["message": "Fix the login bug"], conversation: c)
+        _ = await engine.runSessionVoiceTool(SessionVoice.work, ["request": "Fix the login bug"], conversation: c)
         let s = try #require(engine.sessions.session(c.sessionID))
         #expect(s.ask && s.isIncognito)
         #expect(s.chat.items.first?.text == "Can you fix the login bug?" && s.chat.items.first?.spoken == true)

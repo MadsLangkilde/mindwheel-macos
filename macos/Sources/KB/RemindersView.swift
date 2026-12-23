@@ -13,7 +13,14 @@ extension AppModel {
     var dueReminders: [Reminder] { reminders.filter { $0.isDue() } }
     var proposedReminders: [Reminder] { reminders.filter { $0.status == .proposed } }
 
-    func newReminder() { reminderSheet = ReminderSheetRequest(editing: nil, project: nil) }
+    /// The reminders the chosen scope shows: its own; those of no scope only in All (`ScopeFilter`).
+    var scopeReminders: [Reminder] {
+        let filter = chosenScopeFilter
+        return reminders.filter { filter.shows($0) }
+    }
+
+    /// A new reminder belongs to the chosen scope, so it shows where it was made.
+    func newReminder() { reminderSheet = ReminderSheetRequest(editing: nil, project: chosenScopeOrAll) }
 
     func setReminder(_ r: Reminder, status: Reminder.Status) {
         do { try engine.setReminder(r, status: status) } catch { errorMessage = error.localizedDescription }
@@ -262,7 +269,8 @@ struct RemindersView: View {
     var body: some View {
         let today = KBDate.today()
         let query = model.listQuery(.reminders)
-        let all = query.isEmpty ? model.reminders : model.reminders.filter { $0.matches(query) }
+        let scoped = model.scopeReminders
+        let all = query.isEmpty ? scoped : scoped.filter { $0.matches(query) }
         let proposed = all.filter { $0.status == .proposed }
         let open = all.filter { $0.status == .open }
         let overdue = open.filter { $0.hasDue && $0.due < today }
@@ -274,7 +282,7 @@ struct RemindersView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Reminders").font(.title3.weight(.semibold)).lineLimit(1)
-                    Text("Personal · all scopes").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(scopeText).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
                 EmailSyncButton().buttonStyle(.borderless)
@@ -321,6 +329,12 @@ struct RemindersView: View {
             .listStyle(.sidebar)
         }
         .navigationSubtitle("Reminders")
+    }
+
+    private var scopeText: String {
+        guard let scope = model.chosenScopeOrAll else { return "Personal · all scopes" }
+        let title = model.scopeChoiceTitle(scope)
+        return ScopeChoices(model.index).all == nil ? title : "\(title) · reminders of no scope show in All"
     }
 }
 
@@ -385,8 +399,9 @@ struct RemindersRow: View {
     var body: some View {
         let selected = model.sidebarListSelection == .reminders
         let today = KBDate.today()
-        let due = model.reminders.filter { $0.isDue(today: today) }
-        let proposed = model.reminders.count { $0.status == .proposed }
+        let scoped = model.scopeReminders
+        let due = scoped.filter { $0.isDue(today: today) }
+        let proposed = scoped.count { $0.status == .proposed }
         Button {
             model.clickSidebar(.reminders)
         } label: {

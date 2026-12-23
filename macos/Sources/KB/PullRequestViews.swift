@@ -156,7 +156,7 @@ struct PullRequestsList: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(model.pullRequests.map { "\($0.prs.count) open" } ?? "Pull requests").font(.headline).lineLimit(1)
+                Text(model.pullRequests.map { _ in "\(model.scopePullRequests.count) open" } ?? "Pull requests").font(.headline).lineLimit(1)
                 if let at = model.pullRequestsFetched {
                     Text("updated \(MeetingController.clock(at))").font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -172,12 +172,14 @@ struct PullRequestsList: View {
             .padding(.top, 10)
             ListSearchField(key: .pullRequests, prompt: "Search pull requests")
             Divider()
-            if let list = model.pullRequests {
+            if model.pullRequests != nil {
                 let query = model.listQuery(.pullRequests)
-                let prs = query.isEmpty ? list.prs : list.prs.filter { $0.matches(query) }
+                let shown = model.scopePullRequests
+                let prs = query.isEmpty ? shown : shown.filter { $0.matches(query) }
                 List(selection: Binding(get: { model.selectedPR }, set: { model.selectPR($0) })) {
-                    if list.prs.isEmpty {
-                        Text("You have no open pull requests.").foregroundStyle(.secondary)
+                    if shown.isEmpty {
+                        Text(model.pullRequests?.prs.isEmpty == false ? "None of your open pull requests is in this project." : "You have no open pull requests.")
+                            .foregroundStyle(.secondary)
                     } else if prs.isEmpty {
                         ListSearchNoMatch(query: query)
                     }

@@ -140,11 +140,11 @@ import Testing
         c.listen { if case .sessionStarted(let id) = $0 { started.append(id) } }
         #expect(await engine.runSessionVoiceTool(SessionVoice.stop, [:], conversation: c) == SessionVoice.idleResult)
         let before = engine.sessions.list.count
-        #expect(await engine.runSessionVoiceTool(SessionVoice.send, ["message": "Fix the login bug"], conversation: c) == SessionVoice.sentResult)
+        #expect(await engine.runSessionVoiceTool(SessionVoice.work, ["request": "Fix the login bug"], conversation: c) == SessionVoice.startedResult(turn: 0))
         let id = try #require(c.sessionID)
         #expect(started == [id] && c.newSession == nil && engine.sessions.list.count == before + 1)
         #expect(engine.sessions.session(id)?.project == "alpha")
-        _ = await engine.runSessionVoiceTool(SessionVoice.send, ["message": "And add a test"], conversation: c)
+        _ = await engine.runSessionVoiceTool(SessionVoice.work, ["message": "And add a test"], conversation: c)
         #expect(engine.sessions.list.count == before + 1 && started == [id])
         let event = VoiceOutput.sessionStarted(id).remoteEvent(conversation: c.id)
         #expect(event?.0 == "voice.session" && event?.1["session"]?.string == id)

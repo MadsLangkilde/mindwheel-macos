@@ -14,7 +14,7 @@ struct TestSidebarRow: View {
             Image(systemName: "checkmark.seal").foregroundStyle(plan.isSetUp ? Color.green : Color.secondary).frame(width: 18)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Test").font(.body.weight(.medium))
-                Text(!model.testing.working.isEmpty ? "Delivering…" : plan.isSetUp ? "Set up" : "Set up testing")
+                Text(plan.targets.contains { model.testing.working[$0.id] != nil } ? "Delivering…" : plan.isSetUp ? "Set up" : "Set up testing")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()

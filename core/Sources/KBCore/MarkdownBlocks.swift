@@ -92,7 +92,31 @@ public enum MarkdownBlocks {
         return (urls, kept.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
+    /// Remembered: the same reply is read again and again (each redraw of a transcript, each check for a question).
     public static func parse(_ markdown: String) -> [MarkdownBlock] {
+        if let known = cache.value(markdown) { return known }
+        let blocks = parseText(markdown)
+        cache.store(markdown, blocks)
+        return blocks
+    }
+
+    static let cache = TextCache<[MarkdownBlock]>(limit: 1500)
+
+    /// Whether the text has a ``` fence: only a fenced block can hold choices, strategies, previews or meters.
+    public static func hasFence(_ markdown: String) -> Bool {
+        var run = 0
+        for byte in markdown.utf8 {
+            if byte == UInt8(ascii: "`") {
+                run += 1
+                if run == 3 { return true }
+            } else {
+                run = 0
+            }
+        }
+        return false
+    }
+
+    static func parseText(_ markdown: String) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
         var paragraph: [String] = []
         let lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
@@ -203,6 +227,7 @@ public enum MarkdownBlocks {
 
     /// The options of the last choices block, if the reply ends by asking.
     public static func trailingChoices(_ markdown: String) -> (multi: Bool, options: [String])? {
+        guard hasFence(markdown) else { return nil }
         for block in parse(markdown).reversed() {
             if case .choices(let multi, let options) = block { return (multi, options) }
             if case .strategies(let options) = block { return (false, options) }

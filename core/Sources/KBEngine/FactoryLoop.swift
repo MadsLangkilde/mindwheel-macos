@@ -62,8 +62,14 @@ public final class FactoryLoop {
         guard let data = Factory.encodeList(list) else { return }
         try? FileManager.default.createDirectory(at: storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: storeURL, options: .atomic)
-        if let json = try? JSONSerialization.jsonObject(with: data),
-           let mirror = try? JSONSerialization.data(withJSONObject: ["factories": json], options: [.prettyPrinted]) {
+        if var json = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
+            // `kb factory status` names what waits in the queue too, by title.
+            let items = tracker.backlog?.items ?? []
+            for (i, f) in list.enumerated() where i < json.count && !f.queued.isEmpty {
+                json[i]["queuedTitles"] = Dictionary(f.queued.map { id in (String(id), items.first { $0.id == id }?.title ?? "") },
+                                                     uniquingKeysWith: { a, _ in a })
+            }
+            guard let mirror = try? JSONSerialization.data(withJSONObject: ["factories": json], options: [.prettyPrinted]) else { return }
             let crew = sessions.crewDirectory
             try? FileManager.default.createDirectory(at: crew, withIntermediateDirectories: true)
             try? mirror.write(to: crew.appendingPathComponent("factory.json"), options: .atomic)
@@ -82,7 +88,8 @@ public final class FactoryLoop {
         let remote = engine.remote
         let listening = remote.isRunning || !remote.desktops.isEmpty
         if listening, f.run?.status != before || f.run?.isPaused != paused || f.run?.events.last?.at ?? .distantPast > Date().addingTimeInterval(-1) {
-            let data: JSONValue = ["id": .string(f.id), "status": .string(f.run.map { $0.isPaused ? "paused" : $0.status.rawValue } ?? "never")]
+            let data: JSONValue = ["id": .string(f.id), "status": .string(f.run.map { $0.isPaused ? "paused" : $0.status.rawValue } ?? "never"),
+                                   "scopes": .array(f.rules.scopes.map(JSONValue.string))]
             remote.broadcast("factory.changed", data)
             engine.network.factoryChanged(f, data)
         }
@@ -510,8 +517,8 @@ public final class FactoryLoop {
             }
             return
         }
-        // At a usage limit a new session would stop at once; the work waits for the reset.
-        if run.takesNewWork, !engine.usage.isLimited { pickNext(id) }
+        // At a usage limit, or signed out of Claude, a new session would stop at once; the work waits.
+        if run.takesNewWork, !engine.usage.isLimited, !engine.claudeSignIn.isNeeded { pickNext(id) }
     }
 
     /// Whether the task still takes one of the factory's places: it does until its pull request is open and the
@@ -524,8 +531,8 @@ public final class FactoryLoop {
 
     /// What the factory loop needs to know about a session.
     private func view(_ s: WorkSession) -> FactoryDecisions.SessionView {
-        // A session a usage limit stopped is still at work: it carries on once the limit resets.
-        FactoryDecisions.SessionView(exists: true, busy: s.chat.isBusy || s.limitStopped, archived: sessions.isArchived(s),
+        // A session a usage limit or a failed sign-in stopped is still at work: it carries on once that is over.
+        FactoryDecisions.SessionView(exists: true, busy: s.chat.isBusy || s.limitStopped || s.chat.needsSignIn, archived: sessions.isArchived(s),
                                      work: sessions.badges(s).work)
     }
 
@@ -533,6 +540,7 @@ public final class FactoryLoop {
         for i in run.tasks.indices where run.tasks[i].isActive {
             let t = run.tasks[i]
             let s = sessions.session(t.sessionID)
+            if let s { passOnKnowledgeAsk(f, &run, t, session: s) }
             let v = s.map(view) ?? FactoryDecisions.SessionView(exists: false)
             let stage = tracker.backlog?.items.first { $0.id == t.workItem }?.stage
             if let outcome = FactoryDecisions.outcome(session: v, stage: stage) {
@@ -553,13 +561,34 @@ public final class FactoryLoop {
         }
     }
 
+    /// A task's session whose turn ended on a question only about filing something in the knowledge base: the
+    /// question goes to the user as the factory's, among the things to answer, and the session carries on.
+    private func passOnKnowledgeAsk(_ f: Factory, _ run: inout FactoryRun, _ t: FactoryTask, session s: WorkSession) {
+        guard !s.chat.isBusy, !s.held, !s.limitStopped, s.background == nil, !sessions.isArchived(s), Self.waitsOnlyOnKnowledge(s),
+              let q = s.openQuestion else { return }
+        let text = OpenQuestion.proseChoices(q.text)?.question ?? s.replyLine(q)
+        guard !run.questions.contains(where: { $0.isOpen && $0.sessionID == s.id && $0.text == text }) else { return }
+        run.questions.append(FactoryQuestion(sessionID: s.id, workItem: t.workItem, checkpoint: FactoryQuestion.knowledgeCheckpoint,
+                                             text: text, options: OpenQuestion.choices(q.text)?.options ?? []))
+        run.log("#\(t.workItem) asks about the knowledge base: \(text)", kind: .question, workItem: t.workItem)
+        engine.notify(.factoryQuestion, title: f.name, body: "Asks about #\(t.workItem): \(text)", action: "factory:\(f.id)", session: s.id)
+        Task { @MainActor [weak self] in self?.sessions.tell(FactoryBrief.knowledgeAskMoved, to: s, from: "the factory") }
+    }
+
+    /// Whether all a session waits on the user for is whether to file something in the knowledge base.
+    static func waitsOnlyOnKnowledge(_ s: WorkSession) -> Bool {
+        guard s.chat.denials.isEmpty, s.backgroundPrompt == nil, s.overviewAsk == nil, s.trackerAsk == nil, s.trustAsk == nil,
+              let q = s.openQuestion else { return false }
+        return KnowledgeAsk.isOnly(reply: q.text)
+    }
+
     /// Finishes a task whose work is merged: its open questions close quietly and its session is told to close the
     /// work out.
     private func finishMerged(_ f: Factory, _ run: inout FactoryRun, _ i: Int, session s: WorkSession, reason merged: String) {
         let t = run.tasks[i]
         run.tasks[i].finished = Date()
         run.tasks[i].outcome = merged
-        for q in run.questions.indices where run.questions[q].isOpen && run.questions[q].sessionID == s.id {
+        for q in run.questions.indices where run.questions[q].isOpen && run.questions[q].sessionID == s.id && !run.questions[q].standsApart {
             run.questions[q].answer = ""
             run.questions[q].answered = Date()
             run.questions[q].indirect = true
@@ -621,7 +650,7 @@ public final class FactoryLoop {
             if run.tasks[i].finished == nil { run.tasks[i].finished = Date() }
             if run.tasks[i].outcome == nil || wasActive { run.tasks[i].outcome = "Moved to Done by you" }
             run.tasks[i].doneByUser = true
-            for q in run.questions.indices where run.questions[q].isOpen && run.questions[q].sessionID == t.sessionID {
+            for q in run.questions.indices where run.questions[q].isOpen && run.questions[q].sessionID == t.sessionID && !run.questions[q].standsApart {
                 run.questions[q].answer = ""
                 run.questions[q].answered = Date()
                 run.questions[q].indirect = true
@@ -812,7 +841,11 @@ public final class FactoryLoop {
                 f.run?.tasks[i].outcome = String(text.dropFirst(5)).trimmingCharacters(in: .whitespaces)
             }
         }
-        if text.lowercased().hasPrefix("done:") { reachedCheckpoint(from, "done") }
+        if text.lowercased().hasPrefix("done:") {
+            // Where its code is now is looked up at the next tick, so merged work reaches Done within moments.
+            landingsChecked[fid] = nil
+            reachedCheckpoint(from, "done")
+        }
     }
 
     public func answer(_ fid: String, _ qid: UUID, answer: String) {
@@ -844,8 +877,11 @@ public final class FactoryLoop {
             return
         }
         if let s = sessions.session(q.sessionID) {
-            sessions.deliver("The user left your question “\(q.text)” to you: make the reasonable choice, note the assumption in your report, and carry on.",
-                             to: s, from: "the user via the factory")
+            // Nothing goes into the knowledge base unasked: a proposal in the inbox waits for the user instead.
+            let note = q.isKnowledgeAsk
+                ? "The user left your question “\(q.text)” for later: propose it with `kb inbox add` instead, where it waits for them, and record nothing yourself."
+                : "The user left your question “\(q.text)” to you: make the reasonable choice, note the assumption in your report, and carry on."
+            sessions.deliver(note, to: s, from: "the user via the factory")
         }
         change(fid) { f in
             guard let i = f.run?.questions.firstIndex(where: { $0.id == qid }) else { return }

@@ -94,6 +94,56 @@ import Testing
         #expect(try card(engine, id)["waits"] == nil)
     }
 
+    @Test func aQuestionAboutFilingKnowledgeIsAskedApartAndDoesntHoldTheTask() throws {
+        let engine = try makeEngine()
+        let (id, s) = try factory(engine)
+        s.chat.items.append(.init(role: .assistant, text: """
+        It's in. Taking daily and shop out of that menu is a lasting product choice.
+
+        **Record it as a decision?**
+
+        ```choices
+        Record it as a decision (Recommended)
+        Don't record it
+        ```
+        """))
+        #expect(s.needsYou)
+        engine.factories.lastTick = .distantPast
+        engine.factories.tick()
+        let asked = engine.factories.factory(id)?.run?.openQuestions ?? []
+        #expect(asked.count == 1)
+        let q = try #require(asked.first)
+        #expect(q.isKnowledgeAsk && q.workItem == 7 && q.text == "Record it as a decision?")
+        #expect(q.options == ["Record it as a decision (Recommended)", "Don't record it"])
+        #expect(!FactoryDecisions.holdsTask(q))
+        let c = try card(engine, id)
+        #expect(c["lane"]?.string != "needsYou")
+        #expect(c["state"]?.string != "needsYou")
+        #expect(c["waits"] == nil)
+        // Listed among the things to answer, marked for the apps that show it apart.
+        let listed = RemotePayloads.factory(try #require(engine.factories.factory(id)))["questions"]?.array ?? []
+        #expect(listed.count == 1 && listed.first?["knowledge"]?.bool == true)
+
+        engine.factories.lastTick = .distantPast
+        engine.factories.tick()
+        #expect(engine.factories.factory(id)?.run?.openQuestions.count == 1, "asked once")
+        // The user writing about the work in the session doesn't settle it; an answer to it does.
+        engine.factories.answeredInSession(s.id, "Also make the title a bit bigger")
+        #expect(engine.factories.factory(id)?.run?.openQuestions.count == 1)
+        engine.factories.answeredInSession(s.id, "Record it as a decision")
+        #expect(engine.factories.factory(id)?.run?.openQuestions.isEmpty == true)
+    }
+
+    @Test func aQuestionAboutTheWorkStillWaitsForYou() throws {
+        let engine = try makeEngine()
+        let (id, s) = try factory(engine)
+        s.chat.items.append(.init(role: .assistant, text: "**Merge #7 into `main` and push it?**\n\n```choices\nMerge into main and push (Recommended)\nLeave it for now\n```"))
+        engine.factories.lastTick = .distantPast
+        engine.factories.tick()
+        #expect(engine.factories.factory(id)?.run?.openQuestions.isEmpty == true)
+        #expect(try card(engine, id)["lane"]?.string == "needsYou")
+    }
+
     @Test func aReplyThatEndsWithABareQuestionWaitsForAReplyButDoesntNeedYou() throws {
         let engine = try makeEngine()
         let s = engine.sessions.newSession(title: "Ask", show: false, space: .build)

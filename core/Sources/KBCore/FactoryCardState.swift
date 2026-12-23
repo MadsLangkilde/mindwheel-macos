@@ -33,13 +33,17 @@ public struct FactoryCardState: Equatable, Sendable {
     public struct Session: Equatable, Sendable {
         public var busy: Bool
         public var limitStopped: Bool
+        /// Its turn failed because Claude isn't signed in; it carries on once the user signs in again.
+        public var signInNeeded: Bool
         public var running: Bool
         public var needsYou: Bool
         public var activity: String?
 
-        public init(busy: Bool, limitStopped: Bool = false, running: Bool = true, needsYou: Bool = false, activity: String? = nil) {
+        public init(busy: Bool, limitStopped: Bool = false, signInNeeded: Bool = false, running: Bool = true, needsYou: Bool = false,
+                    activity: String? = nil) {
             self.busy = busy
             self.limitStopped = limitStopped
+            self.signInNeeded = signInNeeded
             self.running = running
             self.needsYou = needsYou
             self.activity = activity
@@ -56,6 +60,7 @@ public struct FactoryCardState: Equatable, Sendable {
             return FactoryCardState(kind: .working, text: a.isEmpty ? "Working" : "Working: \(a)")
         }
         if s.limitStopped { return FactoryCardState(kind: .limit, text: "Waits for the usage limit to reset") }
+        if s.signInNeeded { return FactoryCardState(kind: .needsYou, text: "Waits for you to sign in to Claude again") }
         if s.needsYou || lane == .needsYou { return FactoryCardState(kind: .needsYou, text: waits.map { "Waits for you: \($0)" } ?? "Waits for you") }
         if paused { return FactoryCardState(kind: .paused, text: "Paused with the factory") }
         if prOpen { return FactoryCardState(kind: .idle, text: "Waits for its pull request to be merged") }

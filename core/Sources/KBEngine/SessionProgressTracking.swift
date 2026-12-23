@@ -10,12 +10,14 @@ extension SessionHub {
     /// The session whose progress to look at next: the one that has gone longest without a look.
     func progressCandidate(now: Date = Date()) -> WorkSession? {
         list.filter { s in
-            s.background == nil && s.role != .overseer && !sessionArchived(s) && !s.isEmptyDraft
+            s.background == nil && s.role != .overseer
                 && now.timeIntervalSince(s.updated) < 1_800
                 && s.chat.items.count > s.progressSeen
                 && now.timeIntervalSince(s.progressAt) > Self.progressInterval * engine.calmFactor
                 && s.chat.items.lazy.filter { $0.role == .assistant }.prefix(2).count >= 2
                 && (s.chat.isBusy || s.progress == nil || s.progress?.done == false)
+                && !s.isEmptyDraft && !sessionArchived(s)
+                && s.chat.items.lazy.filter { $0.role == .assistant }.prefix(2).count == 2
         }.min { $0.progressAt < $1.progressAt }
     }
 
