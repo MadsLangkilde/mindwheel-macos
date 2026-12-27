@@ -268,3 +268,15 @@ import Testing
         #expect(MindWheelEngine.hidden(["/", "Users", "me", "app", ".claude", "settings", "a.png"]))
     }
 }
+
+@Suite struct FactoryKnowledgeAskTests {
+    @Test func aSessionThatAsksAgainIsToldAgainAFewTimes() {
+        let first = UUID(), second = UUID()
+        #expect(FactoryDecisions.knowledgeAsk(reply: first, told: [], held: false) == (true, true))
+        #expect(FactoryDecisions.knowledgeAsk(reply: first, told: [first], held: true) == (false, false))
+        // The same question in a later reply: told again, the user's copy stays the one.
+        #expect(FactoryDecisions.knowledgeAsk(reply: second, told: [first], held: true) == (false, true))
+        let told = (0..<FactoryDecisions.knowledgeRetells).map { _ in UUID() }
+        #expect(FactoryDecisions.knowledgeAsk(reply: UUID(), told: told, held: true) == (false, false))
+    }
+}

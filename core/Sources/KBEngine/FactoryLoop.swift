@@ -41,6 +41,8 @@ public final class FactoryLoop {
     @ObservationIgnored public var lastTick = Date.distantPast
     @ObservationIgnored public var assigning: Set<Int> = []
     @ObservationIgnored var coverageChecking: Set<UUID> = []
+    /// Replies about filing knowledge that a session was told to carry on past, by session id.
+    @ObservationIgnored var knowledgeTold: [String: [UUID]] = [:]
     /// Where the factories are saved; tests point it elsewhere.
     @ObservationIgnored public var storeURL = AppPaths.instanceFile("factories.json")
 
@@ -540,7 +542,10 @@ public final class FactoryLoop {
         for i in run.tasks.indices where run.tasks[i].isActive {
             let t = run.tasks[i]
             let s = sessions.session(t.sessionID)
-            if let s { passOnKnowledgeAsk(f, &run, t, session: s) }
+            if let s {
+                passOnKnowledgeAsk(f, &run, t, session: s)
+                for m in sessions.members(of: s) { passOnKnowledgeAsk(f, &run, t, session: m) }
+            }
             let v = s.map(view) ?? FactoryDecisions.SessionView(exists: false)
             let stage = tracker.backlog?.items.first { $0.id == t.workItem }?.stage
             if let outcome = FactoryDecisions.outcome(session: v, stage: stage) {
@@ -561,17 +566,24 @@ public final class FactoryLoop {
         }
     }
 
-    /// A task's session whose turn ended on a question only about filing something in the knowledge base: the
-    /// question goes to the user as the factory's, among the things to answer, and the session carries on.
+    /// A task's session (or one of its crew) whose turn ended on a question only about filing something in the
+    /// knowledge base: the question goes to the user as the factory's, among the things to answer, and the session
+    /// carries on. One that asks again is told again (`FactoryDecisions.knowledgeAsk`).
     private func passOnKnowledgeAsk(_ f: Factory, _ run: inout FactoryRun, _ t: FactoryTask, session s: WorkSession) {
         guard !s.chat.isBusy, !s.held, !s.limitStopped, s.background == nil, !sessions.isArchived(s), Self.waitsOnlyOnKnowledge(s),
               let q = s.openQuestion else { return }
         let text = OpenQuestion.proseChoices(q.text)?.question ?? s.replyLine(q)
-        guard !run.questions.contains(where: { $0.isOpen && $0.sessionID == s.id && $0.text == text }) else { return }
-        run.questions.append(FactoryQuestion(sessionID: s.id, workItem: t.workItem, checkpoint: FactoryQuestion.knowledgeCheckpoint,
-                                             text: text, options: OpenQuestion.choices(q.text)?.options ?? []))
-        run.log("#\(t.workItem) asks about the knowledge base: \(text)", kind: .question, workItem: t.workItem)
-        engine.notify(.factoryQuestion, title: f.name, body: "Asks about #\(t.workItem): \(text)", action: "factory:\(f.id)", session: s.id)
+        let held = run.questions.contains { $0.isOpen && $0.sessionID == s.id && $0.text == text }
+        let told = knowledgeTold[s.id] ?? []
+        let step = FactoryDecisions.knowledgeAsk(reply: q.id, told: told, held: held)
+        guard step.tell else { return }
+        knowledgeTold[s.id] = told + [q.id]
+        if step.add {
+            run.questions.append(FactoryQuestion(sessionID: s.id, workItem: t.workItem, checkpoint: FactoryQuestion.knowledgeCheckpoint,
+                                                 text: text, options: OpenQuestion.choices(q.text)?.options ?? []))
+            run.log("#\(t.workItem) asks about the knowledge base: \(text)", kind: .question, workItem: t.workItem)
+            engine.notify(.factoryQuestion, title: f.name, body: "Asks about #\(t.workItem): \(text)", action: "factory:\(f.id)", session: s.id)
+        }
         Task { @MainActor [weak self] in self?.sessions.tell(FactoryBrief.knowledgeAskMoved, to: s, from: "the factory") }
     }
 

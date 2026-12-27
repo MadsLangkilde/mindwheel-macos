@@ -1,5 +1,19 @@
 import SwiftUI
 
+/// SwiftUI asks a layout where its alignment guides are whenever a stack lines it up. Left unanswered, it lays out
+/// every subview again, and theirs, once for each guide; these layouts nest (My Work beside a factory board of cards
+/// with chip rows), so a busy board took seconds a pass and held up everything else MindWheel does on the main
+/// thread, the phones' connections too. None of them has guides of its own, so they answer at once.
+protocol PlainAlignment: Layout {}
+
+extension PlainAlignment {
+    func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
+                           cache: inout Cache) -> CGFloat? { nil }
+
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
+                           cache: inout Cache) -> CGFloat? { nil }
+}
+
 /// A row of chips or badges at full size: whole chips move to the next line when the row runs out of width.
 struct ChipRow<Content: View>: View {
     var spacing: CGFloat = 6
@@ -13,7 +27,7 @@ struct ChipRow<Content: View>: View {
 
 /// Lays its views out left to right and wraps whole views onto the next line. It is as wide as its widest line,
 /// and a view wider than the line on its own is offered the line's width, so text in it wraps instead of spilling.
-struct FlowLayout: Layout {
+struct FlowLayout: PlainAlignment {
     var spacing: CGFloat = 6
     var lineSpacing: CGFloat?
     var centered = true
@@ -67,6 +81,18 @@ struct FlowLayout: Layout {
         return CGSize(width: ls.map(\.width).max() ?? 0, height: height)
     }
 
+    /// Beside text on its baseline (a path beside a Back button), its first or last line's baseline.
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
+                           cache: inout Cache) -> CGFloat? {
+        guard guide == .firstTextBaseline || guide == .lastTextBaseline else { return nil }
+        let ls = lines(bounds.width, subviews, &cache)
+        let gap = lineSpacing ?? spacing
+        guard let i = guide == .firstTextBaseline ? ls.indices.first : ls.indices.last, let item = ls[i].items.first else { return nil }
+        let top = ls[..<i].reduce(bounds.minY) { $0 + $1.height + gap }
+        let dy = centered ? (ls[i].height - item.size.height) / 2 : 0
+        return top + dy + subviews[item.index].dimensions(in: ProposedViewSize(item.size))[guide]
+    }
+
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         let gap = lineSpacing ?? spacing
         var y = bounds.minY
@@ -84,7 +110,7 @@ struct FlowLayout: Layout {
 
 /// A card's text with its button beside it, or under it when the card is too narrow for both, decided by the
 /// card's own width. Subviews: lead, info, action; or info and action; or info alone.
-struct AdaptiveCardLayout: Layout {
+struct AdaptiveCardLayout: PlainAlignment {
     var spacing: CGFloat = 12
     var stackedSpacing: CGFloat = 10
     /// The least width the text gets beside the button before the button moves under it.
@@ -106,43 +132,80 @@ struct AdaptiveCardLayout: Layout {
             default: lead = s[0]; info = s[1]; action = s[2]
             }
         }
-
-        var leadSize: CGSize { lead?.sizeThatFits(.unspecified) ?? .zero }
-        var actionSize: CGSize { action?.sizeThatFits(.unspecified) ?? .zero }
     }
 
-    private func sideBySide(_ width: CGFloat, _ p: Parts) -> Bool {
-        let lead = p.leadSize.width, action = p.actionSize.width
-        let gaps = (lead > 0 ? spacing : 0) + (action > 0 ? spacing : 0)
-        return width - lead - action - gaps >= minInfoWidth
+    /// Sizes measured once per layout pass: SwiftUI asks a card for its size several times while it lays a list out,
+    /// and every question measured the text again.
+    struct Cache {
+        var lead: CGSize?
+        var action: CGSize?
+        var info: [CGFloat: CGSize] = [:]
+        var actionFit: [CGFloat: CGSize] = [:]
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews s: Subviews, cache: inout ()) -> CGSize {
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+
+    func updateCache(_ cache: inout Cache, subviews: Subviews) { cache = Cache() }
+
+    private func leadSize(_ p: Parts, _ c: inout Cache) -> CGSize {
+        if let hit = c.lead { return hit }
+        let size = p.lead?.sizeThatFits(.unspecified) ?? .zero
+        c.lead = size
+        return size
+    }
+
+    private func actionSize(_ p: Parts, _ c: inout Cache) -> CGSize {
+        if let hit = c.action { return hit }
+        let size = p.action?.sizeThatFits(.unspecified) ?? .zero
+        c.action = size
+        return size
+    }
+
+    private func infoSize(_ width: CGFloat, _ p: Parts, _ c: inout Cache) -> CGSize {
+        if let hit = c.info[width] { return hit }
+        let size = p.info?.sizeThatFits(ProposedViewSize(width: width, height: nil)) ?? .zero
+        c.info[width] = size
+        return size
+    }
+
+    private func actionFit(_ width: CGFloat, _ p: Parts, _ c: inout Cache) -> CGSize {
+        if let hit = c.actionFit[width] { return hit }
+        let size = p.action?.sizeThatFits(ProposedViewSize(width: width, height: nil)) ?? .zero
+        c.actionFit[width] = size
+        return size
+    }
+
+    private func sideBySide(_ width: CGFloat, lead: CGSize, action: CGSize) -> Bool {
+        let gaps = (lead.width > 0 ? spacing : 0) + (action.width > 0 ? spacing : 0)
+        return width - lead.width - action.width - gaps >= minInfoWidth
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews s: Subviews, cache: inout Cache) -> CGSize {
         let p = Parts(s)
+        let lead = leadSize(p, &cache), action = actionSize(p, &cache)
         // Asked for its smallest size (width 0), it measures at the narrowest it is laid out at: text measured at
         // zero width is one character per line and would make the card, and the window, impossibly tall.
         let proposed = proposal.width ?? 600
-        let width = proposed < 1 ? minInfoWidth + p.leadSize.width + (p.leadSize.width > 0 ? spacing : 0) : proposed
-        let lead = p.leadSize, action = p.actionSize
+        let width = proposed < 1 ? minInfoWidth + lead.width + (lead.width > 0 ? spacing : 0) : proposed
         let leadGap = lead.width > 0 ? spacing : 0
-        if sideBySide(width, p) {
+        if sideBySide(width, lead: lead, action: action) {
             let infoW = max(0, width - lead.width - leadGap - action.width - (action.width > 0 ? spacing : 0))
-            let info = p.info?.sizeThatFits(ProposedViewSize(width: infoW, height: nil)) ?? .zero
+            let info = infoSize(infoW, p, &cache)
             return CGSize(width: min(width, proposed), height: max(lead.height, info.height, action.height))
         }
-        let info = p.info?.sizeThatFits(ProposedViewSize(width: max(0, width - lead.width - leadGap), height: nil)) ?? .zero
-        let actionFit = p.action?.sizeThatFits(ProposedViewSize(width: width, height: nil)) ?? .zero
+        let info = infoSize(max(0, width - lead.width - leadGap), p, &cache)
+        let fit = actionFit(width, p, &cache)
         let top = max(lead.height, info.height)
-        return CGSize(width: min(width, proposed), height: top + (actionFit.height > 0 ? stackedSpacing + actionFit.height : 0))
+        return CGSize(width: min(width, proposed), height: top + (fit.height > 0 ? stackedSpacing + fit.height : 0))
     }
 
-    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews s: Subviews, cache: inout ()) {
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews s: Subviews, cache: inout Cache) {
         let p = Parts(s)
-        let lead = p.leadSize, action = p.actionSize
+        let lead = leadSize(p, &cache), action = actionSize(p, &cache)
         let leadGap = lead.width > 0 ? spacing : 0
-        if sideBySide(b.width, p) {
+        if sideBySide(b.width, lead: lead, action: action) {
             let infoW = max(0, b.width - lead.width - leadGap - action.width - (action.width > 0 ? spacing : 0))
-            let info = p.info?.sizeThatFits(ProposedViewSize(width: infoW, height: nil)) ?? .zero
+            let info = infoSize(infoW, p, &cache)
             let y = topAligned ? b.minY : b.midY
             p.lead?.place(at: CGPoint(x: b.minX, y: y), anchor: topAligned ? .topLeading : .leading, proposal: ProposedViewSize(lead))
             p.info?.place(at: CGPoint(x: b.minX + lead.width + leadGap, y: y), anchor: topAligned ? .topLeading : .leading,
@@ -150,28 +213,47 @@ struct AdaptiveCardLayout: Layout {
             p.action?.place(at: CGPoint(x: b.maxX, y: y), anchor: topAligned ? .topTrailing : .trailing, proposal: ProposedViewSize(action))
         } else {
             let infoW = max(0, b.width - lead.width - leadGap)
-            let info = p.info?.sizeThatFits(ProposedViewSize(width: infoW, height: nil)) ?? .zero
+            let info = infoSize(infoW, p, &cache)
             p.lead?.place(at: CGPoint(x: b.minX, y: b.minY), proposal: ProposedViewSize(lead))
             p.info?.place(at: CGPoint(x: b.minX + lead.width + leadGap, y: b.minY), proposal: ProposedViewSize(width: infoW, height: info.height))
-            let actionFit = p.action?.sizeThatFits(ProposedViewSize(width: b.width, height: nil)) ?? .zero
+            let fit = actionFit(b.width, p, &cache)
             p.action?.place(at: CGPoint(x: b.minX, y: b.minY + max(lead.height, info.height) + stackedSpacing),
-                            proposal: ProposedViewSize(width: min(actionFit.width, b.width), height: actionFit.height))
+                            proposal: ProposedViewSize(width: min(fit.width, b.width), height: fit.height))
         }
     }
 }
 
 /// Columns side by side while each gets at least `minColumnWidth`, wrapping into more rows when the width is short,
 /// down to one column. Each row is as tall as its tallest column.
-struct BoardLayout: Layout {
+struct BoardLayout: PlainAlignment {
     var minColumnWidth: CGFloat = 230
     var spacing: CGFloat = 12
 
+    typealias Rows = (colWidth: CGFloat, rows: [[Int]], heights: [CGFloat])
+
+    /// Rows worked out once per width and layout pass: each measures every card in them.
+    struct Cache {
+        var rows: [CGFloat: Rows] = [:]
+    }
+
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+
+    func updateCache(_ cache: inout Cache, subviews: Subviews) { cache = Cache() }
+
     private func columns(_ width: CGFloat, _ n: Int) -> Int {
         guard n > 0 else { return 1 }
+        guard width.isFinite else { return n }
         return max(1, min(n, Int((width + spacing) / (minColumnWidth + spacing))))
     }
 
-    private func rows(_ width: CGFloat, _ s: Subviews) -> (colWidth: CGFloat, rows: [[Int]], heights: [CGFloat]) {
+    private func rows(_ width: CGFloat, _ s: Subviews, _ cache: inout Cache) -> Rows {
+        if let hit = cache.rows[width] { return hit }
+        let r = rows(width, s)
+        cache.rows[width] = r
+        return r
+    }
+
+    private func rows(_ width: CGFloat, _ s: Subviews) -> Rows {
         let cols = columns(width, s.count)
         let colWidth = max(0, (width - CGFloat(cols - 1) * spacing) / CGFloat(cols))
         var rows: [[Int]] = []
@@ -184,16 +266,18 @@ struct BoardLayout: Layout {
         return (colWidth, rows, heights)
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews s: Subviews, cache: inout ()) -> CGSize {
+    func sizeThatFits(proposal: ProposedViewSize, subviews s: Subviews, cache: inout Cache) -> CGSize {
         let proposed = proposal.width ?? 1000
-        // Asked for its smallest size, it measures one column at its least width rather than at zero.
-        let width = proposed < 1 ? minColumnWidth : proposed
-        let r = rows(width, s)
+        // Asked for its smallest size, it measures one column at its least width rather than at zero; asked for its
+        // largest (a stack finding out how far it stretches), every column side by side at its least width.
+        let width = proposed < 1 ? minColumnWidth
+            : proposed.isFinite ? proposed : max(minColumnWidth, CGFloat(s.count) * (minColumnWidth + spacing) - spacing)
+        let r = rows(width, s, &cache)
         return CGSize(width: min(width, proposed), height: r.heights.reduce(0, +) + CGFloat(max(0, r.rows.count - 1)) * spacing)
     }
 
-    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews s: Subviews, cache: inout ()) {
-        let r = rows(b.width, s)
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews s: Subviews, cache: inout Cache) {
+        let r = rows(b.width, s, &cache)
         var y = b.minY
         for (row, height) in zip(r.rows, r.heights) {
             var x = b.minX
@@ -209,7 +293,7 @@ struct BoardLayout: Layout {
 /// A window's content at the size the window gives it, at least `minimum`. SwiftUI asks a window's content for its
 /// smallest and largest size whenever anything in it changes; a plain `.frame(minWidth:minHeight:)` answers by
 /// measuring every view in the window, which made each click wait. This answers from `minimum` alone.
-struct WindowContentLayout: Layout {
+struct WindowContentLayout: PlainAlignment {
     let minimum: CGSize
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -231,7 +315,7 @@ extension View {
 /// Top to bottom without spacing: every view at the height it needs for the width, and the one at `fill` (a scroll
 /// view) in the room left. In a VStack, text that wraps (`fixedSize` vertically) above a scroll view made the stack's
 /// least height huge, so the window laid it out taller than itself and what was under the scroll view slid out of it.
-struct FlexStack: Layout {
+struct FlexStack: PlainAlignment {
     var fill: Int
     static let narrowest: CGFloat = 120
 

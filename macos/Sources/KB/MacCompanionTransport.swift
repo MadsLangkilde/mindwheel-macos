@@ -105,13 +105,18 @@ final class NWCompanionListener: CompanionListening {
                 }
             }
         }
+        let queue = queue
         listener.newConnectionHandler = { [weak self] conn in
+            // Started here, off the main thread: macOS drops a connection the app hasn't started within 20 s, and
+            // while the main thread was busy every phone's try was dropped, so the phone retried and retried.
+            let c = NWCompanionConnection(conn, queue: queue)
+            c.acceptNow()
             Task { @MainActor in
-                guard let self else {
-                    conn.cancel()
+                guard let self, let onConnection = self.onConnection else {
+                    c.close()
                     return
                 }
-                self.onConnection?(NWCompanionConnection(conn, queue: self.queue))
+                onConnection(c)
             }
         }
         listener.start(queue: queue)
@@ -134,32 +139,86 @@ final class NWCompanionListener: CompanionListening {
     }
 }
 
-/// One phone's WebSocket over TLS.
+/// One phone's WebSocket over TLS. Its handlers and what arrived before them are only touched on `queue`.
 final class NWCompanionConnection: CompanionConnection, @unchecked Sendable {
     let connection: NWConnection
     private let queue: DispatchQueue
     private var onText: (@Sendable (String) -> Void)?
     private var onBinary: (@Sendable (Data) -> Void)?
     private var onClose: (@Sendable () -> Void)?
+    private var started = false
+    private var attached = false
+    private var closed = false
+    /// Messages that came before `start` gave the handlers.
+    private var early: [Early] = []
+    /// A phone says hello and waits for the answer, so only a few messages come first; more than this isn't a phone.
+    static let earlyLimit = 64
+
+    private enum Early {
+        case text(String)
+        case binary(Data)
+    }
 
     init(_ connection: NWConnection, queue: DispatchQueue) {
         self.connection = connection
         self.queue = queue
     }
 
+    /// Starts the connection at once (its TLS handshake and WebSocket upgrade), before `start` hands its messages on.
+    func acceptNow() {
+        queue.async { self.begin() }
+    }
+
     func start(onText: @escaping @Sendable (String) -> Void, onBinary: @escaping @Sendable (Data) -> Void,
                onClose: @escaping @Sendable () -> Void) {
-        self.onText = onText
-        self.onBinary = onBinary
-        self.onClose = onClose
+        queue.async {
+            self.onText = onText
+            self.onBinary = onBinary
+            self.onClose = onClose
+            self.attached = true
+            let early = self.early
+            self.early = []
+            for m in early {
+                switch m {
+                case .text(let t): onText(t)
+                case .binary(let d): onBinary(d)
+                }
+            }
+            if self.closed { onClose() } else { self.begin() }
+        }
+    }
+
+    /// On `queue`.
+    private func begin() {
+        guard !started else { return }
+        started = true
         connection.stateUpdateHandler = { [weak self] state in
             switch state {
-            case .failed, .cancelled: self?.onClose?()
+            case .failed, .cancelled: self?.ended()
             default: break
             }
         }
         connection.start(queue: queue)
         receive()
+    }
+
+    /// On `queue`.
+    private func ended() {
+        guard !closed else { return }
+        closed = true
+        if attached { onClose?() }
+    }
+
+    /// On `queue`.
+    private func deliver(_ m: Early) {
+        guard attached else {
+            if early.count >= Self.earlyLimit { connection.cancel() } else { early.append(m) }
+            return
+        }
+        switch m {
+        case .text(let t): onText?(t)
+        case .binary(let d): onBinary?(d)
+        }
     }
 
     private func receive() {
@@ -171,8 +230,8 @@ final class NWCompanionConnection: CompanionConnection, @unchecked Sendable {
             }
             if let data, let meta = context?.protocolMetadata(definition: NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata {
                 switch meta.opcode {
-                case .text: self.onText?(String(decoding: data, as: UTF8.self))
-                case .binary: self.onBinary?(data)
+                case .text: self.deliver(.text(String(decoding: data, as: UTF8.self)))
+                case .binary: self.deliver(.binary(data))
                 case .close:
                     self.connection.cancel()
                     return

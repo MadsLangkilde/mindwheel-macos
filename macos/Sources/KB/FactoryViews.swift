@@ -1020,9 +1020,14 @@ private struct FactoryLaneColumn: View {
     @Binding var selected: Int?
     let cards: Namespace.ID
     let openQuestions: (Int?) -> Void
+    @State private var showsAllDone = false
+    /// Done keeps every finished task of the run, hundreds after a few weeks; the board shows the latest. Each card
+    /// costs the window time whenever the board changes, which made the whole app slow while a factory worked.
+    static let doneShown = 10
 
     var body: some View {
-        let list = board.cards(lane)
+        let all = board.cards(lane)
+        let list = lane == .done && !showsAllDone ? Array(all.prefix(Self.doneShown)) : all
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
@@ -1061,6 +1066,11 @@ private struct FactoryLaneColumn: View {
             }
             if lane == .upNext, board.moreUpNext > 0 {
                 Text("and \(board.moreUpNext) more").font(.caption).foregroundStyle(.secondary)
+            }
+            if lane == .done, all.count > Self.doneShown {
+                Button(showsAllDone ? "Show the latest \(Self.doneShown)" : "Show all \(all.count)") { showsAllDone.toggle() }
+                    .buttonStyle(.link)
+                    .font(.caption)
             }
         }
         .padding(10)

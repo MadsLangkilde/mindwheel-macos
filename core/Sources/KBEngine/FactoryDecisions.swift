@@ -83,6 +83,19 @@ public enum FactoryDecisions {
     /// new work item), which wait for the user without holding it.
     public static func holdsTask(_ q: FactoryQuestion) -> Bool { q.isOpen && !q.asksAboutMerged && !q.standsApart }
 
+    /// Times a session is told to carry on past its questions about filing knowledge: one that keeps asking after
+    /// that is left to the user.
+    public static let knowledgeRetells = 3
+
+    /// What the factory does with a reply of a task's session (or one of its crew) that waits only on whether to
+    /// file something in the knowledge base: the first time it takes the question to the user (`add`) and tells the
+    /// session to carry on (`tell`). A session that asks again in a later reply is told again, without a second copy
+    /// of a question the user already has (`held`). A reply already told about is left.
+    public static func knowledgeAsk(reply: UUID, told: [UUID], held: Bool) -> (add: Bool, tell: Bool) {
+        guard !told.contains(reply), told.count < knowledgeRetells else { return (false, false) }
+        return (!held, true)
+    }
+
     /// Whether the factory asks the user to review a task's pull request: it opens them but leaves completing them to
     /// the user, the pull request is open and not a draft, and the user hasn't left it to someone else.
     public static func asksReview(_ t: FactoryTask, rules: FactoryRules, landing: WorkLanding?, busy: Bool) -> Bool {

@@ -178,7 +178,7 @@ struct BuildPaneContent: View {
 
 /// The session, the divider and My Work side by side. My Work keeps the width the user chose while the session
 /// still gets its minimum; in a narrow window the session gives way first.
-private struct SidePanelLayout: Layout {
+private struct SidePanelLayout: PlainAlignment {
     var preferred: Double
     var mainMin: Double
     static let panelMin = 200.0

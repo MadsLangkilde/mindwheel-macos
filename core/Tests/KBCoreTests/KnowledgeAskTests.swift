@@ -93,3 +93,45 @@ import Testing
         #expect(ClaudeModes.listsForLater.contains("only what is still open"))
     }
 }
+
+@Suite struct KnowledgeAskFollowUpTests {
+    @Test func aShortQuestionAfterFactsOnOfferIsAboutTheKnowledgeBase() {
+        #expect(KnowledgeAsk.isOnly(reply: """
+        #247 is merged into main. Two things worth keeping as facts:
+
+        1. A size worked out from its room is floored at 0.
+        2. A picture with no pixels comes out as one clear pixel.
+
+        Add them?
+        """))
+        #expect(KnowledgeAsk.isOnly(reply: "I'd propose this as a decision for the KB: tests run on the lighter emulator.\n\nShould I record it?"))
+        #expect(KnowledgeAsk.isOnly(reply: """
+        Worth keeping in the knowledge base: lockHardwareCanvas waits on the RenderThread.
+
+        **Want me to write it down?**
+
+        ```choices
+        Add both (Recommended)
+        Only the first
+        Neither
+        ```
+        """))
+    }
+
+    @Test func aShortQuestionAboutOtherWorkIsNot() {
+        #expect(!KnowledgeAsk.isOnly(reply: "I proposed one fact in the inbox. The tests pass.\n\nShould I add a test for the empty case?"))
+        #expect(!KnowledgeAsk.isOnly(reply: "I recorded the decision as a fact. Should I start on #12 next?"))
+        #expect(!KnowledgeAsk.isOnly(reply: "Two facts are in the inbox.\n\nShould I open the PR?"))
+        #expect(!KnowledgeAsk.isOnly(reply: "Everything is done.\n\nAdd them?"))
+        #expect(!KnowledgeAsk.isOnly(reply: """
+        One fact worth keeping: the emulator is slow while builds run.
+
+        Keep it?
+
+        ```choices
+        Keep it and merge into main
+        No
+        ```
+        """))
+    }
+}
