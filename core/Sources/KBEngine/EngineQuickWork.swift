@@ -40,6 +40,55 @@ extension MindWheelEngine {
         }
     }
 
+    /// How far `createQuickWork` got, sent to the phone that asked as `work.progress` while it goes.
+    public struct QuickWorkStep: Equatable, Sendable {
+        public enum Kind: String, Sendable {
+            case creating, created, failed, queued, started
+        }
+
+        public var kind: Kind
+        /// Tasks finished (made or failed) so far, of `total`.
+        public var done: Int
+        public var total: Int
+        public var title: String?
+        public var number: Int?
+        public var error: String?
+        public var factory: String?
+
+        public var text: String {
+            let quoted = title.map { "“\($0)”" } ?? ""
+            switch kind {
+            case .creating:
+                return total > 1 ? "Creating task \(done + 1) of \(total): \(quoted)…" : "Creating \(quoted)…"
+            case .created:
+                return "Created " + (number.map { "#\($0) " } ?? "") + quoted + "."
+            case .failed:
+                return "Couldn't create \(quoted)" + (error.map { ": \($0)" } ?? ".")
+            case .queued:
+                return "Queued in \(factory ?? "the factory")."
+            case .started:
+                return "Started \(factory ?? "the factory")."
+            }
+        }
+
+        /// `work.progress`'s data; `progress` is what the phone sent to tell its events apart.
+        public func json(progress: String) -> JSONValue {
+            var o: [String: JSONValue] = ["progress": .string(progress), "step": .string(kind.rawValue), "done": .number(Double(done)),
+                                          "total": .number(Double(total)), "text": .string(text)]
+            if let title { o["title"] = .string(title) }
+            if let number { o["id"] = .number(Double(number)) }
+            if let error { o["error"] = .string(error) }
+            if let factory { o["factory"] = .string(factory) }
+            return .object(o)
+        }
+    }
+
+    /// Sends `work.progress` to `client` when the call asked for it with a `progress` token.
+    func quickWorkReporter(_ p: JSONValue, _ client: RemoteClient) -> ((QuickWorkStep) -> Void)? {
+        guard let token = p["progress"]?.string, !token.isEmpty else { return nil }
+        return { step in client.send(.event(name: "work.progress", data: step.json(progress: token))) }
+    }
+
     /// Titles from a form: each non-empty line is a task, list markers dropped.
     nonisolated public static func quickTitles(_ text: String) -> [String] {
         text.components(separatedBy: .newlines).map { line in
@@ -76,16 +125,21 @@ extension MindWheelEngine {
     }
 
     /// Creates the tasks one by one; `factory` queues the ones made there, and `start` starts it when it isn't running.
+    /// `report` hears each step as it happens.
     public func createQuickWork(scope: String, titles: [String], kind: String, description: String?, sprint: String,
-                                factory fid: String?, start: Bool) async -> QuickWork {
+                                factory fid: String?, start: Bool, report: ((QuickWorkStep) -> Void)? = nil) async -> QuickWork {
         var r = QuickWork()
-        for title in titles {
+        let total = titles.count
+        for (i, title) in titles.enumerated() {
+            report?(QuickWorkStep(kind: .creating, done: i, total: total, title: title))
             do {
                 let n = try await createWorkItem(scope: scope, title: title, kind: kind,
                                                  description: titles.count == 1 ? description : nil, sprint: sprint)
                 r.created.append((n, title))
+                report?(QuickWorkStep(kind: .created, done: i + 1, total: total, title: title, number: n))
             } catch {
                 r.failed.append((title, error.localizedDescription))
+                report?(QuickWorkStep(kind: .failed, done: i + 1, total: total, title: title, error: error.localizedDescription))
             }
         }
         reload()
@@ -95,17 +149,19 @@ extension MindWheelEngine {
             if !numbers.isEmpty {
                 factories.queue(fid, numbers)
                 r.queuedIn = f.name
+                report?(QuickWorkStep(kind: .queued, done: total, total: total, factory: f.name))
             }
             if start, !numbers.isEmpty, factories.factory(fid)?.run?.takesNewWork != true, f.rules.problems.isEmpty {
                 if f.run?.isPaused == true { factories.resume(fid) } else { factories.start(fid) }
                 r.started = true
+                report?(QuickWorkStep(kind: .started, done: total, total: total, factory: f.name))
             }
         }
         return r
     }
 
     func registerQuickWork() {
-        methods.register("work.create") { [unowned self] _, p in
+        methods.register("work.create") { [unowned self] client, p in
             let scope = try scopeParam(p)
             var titles = p["titles"]?.strings ?? []
             if titles.isEmpty, let text = p["text"]?.string { titles = Self.quickTitles(text) }
@@ -116,7 +172,7 @@ extension MindWheelEngine {
             let sprint = p["sprint"]?.string ?? (fid != nil ? "current" : "none")
             let r = await createQuickWork(scope: scope, titles: titles, kind: p["kind"]?.string ?? "pbi",
                                           description: p["description"]?.string, sprint: sprint,
-                                          factory: fid, start: p["start"]?.bool == true)
+                                          factory: fid, start: p["start"]?.bool == true, report: quickWorkReporter(p, client))
             return r.json
         }
 

@@ -27,12 +27,23 @@ public final class RemoteClient: @unchecked Sendable {
     /// Its requests being answered now, and those waiting for a place (`RemoteServer.maxInFlight`). Main actor only.
     var inFlight = 0
     var waitingRequests: [() -> Void] = []
+    /// Its requests waiting for their answers, kept where they arrive (`RemoteDesk`).
+    public let book = RequestBook()
 
     public init(_ connection: CompanionConnection) {
         self.connection = connection
     }
 
-    public func send(_ message: RemoteMessage) { connection.sendText(message.encoded()) }
+    /// An answer the desk already gave (`RemoteDesk`) isn't sent again.
+    public func send(_ message: RemoteMessage) {
+        switch message {
+        case .response(let id, _), .failure(let id, _, _):
+            guard book.answering(id) else { return }
+        default:
+            break
+        }
+        connection.sendText(message.encoded())
+    }
 
     public func sendBinary(_ data: Data) { connection.sendBinary(data) }
 
@@ -88,7 +99,9 @@ public final class RemoteServer {
 
     public private(set) var status: RemoteServerStatus = .off
     public private(set) var fingerprint = ""
-    public var devices = RemoteDevices()
+    public var devices = RemoteDevices() {
+        didSet { if devices != oldValue { desk.know(devices) } }
+    }
     /// Shown while a phone may pair.
     public var pairing: PairingCode? {
         didSet {
@@ -119,6 +132,8 @@ public final class RemoteServer {
     public private(set) var tailscaleName: String?
 
     @ObservationIgnored public let transport: CompanionTransport
+    /// What answers phones without the main actor.
+    @ObservationIgnored public let desk: RemoteDesk
     @ObservationIgnored public let folder: URL
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var listener: CompanionListening?
@@ -163,12 +178,15 @@ public final class RemoteServer {
 
     private var devicesURL: URL { folder.appendingPathComponent("devices.json") }
 
-    public init(transport: CompanionTransport, folder: URL = RemoteServer.defaultFolder, defaults: UserDefaults = .standard) {
+    public init(transport: CompanionTransport, folder: URL = RemoteServer.defaultFolder, defaults: UserDefaults = .standard,
+                desk: RemoteDesk = RemoteDesk()) {
         self.transport = transport
         self.folder = folder
         self.defaults = defaults
+        self.desk = desk
         openPairing = defaults.bool(forKey: Self.openPairingKey)
         if let data = try? Data(contentsOf: devicesURL), let d = try? JSONDecoder().decode(RemoteDevices.self, from: data) { devices = d }
+        desk.know(devices)
     }
 
     public func saveDevices() {
@@ -320,16 +338,17 @@ public final class RemoteServer {
         let client = RemoteClient(conn)
         client.isLocal = local
         clients[ObjectIdentifier(client)] = client
+        let desk = desk
+        desk.opened(client)
         conn.start(
             onText: { [weak self, weak client] text in
-                // Answered where it arrives, whatever the engine is busy with: phones check the link is alive with it.
-                if let pong = RemoteServer.pong(text) {
-                    conn.sendText(pong)
-                    return
-                }
+                guard let client else { return }
+                // Read where it arrives, whatever the engine is busy with: the desk answers what it can at once.
+                let message = RemoteMessage.decode(text)
+                if let message, desk.arrived(message, from: client) { return }
                 Task { @MainActor in
-                    guard let self, let client else { return }
-                    self.received(text, from: client)
+                    guard let self else { return }
+                    self.received(message, from: client)
                 }
             },
             onBinary: { [weak self, weak client] data in
@@ -339,6 +358,7 @@ public final class RemoteServer {
                 }
             },
             onClose: { [weak self, weak client] in
+                if let client { desk.closed(client) }
                 Task { @MainActor in
                     guard let self, let client else { return }
                     self.closed(client)
@@ -349,7 +369,11 @@ public final class RemoteServer {
     /// The answer to a `ping` request, or nil for anything else. `{pong: true, at}` (seconds since 1970).
     nonisolated static func pong(_ text: String) -> String? {
         guard text.count < 300, text.contains("\"ping\""), case .request(let id, "ping", _)? = RemoteMessage.decode(text) else { return nil }
-        return RemoteMessage.response(id: id, result: ["pong": true, "at": .number(Date().timeIntervalSince1970.rounded())]).encoded()
+        return pongAnswer(id)
+    }
+
+    nonisolated static func pongAnswer(_ id: String) -> String {
+        RemoteMessage.response(id: id, result: ["pong": true, "at": .number(Date().timeIntervalSince1970.rounded())]).encoded()
     }
 
     private func closed(_ c: RemoteClient) {
@@ -368,7 +392,10 @@ public final class RemoteServer {
     }
 
     func received(_ text: String, from client: RemoteClient) {
-        let message = RemoteMessage.decode(text)
+        received(RemoteMessage.decode(text), from: client)
+    }
+
+    func received(_ message: RemoteMessage?, from client: RemoteClient) {
         switch message {
         case .response(let id, let result)?:
             client.waiting.removeValue(forKey: id)?.resume(returning: result)
@@ -432,13 +459,19 @@ public final class RemoteServer {
             client.send(.response(id: id, result: registerPush(client, params: params)))
             return
         }
-        reply(id, client, urgent: Self.urgentMethods.contains(method)) { [weak self] in try await self?.handle?(client, method, params) ?? .null }
+        let remembers = method == "hello" || method == "state"
+        reply(id, client, urgent: Self.urgentMethods.contains(method)) { [weak self] in
+            let result = try await self?.handle?(client, method, params) ?? .null
+            if remembers, !client.isDesktop { self?.desk.remember(hello: result) }
+            return result
+        }
     }
 
     /// Answers a request. A slow one never closes the connection: it answers when done, or with an error.
     private func reply(_ id: String, _ client: RemoteClient, urgent: Bool = false, _ work: @escaping @MainActor () async throws -> JSONValue) {
         let start = { [weak self] in
             client.inFlight += 1
+            client.book.started(id)
             Task {
                 do {
                     client.send(.response(id: id, result: try await work()))

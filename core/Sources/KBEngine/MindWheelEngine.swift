@@ -271,7 +271,11 @@ public final class MindWheelEngine {
             if client.guest != nil { return try await self.network.guestCall(method, params, from: client) }
             return try await self.call(method, params, from: client)
         }
-        remote.onRunning = { [weak self] in self?.network.listenerStarted() }
+        remote.onRunning = { [weak self] in
+            guard let self else { return }
+            network.listenerStarted()
+            remote.desk.remember(hello: helloResult())
+        }
         remote.onPairingChanged = { [weak self] in
             self?.links.offerPairing()
             self?.network.updateAdvert()
@@ -312,8 +316,10 @@ public final class MindWheelEngine {
         }
         claudeSignIn.register(on: methods)
         onReload.append { [weak self] loaded in
-            self?.tracker.kindCache = [:]
-            if loaded { self?.tracker.noticeTrackerFiles() }
+            guard let self else { return }
+            tracker.kindCache = [:]
+            if loaded { tracker.noticeTrackerFiles() }
+            if remote.isRunning { remote.desk.remember(hello: helloResult()) }
         }
         observeRemote()
     }

@@ -54,7 +54,8 @@ extension NetworkCenter {
         case .direct:
             let scope = try scope(for: f, p["scope"]?.string)
             let r = await engine.createQuickWork(scope: scope, titles: titles, kind: kind, description: description,
-                                                 sprint: "current", factory: f.id, start: start)
+                                                 sprint: "current", factory: f.id, start: start,
+                                                 report: engine.quickWorkReporter(p, client))
             if !r.created.isEmpty {
                 engine.factories.note(f.id, "\(g.name) added " + ActionText.list(r.created.map { c in c.number.map { "#\($0)" } ?? "“\(c.title)”" })
                                       + " from \(client.guestDevice).")
