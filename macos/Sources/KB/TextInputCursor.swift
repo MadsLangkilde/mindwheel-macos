@@ -19,7 +19,8 @@ enum TextInputCursor {
             // After the event is handled, so nothing it triggers sets another cursor over ours.
             DispatchQueue.main.async {
                 switch kind {
-                case .mouseMoved, .leftMouseUp: updateCursor(window: window, at: location)
+                case .mouseMoved: moved(window: window, to: location)
+                case .leftMouseUp: updateCursor(window: window, at: location)
                 // The selectable text's own cursor area sets the I-beam again when the mouse enters it.
                 case .cursorUpdate, .mouseEntered: if onLink { NSCursor.pointingHand.set() }
                 case .scrollWheel: updateCursor(window: window, at: location, links: false)
@@ -42,6 +43,23 @@ enum TextInputCursor {
                 onLink = false
                 overText = false
                 NSCursor.arrow.set()
+            }
+        }
+    }
+
+    private static var lastMove = (window: NSWindow?.none, location: NSPoint.zero, waiting: false)
+
+    /// The mouse moves far more often than the cursor needs looking at, and finding the view under it walks the whole
+    /// window: looked at once per 50 ms, where the mouse is by then.
+    private static func moved(window: NSWindow?, to location: NSPoint) {
+        lastMove.window = window
+        lastMove.location = location
+        guard !lastMove.waiting else { return }
+        lastMove.waiting = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            MainActor.assumeIsolated {
+                lastMove.waiting = false
+                updateCursor(window: lastMove.window, at: lastMove.location)
             }
         }
     }

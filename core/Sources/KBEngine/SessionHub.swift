@@ -172,6 +172,7 @@ public final class SessionHub {
         pendingSave?.cancel()
         pendingSave = nil
         write(wait: true)
+        FactoryLoop.flushSaves()
     }
 
     private func write(wait: Bool) {
@@ -187,8 +188,15 @@ public final class SessionHub {
 
     public func session(_ id: String?) -> WorkSession? {
         guard let id else { return nil }
-        return list.first { $0.id == id }
+        let all = list
+        if let i = positions[id], i < all.count, all[i].id == id { return all[i] }
+        guard let i = all.firstIndex(where: { $0.id == id }) else { return nil }
+        positions[id] = i
+        return all[i]
     }
+
+    /// Where each session was last found in `list`: boards and ticks look hundreds of them up at a time.
+    @ObservationIgnored private var positions: [String: Int] = [:]
 
     /// Asks the action endpoint for its MCP config once it listens, for the assistant's sessions.
     public func prepareActionEndpoint() async {
@@ -960,6 +968,16 @@ public final class SessionHub {
     /// Sessions working on a KB entry, for Plan mode's "in Build" marks.
     public func sessions(about id: EntryID) -> [WorkSession] {
         buildSessions.filter { $0.about == id.rawValue && $0.role != .overseer }
+    }
+
+    /// Which of `keys` (`about`) a session that isn't archived is on, in one pass over the sessions.
+    public func liveKeys(_ keys: Set<String>) -> Set<String> {
+        var found: Set<String> = []
+        for s in buildSessions {
+            guard let about = s.about, keys.contains(about), !found.contains(about), !isArchived(s) else { continue }
+            found.insert(about)
+        }
+        return found
     }
 
     public func sessions(forKey key: String) -> [WorkSession] {

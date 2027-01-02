@@ -16,8 +16,11 @@ struct FactoryView: View {
     @State private var selected: Int?
     @State private var editing = false
     @State private var questions: FactoryQuestionsRequest?
+    /// A session that stays quiet moves to Needs you by time alone: the board is looked at again each minute.
+    @State private var minute = 0
 
     var body: some View {
+        let _ = minute
         let f = model.factory(factoryID) ?? model.scopeFactories.first
         Group {
             if let f {
@@ -55,6 +58,7 @@ struct FactoryView: View {
                     while !Task.isCancelled {
                         await model.engine.factories.refreshLandings(f.id)
                         try? await Task.sleep(for: .seconds(60))
+                        minute += 1
                     }
                 }
                 .sheet(item: $questions) { FactoryQuestionsSheet(factoryID: f.id, request: $0) }
@@ -271,20 +275,23 @@ struct FactoryBoardData {
     var moreUpNext = 0
     var slotsInUse = 0
     var trackerMissing = false
+    /// Why each card that needs the user does, by work item.
+    var waits: [Int: JSONValue] = [:]
     /// Up next's items it starts within moments, one per free place.
     var starting: Set<Int> = []
 
     @MainActor
     init(factory f: Factory, model: AppModel) {
-        for (t, lane) in model.engine.factories.lanes(f) {
-            if model.occupiesSlot(t, in: f) { slotsInUse += 1 }
-            lanes[lane, default: []].append(.task(t))
+        for p in model.engine.factories.placed(f) {
+            if p.occupies { slotsInUse += 1 }
+            if let w = p.waits { waits[p.task.workItem] = w }
+            lanes[p.lane, default: []].append(.task(p.task))
         }
         if let backlog = model.tracker {
             let next = model.nextItems(f, backlog: backlog)
             lanes[.upNext] = next.prefix(8).map { .next($0) }
             moreUpNext = max(0, next.count - 8)
-            starting = Set(next.prefix(model.engine.factories.startingNext(f, waiting: next.count)).map(\.id))
+            starting = Set(next.prefix(model.engine.factories.startingNext(f, waiting: next.count, occupied: slotsInUse)).map(\.id))
         } else {
             trackerMissing = true
         }
@@ -427,7 +434,6 @@ private struct FactoryHeader: View {
                     .fixedSize()
                 FactoryStatusPill(factory: factory)
             }
-            .fixedSize()
         }
         .onAppear { name = factory.name }
         .sheet(item: $sharing) { FactorySharingSheet(factoryID: $0.id) }
@@ -946,15 +952,24 @@ private struct FactoryAsideView: View {
 private struct FactoryApprovals: View {
     @Environment(AppModel.self) private var model
     let factory: Factory
+    @State private var showsAll = false
+    /// Every row costs the window time whenever the board changes.
+    static let shown = 10
 
     var body: some View {
-        let proposals = model.factoryProposals(factory)
+        let all = model.factoryProposals(factory)
+        let proposals = showsAll ? all : Array(all.prefix(Self.shown))
         VStack(alignment: .leading, spacing: 8) {
             if proposals.isEmpty {
                 Text("Nothing to approve. Facts and work items the sessions propose wait here for your yes.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             ForEach(proposals) { FactoryProposalRow(entry: $0) }
+            if all.count > Self.shown {
+                Button(showsAll ? "Show the first \(Self.shown)" : "Show all \(all.count)") { showsAll.toggle() }
+                    .buttonStyle(.link)
+                    .font(.caption)
+            }
         }
     }
 }
@@ -1003,12 +1018,67 @@ private struct FactoryBoard: View {
     @Namespace private var cards
 
     var body: some View {
-        BoardLayout(minColumnWidth: 220, spacing: 12) {
-            ForEach(FactoryLane.allCases) { lane in
-                FactoryLaneColumn(factory: factory, lane: lane, board: board, selected: $selected, cards: cards, openQuestions: openQuestions)
+        VStack(alignment: .leading, spacing: 12) {
+            FactoryPreparing(factoryID: factory.id)
+            BoardLayout(minColumnWidth: 220, spacing: 12) {
+                ForEach(FactoryLane.allCases) { lane in
+                    FactoryLaneColumn(factory: factory, lane: lane, board: board, selected: $selected, cards: cards, openQuestions: openQuestions)
+                }
             }
+            // A spring lays the whole board out again on every frame for half a second and more, while sessions work.
+            .animation(model.calm ? nil : .easeOut(duration: 0.2), value: board.signature)
         }
-        .animation(.spring(response: 0.5, dampingFraction: 0.85), value: board.signature)
+    }
+}
+
+/// Tasks handed over that aren't work items yet, and those that couldn't be made, above the lanes.
+private struct FactoryPreparing: View {
+    @Environment(AppModel.self) private var model
+    let factoryID: String
+    @State private var open = false
+
+    var body: some View {
+        let intake = model.engine.intake
+        let all = intake.shown(factory: factoryID)
+        let waiting = all.flatMap(\.preparing)
+        if let text = TaskIntake.preparingText(waiting.count) {
+            VStack(alignment: .leading, spacing: 6) {
+                Button { open.toggle() } label: {
+                    HStack(spacing: 8) {
+                        PulseDot(color: .systemGreen, size: 7, duration: 0.8, dim: 0.3)
+                        Text(text).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                        Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(open ? 90 : 0))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if open {
+                    ForEach(Array(waiting.enumerated()), id: \.offset) { _, t in
+                        Text(t.title).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.green.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
+        }
+        ForEach(all.filter { $0.isFinished && !$0.failed.isEmpty }) { t in
+            AdaptiveCardLayout(minInfoWidth: 220) {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(Array(t.failed.enumerated()), id: \.offset) { _, item in
+                        Text("Couldn't add “\(item.title)”: \(item.error ?? "")").font(.callout).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                HStack(spacing: 6) {
+                    Button("Try Again") { _ = intake.retry(t.id) }
+                    Button("Dismiss") { _ = intake.dismiss(t.id) }
+                }
+                .controlSize(.small)
+            }
+            .padding(10)
+            .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
+        }
     }
 }
 
@@ -1059,7 +1129,7 @@ private struct FactoryLaneColumn: View {
             }
             ForEach(list) { card in
                 FactoryCardView(factory: factory, card: card, lane: lane, selected: selected == card.id,
-                                starting: board.starting.contains(card.id), openQuestions: openQuestions)
+                                waits: board.waits[card.id], starting: board.starting.contains(card.id), openQuestions: openQuestions)
                     .matchedGeometryEffect(id: card.id, in: cards)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
                     .onTapGesture { selected = selected == card.id ? nil : card.id }
@@ -1128,6 +1198,7 @@ private struct FactoryCardView: View {
     let card: FactoryCard
     let lane: FactoryLane
     let selected: Bool
+    var waits: JSONValue?
     var starting = false
     let openQuestions: (Int?) -> Void
 
@@ -1160,8 +1231,16 @@ private struct FactoryCardView: View {
                 .controlSize(.small)
                 .help("A question on this item was settled by something you answered or decided elsewhere")
             }
-            if case .task(let t) = card, model.engine.factories.waits(t, in: factory)?["kind"]?.string == "review" {
+            if case .task(let t) = card, waits?["kind"]?.string == "review" {
                 FactoryReviewAsk(factory: factory, task: t)
+            }
+            if case .task(let t) = card, waits?["stopped"]?.bool == true, let s = model.session(t.sessionID) {
+                Text(waits?["text"]?.string ?? "").font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                Button(FactoryLoop.carryOn) { model.engine.sessions.send(FactoryLoop.carryOn, in: s) }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.orange)
+                    .controlSize(.small)
+                    .help("Tell its session to go on with the work")
             }
             if case .task(let t) = card, FactoryLane.canFinish(t, lane: lane, busy: model.session(t.sessionID)?.isWorkingNow ?? false) {
                 Button { model.finishFactoryItem(factory.id, t.workItem) } label: {
@@ -1204,8 +1283,10 @@ private struct FactoryCardView: View {
         }
         if t.isActive, lane == .working, s?.isWorkingNow != true {
             let state = model.engine.factories.cardState(t, lane: lane, in: factory, session: s, waits: nil)
-            Label(state.text, systemImage: state.kind == .stopped ? "stop.circle" : "pause.circle")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            ChipRow(spacing: 4) {
+                Chip(text: "Working", color: .green)
+                if let hold = state.hold { Chip(text: hold, color: .secondary, systemImage: "hourglass").help(state.text) }
+            }
         }
         ChipRow(spacing: 4) {
             if let l = model.engine.factories.landing(t), FactoryLoop.showsLanding(l, lane: lane) {

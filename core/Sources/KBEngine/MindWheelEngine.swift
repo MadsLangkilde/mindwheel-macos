@@ -212,6 +212,8 @@ public final class MindWheelEngine {
     @ObservationIgnored public private(set) lazy var trackerFlow = TrackerFlow(engine: self, storeURL: dataFile("tracker-rules.json"))
     /// The software factories.
     @ObservationIgnored public private(set) lazy var factories = FactoryLoop(engine: self)
+    /// Tasks handed over from a form, made in the background.
+    @ObservationIgnored public private(set) lazy var intake = TaskIntakeCenter(engine: self)
     /// Other people's MindWheels: who may join, and what they may do with the factories.
     @ObservationIgnored public private(set) lazy var network = NetworkCenter(engine: self, folder: remote.folder)
     /// The other people's MindWheels this one connects to, and the factories they share.
@@ -302,6 +304,7 @@ public final class MindWheelEngine {
         registerPlanActions()
         registerTaskActions()
         registerQuickWork()
+        remote.desk.spool = TaskSpool(folder: dataFile("task-intake"))
         onTrackerChanged = { [weak self] in self?.tracker.refreshBacklog(force: true) }
         ClaudeChat.onUsage = { [weak self] u in self?.usage.record(u) }
         ClaudeChat.onCommandInfos = { [weak self] list in self?.rememberCommands(list) }

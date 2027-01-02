@@ -2,7 +2,7 @@ import Foundation
 import KBCore
 
 /// The part of remote access that never waits for the main actor, so a phone stays connected however busy MindWheel
-/// is (a factory's sessions streaming into a big window). On the transport's queue it answers `ping`, and answers a
+/// is (a factory's sessions streaming into a big window). On the transport's queue it answers `ping`, and takes in the tasks a phone hands over, and answers a
 /// paired phone's `hello` or `state` that MindWheel hasn't answered within `grace` with the last answer MindWheel gave
 /// (`busy: true`). Anything else (an unknown token, a guest, a desktop shell) is MindWheel's to answer. While a phone's requests wait longer
 /// than `waitingAfter`, it tells the phone every `waitingEvery` (`requests.waiting`), so the phone knows the Mac has
@@ -15,6 +15,14 @@ public final class RemoteDesk: @unchecked Sendable {
     public let grace: TimeInterval
     public let waitingAfter: TimeInterval
     public let waitingEvery: TimeInterval
+
+    /// Where tasks a phone hands over (`work.create` with `accept`) are kept until MindWheel has them; nil: the desk
+    /// leaves them to MindWheel.
+    public var spool: TaskSpool? {
+        get { lock.withLock { _spool } }
+        set { lock.withLock { _spool = newValue } }
+    }
+    private var _spool: TaskSpool?
 
     private let lock = NSLock()
     private let queue = DispatchQueue(label: "mindwheel.remote.desk", qos: .userInitiated)
@@ -78,10 +86,23 @@ public final class RemoteDesk: @unchecked Sendable {
             answerLater(id, client)
         case "state" where client.book.isPhone && params["fresh"]?.bool != true:
             answerLater(id, client)
+        case "work.create" where client.book.isPhone && params["accept"]?.bool == true:
+            takeIn(id, params, client)
         default:
             break
         }
         return false
+    }
+
+    /// Tasks handed over are safe once they are on disk, so the phone hears it got them without waiting for
+    /// MindWheel, which makes them when it gets to them (`TaskIntakeCenter.accept`).
+    private func takeIn(_ id: String, _ params: JSONValue, _ client: RemoteClient) {
+        let count = MindWheelEngine.titles(params).count
+        guard let spool, let request = params["request"]?.string, (1...TaskIntake.maxTitles).contains(count),
+              spool.keep(request, params), client.book.answerHere(id) else { return }
+        let result: JSONValue = ["accepted": true, "request": .string(request), "count": .number(Double(count)),
+                                 "text": .string(TaskIntake.acceptedText(count))]
+        client.connection.sendText(RemoteMessage.response(id: id, result: result).encoded())
     }
 
     /// Answers `hello` or `state` from the last answer when MindWheel hasn't within `grace`.

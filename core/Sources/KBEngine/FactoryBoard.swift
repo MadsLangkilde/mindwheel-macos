@@ -56,8 +56,13 @@ extension FactoryLoop {
             }
         }
         guard !inputs.isEmpty else { return }
+        // Held while git is asked: what follows needs it.
+        let engine = engine
         let found = await engine.landings.refresh(inputs, force: force)
-        for (k, v) in found where landings[k] != v { landings[k] = v }
+        let new = found.filter { landings[$0.key] != $0.value }
+        guard !new.isEmpty else { return }
+        landings.merge(new) { $1 }
+        announce(id)
     }
 
     /// The tasks whose code is worth looking up: those at work, those waiting on a pull request, and those finished
@@ -74,7 +79,7 @@ extension FactoryLoop {
     /// Whether the task waits on the user, and why: a factory question, a tool it was refused, or a question its
     /// session ended with.
     /// A question only about filing knowledge doesn't make its task wait: it is answered among the things to answer.
-    public func waits(_ t: FactoryTask, in f: Factory) -> JSONValue? {
+    public func waits(_ t: FactoryTask, in f: Factory, now: Date = Date()) -> JSONValue? {
         if t.isActive, let q = f.run?.openQuestions.first(where: { $0.sessionID == t.sessionID && !$0.isKnowledgeAsk }) {
             var o: [String: JSONValue] = ["kind": "question", "question": .string(q.id.uuidString), "text": .string(q.text),
                                           "options": .array(q.options.map(JSONValue.string))]
@@ -85,6 +90,7 @@ extension FactoryLoop {
         }
         let s = sessions.session(t.sessionID)
         func review() -> JSONValue? {
+            if t.isActive, let s, !sessions.isArchived(s), let stuck = stuck(t, in: f, session: s, now: now) { return stuck }
             guard FactoryDecisions.asksReview(t, rules: f.rules, landing: landing(t), busy: s?.isWorkingNow ?? false),
                   let pr = landing(t)?.pr else { return nil }
             return ["kind": "review", "text": .string("Pull request !\(pr.number) waits for your review."),
@@ -125,6 +131,22 @@ extension FactoryLoop {
         return review()
     }
 
+    /// An active task whose session can't go on by itself: Claude is signed out, or it went quiet before the work was
+    /// done. Waiting for a limit, a paused factory, its helpers or a run isn't that: those pass by themselves.
+    private func stuck(_ t: FactoryTask, in f: Factory, session s: WorkSession, now: Date) -> JSONValue? {
+        if s.chat.needsSignIn {
+            return ["kind": "blocked", "text": .string("Claude is signed out on this \(engine.platform.machineWord). Sign in again and it carries on."), "options": []]
+        }
+        guard f.isRunning, f.run?.isPaused != true, t.outcome == nil, t.keptInReview != true, s.background == nil, !s.isWorkingNow,
+              !s.limitStopped, !engine.usage.isLimited, !engine.claudeSignIn.isNeeded, s.chat.backgroundTasks == 0,
+              s.queued.isEmpty, s.inbox.isEmpty,
+              now.timeIntervalSince([s.updated, t.started, sessions.startedAt].max()!) > FactoryCardState.quietLimit,
+              occupiesSlot(t, in: f), !sessions.members(of: s).contains(where: \.isWorkingNow) else { return nil }
+        return ["kind": "session", "text": "Its session stopped before the work was done.", "options": [.string(Self.carryOn)], "stopped": true]
+    }
+
+    public static let carryOn = "Carry on"
+
     func nowLine(_ t: FactoryTask, in f: Factory) -> String? {
         if !t.isActive { return t.outcome }
         let s = sessions.session(t.sessionID)
@@ -136,17 +158,31 @@ extension FactoryLoop {
         return reply.isEmpty ? nil : reply
     }
 
-    /// Each task's lane, newest first.
-    public func lanes(_ f: Factory) -> [(task: FactoryTask, lane: FactoryLane)] {
-        (f.run?.tasks ?? []).reversed().map { t in
-            let waitsOnUser = waits(t, in: f) != nil
-            return (t, FactoryLane.of(t, occupiesSlot: occupiesSlot(t, in: f), waitsOnUser: waitsOnUser, landing: landing(t)))
+    /// A task on the board, with what its card needs that takes looking up.
+    public struct Placed {
+        public var task: FactoryTask
+        public var lane: FactoryLane
+        public var waits: JSONValue?
+        public var occupies: Bool
+    }
+
+    /// Each task's place on the board, newest first.
+    public func placed(_ f: Factory) -> [Placed] {
+        let now = Date()
+        return (f.run?.tasks ?? []).reversed().map { t in
+            let waits = waits(t, in: f, now: now)
+            let occupies = occupiesSlot(t, in: f)
+            return Placed(task: t, lane: FactoryLane.of(t, occupiesSlot: occupies, waitsOnUser: waits != nil, landing: landing(t)),
+                          waits: waits, occupies: occupies)
         }
     }
 
+    /// Each task's lane, newest first.
+    public func lanes(_ f: Factory) -> [(task: FactoryTask, lane: FactoryLane)] { placed(f).map { ($0.task, $0.lane) } }
+
     /// How many of Up next's first `waiting` items it starts within moments, one per free place.
-    public func startingNext(_ f: Factory, waiting: Int) -> Int {
-        let occupied = (f.run?.tasks ?? []).filter { occupiesSlot($0, in: f) }.count
+    public func startingNext(_ f: Factory, waiting: Int, occupied: Int? = nil) -> Int {
+        let occupied = occupied ?? (f.run?.tasks ?? []).filter { occupiesSlot($0, in: f) }.count
         return FactoryDecisions.startingNext(occupied: occupied, rules: f.rules, takesNewWork: f.run?.takesNewWork == true,
                                              limited: engine.usage.isLimited || engine.claudeSignIn.isNeeded, waiting: waiting)
     }
@@ -156,30 +192,48 @@ extension FactoryLoop {
     }
 
     /// `factories.status`'s entry, with how many items are in each lane and what's in main.
-    public func statusJSON(_ f: Factory) -> JSONValue {
+    public func statusJSON(_ f: Factory) -> JSONValue { statusJSON(f, placed: placed(f)) }
+
+    private func statusJSON(_ f: Factory, placed: [Placed]) -> JSONValue {
         guard case .object(var o) = RemotePayloads.factory(f) else { return RemotePayloads.factory(f) }
         var counts: [String: Int] = [:]
         for lane in FactoryLane.allCases where lane != .upNext { counts[lane.rawValue] = 0 }
-        for (_, lane) in lanes(f) { counts[lane.rawValue, default: 0] += 1 }
+        for p in placed { counts[p.lane.rawValue, default: 0] += 1 }
         o["lanes"] = .object(counts.mapValues { .number(Double($0)) })
+        let preparing = engine.intake.preparingCount(factory: f.id)
+        if preparing > 0 { o["preparing"] = .number(Double(preparing)) }
         let main = mainSummary(f)
         if !main.isEmpty { o["mainText"] = .string(main.text(completesPRs: f.rules.completePRs, opensPRs: f.rules.openPRs, mergesToMain: f.rules.mergeToMain)) }
         return .object(o)
     }
 
-    /// The whole board, per docs/remote-api.md.
-    public func boardJSON(_ f: Factory) -> JSONValue {
+    /// How many Done cards a board has unless asked for more: a run that goes on for weeks finishes hundreds.
+    public nonisolated static let doneShown = 30
+
+    /// The board, per docs/remote-api.md, with the latest `done` finished cards.
+    public func boardJSON(_ f: Factory, done: Int = doneShown) -> JSONValue {
         let run = f.run
         let backlog = tracker.backlog
-        func card(_ t: FactoryTask, _ lane: FactoryLane) -> JSONValue {
+        let placed = placed(f)
+        let wanted = Set(placed.map(\.task.workItem))
+        let items = Dictionary((backlog?.items ?? []).lazy.filter { wanted.contains($0.id) }.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let helpers = sessions.list.reduce(into: [String: Int]()) { n, s in
+            if s.role == .member, let lead = s.parentID { n[lead, default: 0] += 1 }
+        }
+        func perItem(_ list: [FactoryQuestion]?) -> [Int: Int] {
+            (list ?? []).reduce(into: [:]) { n, q in if let i = q.workItem { n[i, default: 0] += 1 } }
+        }
+        let open = perItem(run?.openQuestions), answered = perItem(run?.answeredForYou)
+        func card(_ p: Placed) -> JSONValue {
+            let (t, lane) = (p.task, p.lane)
             let s = sessions.session(t.sessionID)
-            let item = backlog?.items.first { $0.id == t.workItem }
+            let item = items[t.workItem]
             var o: [String: JSONValue] = [
                 "workItem": .number(Double(t.workItem)), "title": .string(t.title), "scope": .string(t.scope), "kind": "task",
                 "lane": .string(lane.rawValue), "bug": .bool(item?.isBug ?? false), "started": .number(t.started.timeIntervalSince1970),
                 "busy": .bool(s?.isWorkingNow ?? false), "active": .bool(t.isActive),
-                "questions": .number(Double(run?.openQuestions.filter { $0.workItem == t.workItem }.count ?? 0)),
-                "answeredForYou": .number(Double(run?.answeredForYou.filter { $0.workItem == t.workItem }.count ?? 0)),
+                "questions": .number(Double(open[t.workItem] ?? 0)),
+                "answeredForYou": .number(Double(answered[t.workItem] ?? 0)),
             ]
             if let u = item?.url, !u.isEmpty { o["url"] = .string(u) }
             if let d = t.finished { o["finished"] = .number(d.timeIntervalSince1970) }
@@ -188,13 +242,12 @@ extension FactoryLoop {
             if let s {
                 o["session"] = .string(s.id)
                 o["sessionTitle"] = .string(s.title)
-                let n = sessions.members(of: s).count
-                if n > 0 { o["helpers"] = .number(Double(n)) }
+                if let n = helpers[s.id] { o["helpers"] = .number(Double(n)) }
             }
             if !t.strategy.isEmpty { o["strategy"] = .string(t.strategy) }
-            let w = waits(t, in: f)
-            if let w { o["waits"] = w }
-            let state = cardState(t, lane: lane, in: f, session: s, waits: w)
+            if let w = p.waits { o["waits"] = w }
+            let state = cardState(t, lane: lane, in: f, session: s, waits: p.waits)
+            if let hold = state.hold { o["hold"] = .string(hold) }
             o["state"] = .string(state.kind.rawValue)
             o["stateText"] = .string(state.text)
             if let l = landing(t), Self.showsLanding(l, lane: lane) { o["landing"] = Self.landingJSON(l) }
@@ -213,37 +266,40 @@ extension FactoryLoop {
             return .object(o)
         }
         var cards: [FactoryLane: [JSONValue]] = [:]
-        var working = 0
-        for (t, lane) in lanes(f) {
-            if lane == .working { working += 1 }
-            cards[lane, default: []].append(card(t, lane))
+        var counts: [FactoryLane: Int] = [:]
+        for p in placed {
+            counts[p.lane, default: 0] += 1
+            if p.lane == .done, counts[.done]! > done { continue }
+            cards[p.lane, default: []].append(card(p))
         }
         var more = 0
         if let backlog {
             let items = nextItems(f, backlog: backlog)
-            let starting = startingNext(f, waiting: items.count)
+            let starting = startingNext(f, waiting: items.count, occupied: placed.filter(\.occupies).count)
             cards[.upNext] = items.prefix(20).enumerated().map { n, i in next(i, starting: n < starting) }
             more = max(0, items.count - 20)
         }
         let lanes: [JSONValue] = FactoryLane.allCases.map { lane in
             let list = cards[lane] ?? []
+            let more = lane == .upNext ? more : (counts[lane] ?? 0) - list.count
             var o: [String: JSONValue] = [
                 "id": .string(lane.rawValue), "title": .string(lane == .upNext && !f.isRunning ? "It would take" : lane.title),
-                "caption": .string(lane.caption), "count": .number(Double(list.count + (lane == .upNext ? more : 0))),
+                "caption": .string(lane.caption), "count": .number(Double(list.count + more)),
                 "cards": .array(list), "empty": .string(emptyText(lane, f, trackerMissing: backlog == nil)),
             ]
-            if lane == .upNext, more > 0 { o["more"] = .number(Double(more)) }
+            if more > 0 { o["more"] = .number(Double(more)) }
             return .object(o)
         }
         let main = mainSummary(f)
         var out: [String: JSONValue] = [
-            "factory": statusJSON(f), "lanes": .array(lanes), "summary": .string(summary(f, working: working, cards: cards)),
+            "factory": statusJSON(f, placed: placed), "lanes": .array(lanes), "summary": .string(summary(f, counts: counts)),
             "rules": ["openPRs": .bool(f.rules.openPRs), "completePRs": .bool(f.rules.completePRs), "mergeToMain": .bool(f.rules.mergeToMain), "maxParallel": .number(Double(f.rules.maxParallel)),
                       "delivers": .string(f.rules.deliverSummary)],
             "main": ["branch": .string(main.main), "inMain": .array(main.inMain.map { .number(Double($0)) }),
                      "waiting": .array(main.waiting.map { .number(Double($0)) }), "branchOnly": .array(main.branchOnly.map { .number(Double($0)) }),
                      "text": .string(main.text(completesPRs: f.rules.completePRs, opensPRs: f.rules.openPRs, mergesToMain: f.rules.mergeToMain))],
         ]
+        if let preparing = engine.intake.boardJSON(factory: f.id) { out["preparing"] = preparing }
         if let at = landingsChecked[f.id] { out["checked"] = .number(at.timeIntervalSince1970) }
         return .object(out)
     }
@@ -263,20 +319,23 @@ extension FactoryLoop {
         let view = s.map { s in
             FactoryCardState.Session(busy: s.isWorkingNow, limitStopped: s.limitStopped, signInNeeded: s.chat.needsSignIn,
                                      running: s.background != nil ? s.backgroundState != .stopped : s.chat.isRunning,
-                                     needsYou: s.needsYou && !Self.waitsOnlyOnKnowledge(s), activity: s.liveActivity)
+                                     needsYou: s.needsYou && !Self.waitsOnlyOnKnowledge(s), activity: s.liveActivity,
+                                     helpersBusy: !s.isWorkingNow && t.isActive && sessions.members(of: s).contains(where: \.isWorkingNow),
+                                     runsInBackground: s.chat.backgroundTasks > 0)
         }
         let pr = landing(t)?.pr
         return FactoryCardState.of(active: t.isActive, lane: lane, session: view, paused: f.run?.isPaused == true,
-                                   waits: waits?["text"]?.string, prOpen: pr.map { $0.state == .open || $0.state == .draft } ?? false)
+                                   waits: waits?["text"]?.string, prOpen: pr.map { $0.state == .open || $0.state == .draft } ?? false,
+                                   stopped: !f.isRunning)
     }
 
     /// What it does now, in a sentence.
-    func summary(_ f: Factory, working: Int, cards: [FactoryLane: [JSONValue]]) -> String {
+    func summary(_ f: Factory, counts: [FactoryLane: Int]) -> String {
         guard let run = f.run else { return "It hasn't run yet. Start it and it takes the items in Up next, \(f.rules.maxParallel) at a time." }
-        func n(_ lane: FactoryLane) -> Int { cards[lane]?.count ?? 0 }
+        func n(_ lane: FactoryLane) -> Int { counts[lane] ?? 0 }
         var parts: [String] = []
         let state = run.isPaused ? "Paused" : run.status == .running ? "Running" : run.status == .windingDown ? "Finishing the steps it's on" : "Stopped"
-        parts.append(run.status == .running || run.isPaused ? "\(state): \(working) of \(f.rules.maxParallel) places in use" : state)
+        parts.append(run.status == .running || run.isPaused ? "\(state): \(n(.working)) of \(f.rules.maxParallel) places in use" : state)
         if n(.needsYou) > 0 { parts.append("\(n(.needsYou)) wait\(n(.needsYou) == 1 ? "s" : "") for you") }
         if n(.review) > 0 { parts.append("\(n(.review)) in review") }
         if n(.done) > 0 { parts.append("\(n(.done)) done") }

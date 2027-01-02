@@ -33,6 +33,7 @@ extension MindWheelEngine {
         backlog.verdictsURL = folder.appendingPathComponent("duplicate-checks.json")
         usage.storeURL = folder.appendingPathComponent("usage.json")
         landings.storeURL = folder.appendingPathComponent("branch-tips.json")
+        remote.desk.spool = TaskSpool(folder: dataFile("task-intake"))
     }
 
     // MARK: One-off prompts
@@ -931,8 +932,11 @@ extension MindWheelEngine {
         }
         a.register("factory.board") { [unowned self] p in
             let f = try factories.param(p)
-            await factories.refreshLandings(f.id, force: p["refresh"]?.bool == true)
-            let board = factories.boardJSON(f)
+            // Asking git and the pull requests can take half a minute: the board is answered with what is known, and
+            // `factory.changed` follows when they say something new.
+            let force = p["refresh"]?.bool == true
+            Task { [engine = self] in await engine.factories.refreshLandings(f.id, force: force) }
+            let board = factories.boardJSON(f, done: max(0, ActionText.intParam(p["done"]) ?? FactoryLoop.doneShown))
             let main = factories.mainSummary(f)
             var text = board["summary"]?.string ?? ""
             if !main.isEmpty { text += " " + main.text(completesPRs: f.rules.completePRs, opensPRs: f.rules.openPRs, mergesToMain: f.rules.mergeToMain) }

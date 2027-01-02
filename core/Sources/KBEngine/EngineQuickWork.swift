@@ -136,6 +136,7 @@ extension MindWheelEngine {
                 let n = try await createWorkItem(scope: scope, title: title, kind: kind,
                                                  description: titles.count == 1 ? description : nil, sprint: sprint)
                 r.created.append((n, title))
+                if let n { made(n, title: title, kind: kind, scope: scope, factory: fid, start: false) }
                 report?(QuickWorkStep(kind: .created, done: i + 1, total: total, title: title, number: n))
             } catch {
                 r.failed.append((title, error.localizedDescription))
@@ -147,12 +148,11 @@ extension MindWheelEngine {
         if let fid, let f = factories.factory(fid) {
             let numbers = r.created.compactMap(\.number)
             if !numbers.isEmpty {
-                factories.queue(fid, numbers)
+                factories.note(fid, "Queued " + ActionText.list(numbers.map { "#\($0)" }) + ".")
                 r.queuedIn = f.name
                 report?(QuickWorkStep(kind: .queued, done: total, total: total, factory: f.name))
             }
-            if start, !numbers.isEmpty, factories.factory(fid)?.run?.takesNewWork != true, f.rules.problems.isEmpty {
-                if f.run?.isPaused == true { factories.resume(fid) } else { factories.start(fid) }
+            if start, !numbers.isEmpty, factories.startIfIdle(fid) {
                 r.started = true
                 report?(QuickWorkStep(kind: .started, done: total, total: total, factory: f.name))
             }
@@ -160,12 +160,44 @@ extension MindWheelEngine {
         return r
     }
 
+    /// The tasks `work.create` names: `titles`, else `text`'s lines, else `title`.
+    nonisolated static func titles(_ p: JSONValue) -> [String] {
+        let titles = p["titles"]?.strings ?? []
+        if !titles.isEmpty { return titles }
+        if let text = p["text"]?.string, case let lines = quickTitles(text), !lines.isEmpty { return lines }
+        guard let t = p["title"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return [] }
+        return [t]
+    }
+
+    /// A work item was just made: the backlog and its factory's Up next have it now, not only once the tracker has
+    /// been read again, and the factory takes it on its next round.
+    func made(_ number: Int, title: String, kind: String, scope: String, factory fid: String?, start: Bool) {
+        tracker.addMade(.init(id: number, type: kind, title: title, scope: scope, mine: true))
+        guard let fid, factories.factory(fid) != nil else { return }
+        factories.queue(fid, [number], log: false)
+        if start { _ = factories.startIfIdle(fid) }
+    }
+
     func registerQuickWork() {
+        methods.register("work.status") { [unowned self] _, p in
+            let ids = p["requests"]?.strings ?? [p["request"]?.string].compactMap { $0 }
+            return ["requests": .array(ids.compactMap(intake.intake).map(intake.json))]
+        }
+        methods.register("work.retry") { [unowned self] _, p in
+            guard intake.retry(p["request"]?.string ?? "") else { throw RemoteError.notFound("Nothing there to try again.") }
+            return ["retrying": true]
+        }
+        methods.register("work.dismiss") { [unowned self] _, p in
+            ["dismissed": .bool(intake.dismiss(p["request"]?.string ?? ""))]
+        }
         methods.register("work.create") { [unowned self] client, p in
+            if p["accept"]?.bool == true {
+                let t = try intake.accept(p)
+                return ["accepted": true, "request": .string(t.id), "count": .number(Double(t.items.count)),
+                        "text": .string(TaskIntake.acceptedText(t.items.count))]
+            }
             let scope = try scopeParam(p)
-            var titles = p["titles"]?.strings ?? []
-            if titles.isEmpty, let text = p["text"]?.string { titles = Self.quickTitles(text) }
-            if titles.isEmpty, let t = p["title"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty { titles = [t] }
+            let titles = Self.titles(p)
             guard !titles.isEmpty else { throw RemoteError.badParams("title, titles or text") }
             let fid = p["factory"]?.string.flatMap { $0.isEmpty ? nil : $0 }
             if let fid, factories.factory(fid) == nil { throw RemoteError.badParams("factory") }
@@ -197,13 +229,21 @@ extension MindWheelEngine {
 }
 
 extension FactoryLoop {
-    /// Puts work items at the end of the factory's queue.
-    public func queue(_ id: String, _ items: [Int]) {
+    /// Puts work items at the end of the factory's queue; it looks for work on the next round instead of after the
+    /// usual pause.
+    public func queue(_ id: String, _ items: [Int], log: Bool = true) {
         change(id) { f in
             f.queue(items)
-            f.run?.log("Queued " + ActionText.list(items.map { "#\($0)" }) + ".")
+            if log { f.run?.log("Queued " + ActionText.list(items.map { "#\($0)" }) + ".") }
         }
-        tick()
+        lastTick = .distantPast
+    }
+
+    /// Starts or resumes the factory unless it takes work already or its rules stop it. Whether it did.
+    func startIfIdle(_ id: String) -> Bool {
+        guard let f = factory(id), f.run?.takesNewWork != true, f.rules.problems.isEmpty else { return false }
+        if f.run?.isPaused == true { resume(id) } else { start(id) }
+        return true
     }
 
     public func unqueue(_ id: String, _ items: [Int]) {

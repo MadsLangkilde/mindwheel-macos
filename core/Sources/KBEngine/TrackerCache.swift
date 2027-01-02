@@ -52,7 +52,7 @@ public final class TrackerCache {
         Task {
             do {
                 let out = try await cli.run(["tracker", "backlog", "--json"])
-                backlog = try TrackerBacklog.decode(out)
+                backlog = withMade(try TrackerBacklog.decode(out))
                 engine.trackerFlow.settleAsks()
                 backlogError = nil
                 backlogFetched = Date()
@@ -63,6 +63,27 @@ public final class TrackerCache {
             backlogLoading = false
             if backlogError == nil, backlogHave < backlogWanted { refreshBacklog(force: true) }
         }
+    }
+
+    /// Work items made here that the tracker's list may not have yet, with when.
+    @ObservationIgnored private var made: [(item: TrackerBacklog.Item, at: Date)] = []
+    static let madeKept: TimeInterval = 600
+
+    /// Shows a work item made a moment ago at once, until the tracker's own list has it.
+    public func addMade(_ item: TrackerBacklog.Item) {
+        made.removeAll { $0.item.id == item.id }
+        made.append((item, Date()))
+        if let b = backlog { backlog = withMade(b) }
+    }
+
+    private func withMade(_ b: TrackerBacklog) -> TrackerBacklog {
+        guard !made.isEmpty else { return b }
+        let known = Set(b.items.map(\.id))
+        let now = Date()
+        made.removeAll { known.contains($0.item.id) || now.timeIntervalSince($0.at) > Self.madeKept }
+        var b = b
+        b.items += made.map(\.item)
+        return b
     }
 
     /// After the knowledge base was read again: fetches the backlog now when a work item was made outside the app

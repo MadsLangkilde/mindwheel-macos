@@ -78,6 +78,7 @@ extension SessionHub {
         sweepIfDue()
         engine.mirror.tick()
         processOrders()
+        engine.intake.tick()
         engine.factories.tick()
         engine.scans.tick()
         for hook in onTick { hook() }

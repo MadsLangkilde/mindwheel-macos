@@ -61,21 +61,31 @@ public final class FactoryLoop {
 
     /// Saves the factories, and mirrors them into the crew folder for `kb factory status`.
     public func save() {
+        let list = list, storeURL = storeURL, crew = sessions.crewDirectory
+        let queued = Set(list.flatMap(\.queued))
+        // `kb factory status` names what waits in the queue too, by title.
+        let titles = queued.isEmpty ? [:] : Dictionary((tracker.backlog?.items ?? []).filter { queued.contains($0.id) }.map { ($0.id, $0.title) },
+                                                       uniquingKeysWith: { a, _ in a })
+        Self.writer.async { Self.write(list, titles: titles, to: storeURL, crew: crew) }
+    }
+
+    /// Waits until what was saved is on disk: before quitting, and where the file is read right after.
+    public static func flushSaves() { writer.sync {} }
+
+    /// In order, off the main thread: weeks of a run are half a megabyte, written at every step a session logs.
+    private static let writer = DispatchQueue(label: "mindwheel.factories.save", qos: .utility)
+
+    nonisolated private static func write(_ list: [Factory], titles: [Int: String], to storeURL: URL, crew: URL) {
         guard let data = Factory.encodeList(list) else { return }
         try? FileManager.default.createDirectory(at: storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: storeURL, options: .atomic)
-        if var json = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
-            // `kb factory status` names what waits in the queue too, by title.
-            let items = tracker.backlog?.items ?? []
-            for (i, f) in list.enumerated() where i < json.count && !f.queued.isEmpty {
-                json[i]["queuedTitles"] = Dictionary(f.queued.map { id in (String(id), items.first { $0.id == id }?.title ?? "") },
-                                                     uniquingKeysWith: { a, _ in a })
-            }
-            guard let mirror = try? JSONSerialization.data(withJSONObject: ["factories": json], options: [.prettyPrinted]) else { return }
-            let crew = sessions.crewDirectory
-            try? FileManager.default.createDirectory(at: crew, withIntermediateDirectories: true)
-            try? mirror.write(to: crew.appendingPathComponent("factory.json"), options: .atomic)
+        guard var json = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return }
+        for (i, f) in list.enumerated() where i < json.count && !f.queued.isEmpty {
+            json[i]["queuedTitles"] = Dictionary(f.queued.map { (String($0), titles[$0] ?? "") }, uniquingKeysWith: { a, _ in a })
         }
+        guard let mirror = try? JSONSerialization.data(withJSONObject: ["factories": json], options: [.prettyPrinted]) else { return }
+        try? FileManager.default.createDirectory(at: crew, withIntermediateDirectories: true)
+        try? mirror.write(to: crew.appendingPathComponent("factory.json"), options: .atomic)
     }
 
     public func factory(_ id: String?) -> Factory? { list.first { $0.id == id } }
@@ -88,14 +98,18 @@ public final class FactoryLoop {
         save()
         let f = list[i]
         let remote = engine.remote
-        let listening = remote.isRunning || !remote.desktops.isEmpty
-        if listening, f.run?.status != before || f.run?.isPaused != paused || f.run?.events.last?.at ?? .distantPast > Date().addingTimeInterval(-1) {
-            let data: JSONValue = ["id": .string(f.id), "status": .string(f.run.map { $0.isPaused ? "paused" : $0.status.rawValue } ?? "never"),
-                                   "scopes": .array(f.rules.scopes.map(JSONValue.string))]
-            remote.broadcast("factory.changed", data)
-            engine.network.factoryChanged(f, data)
-        }
+        if f.run?.status != before || f.run?.isPaused != paused || f.run?.events.last?.at ?? .distantPast > Date().addingTimeInterval(-1) { announce(f.id) }
         if remote.isRunning { remote.factoryQuestionsChanged(id: f.id, count: f.run?.openQuestions.count ?? 0) }
+    }
+
+    /// Tells the phones, desktop shells and guests that show the factory to load it again.
+    func announce(_ id: String) {
+        let remote = engine.remote
+        guard remote.isRunning || !remote.desktops.isEmpty, let f = factory(id) else { return }
+        let data: JSONValue = ["id": .string(f.id), "status": .string(f.run.map { $0.isPaused ? "paused" : $0.status.rawValue } ?? "never"),
+                               "scopes": .array(f.rules.scopes.map(JSONValue.string))]
+        remote.broadcast("factory.changed", data)
+        engine.network.factoryChanged(f, data)
     }
 
     /// Changes who else may see and use a factory. Guests connected now get the change at once.
@@ -710,7 +724,8 @@ public final class FactoryLoop {
 
     /// What the factory would take next, best first.
     public func nextItems(_ f: Factory, backlog: TrackerBacklog) -> [TrackerBacklog.Item] {
-        let live = Set(backlog.items.filter { item in sessions.sessions(forKey: item.sessionKey).contains { !sessions.isArchived($0) } }.map(\.id))
+        let busy = sessions.liveKeys(Set(backlog.items.map(\.sessionKey)))
+        let live = Set(backlog.items.filter { busy.contains($0.sessionKey) }.map(\.id))
         let exclude = FactoryDecisions.excluded(run: f.run, assigning: assigning, withLiveSession: live,
                                                 otherFactories: list.filter { $0.id != f.id })
         let picked = FactoryPicker.candidates(backlog, rules: f.rules, exclude: exclude, me: engine.myNames(), queued: f.queued)

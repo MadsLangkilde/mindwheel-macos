@@ -108,15 +108,13 @@ extension AppModel {
         }
     }
 
-    /// Makes the tasks in the tracker, queues them in `factory` when given, and says what happened in the notice bar.
+    /// Hands the tasks over (`TaskIntakeCenter`): they are made in the background, queued in `factory` when given, and
+    /// the notice bar says what came of them.
     func createTasks(project: String?, titles: [String], bug: Bool, description: String?, factory: String?, start: Bool) {
         guard let scope = project ?? projectID, !titles.isEmpty else { return }
-        engine.report("Creating \(titles.count == 1 ? "“\(titles[0])”" : "\(titles.count) tasks")…")
-        Task {
-            let r = await engine.createQuickWork(scope: scope, titles: titles, kind: bug ? "bug" : "pbi", description: description,
-                                                 sprint: factory == nil ? "none" : "current", factory: factory, start: start)
-            engine.report(r.text, error: r.created.isEmpty)
-        }
+        engine.report(TaskIntake.acceptedText(titles.count))
+        engine.intake.add(TaskIntake(id: UUID().uuidString.lowercased(), scope: scope, titles: titles, kind: bug ? "bug" : "pbi",
+                                     description: description, sprint: factory == nil ? "none" : "current", factory: factory, start: start))
     }
 
     /// Answers the factory's request to review a work item's pull request, and says what happened in the notice bar.

@@ -556,6 +556,7 @@ import Testing
         let saved = try await engine.call("factory.config.save", ["name": "Line", "rules": ["scopes": ["alpha"]]], from: c)
         let id = try #require(saved["id"]?.string)
         #expect(engine.factories.factory(id)?.rules.scopes == ["alpha"])
+        FactoryLoop.flushSaves()
         let stored = try Data(contentsOf: engine.factories.storeURL)
         #expect(Factory.decodeList(stored).map(\.id) == [id])
         var deleted: [String] = []
